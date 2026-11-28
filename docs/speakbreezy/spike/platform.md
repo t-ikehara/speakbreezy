@@ -18,6 +18,8 @@
 - Windows Terminal ではアクティブなプロセスが `WindowsTerminal.exe` になるため、中のシェルをほぼ判定できない〔PF-011 観察・仮〕
 - 内蔵 GPU で動いているかの判定方法〔PF-012 公式・未確認〕
 - Windows のクリップボードの履歴（Win+V）に、貼り付けのために置いた文字が残るか〔PF-013 実験・未確認〕
+- 日本語の Windows の MSVC（cl.exe）は、BOM のない UTF-8 のソースを CP932 として読む。transcribe-cpp-sys 0.5.0 の `src/arch/canary/model.cpp` は、行末のコメントの `▁`（U+2581）が次の改行を飲み込み、`C2065: 'sp_space_id'` などで止まる。`/utf-8` を付けると通る。cl.exe は環境変数 `CL` を読むので、ルートの `.cargo/config.toml` の `[env]` に `CL = "/utf-8"` を足した（2026-11-29）〔PF-014 実験・確認済み〕
+- Rust 1.100 の Cargo は、ビルドスクリプトの `OUT_DIR` を `target/debug/build/<パッケージ>/<ハッシュ>/out` にする（1.99 までは `build/<パッケージ>-<ハッシュ>/out`）。tauri-build 2.6.3 は `OUT_DIR` の3つ上を target のフォルダとみなすので、`resources/` を `target/debug/build/resources/` にコピーしてしまい、`bun run tauri dev` がトレイのアイコンを読めずに止まる（`lib.rs` の `unwrap`、NotFound）。tauri-build 2.8.0 は `build` のフォルダを探して直している。2つの版で小さなクレートを作って確かめた（2026-11-29）〔PF-015 実験・確認済み〕
 
 ## PowerShell
 

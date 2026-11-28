@@ -4,3 +4,6 @@
 # No system BLAS runtime dependency (libopenblas) on Linux; measured no significant
 # speedup. transcribe-cpp defaults this OFF after 0.4.2; remove once we upgrade.
 TRANSCRIBE_CMAKE_ARGS = "-DTRANSCRIBE_USE_SYSTEM_BLAS=OFF"
+# SpeakBreezy: MSVC on a Japanese-locale Windows reads UTF-8 sources as CP932,
+# which breaks transcribe-cpp's C++ build (spike PF-014). cl.exe reads `CL`.
+CL = "/utf-8"
