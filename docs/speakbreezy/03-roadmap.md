@@ -37,7 +37,7 @@
 
 - [x] GitHub で Handy を fork し（ユーザーに確認してから）、remote を `origin`（自分）・`upstream`（本家）にし、`gh repo set-default` で自分の fork を既定にする。このリポジトリの docs と `AGENTS.md` を、fork の `docs/speakbreezy/` に移す（04-decisions.md の U-15）
   - 完了：fork の作業ブランチの `docs/speakbreezy/` に docs と `AGENTS.md` があり、ルートの `CLAUDE.md` がそれと本家の `AGENTS.md` を読み込み、`gh repo view` が自分の fork を指す
-- [ ] 名前とロゴを変え、元の著作権表示を残し、README に「Handy ベース」と書く。名前は1か所にまとめる
+- [x] 名前とロゴを変え、元の著作権表示を残し、README に「Handy ベース」と書く。名前は1か所にまとめる
   - 完了：画面・トレイ・インストーラに Handy の名前とロゴが出ず、LICENSE に元の表示が残っている
 - [ ] Auto Submit をオフに固定する
   - 完了：設定から有効にできず、貼り付け後に Enter が送られないことをテストで確かめた
