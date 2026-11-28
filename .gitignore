@@ -45,3 +45,9 @@ result
 
 # Python bytecode (scripts/)
 __pycache__/
+
+# SpeakBreezy: secrets, test-set recordings (own voice), reference screenshots
+.env
+.env.*
+tests/audio/
+mocks/reference/

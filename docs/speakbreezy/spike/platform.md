@@ -1,0 +1,26 @@
+# Claude Code、シェル、Windows、ターミナル
+
+調べた環境：設計メモ v3 の時点（2026-11-28）。Phase 0 で、自分の PC の版をここに書き直す。
+
+## Claude Code・エージェントの CLI
+
+- 入力欄の先頭に `!` を付けるとシェルモードでコマンドを実行できる。`!` で始まる文字列を空の入力欄に貼るだけでシェルモードに入る（[参考](https://dev.classmethod.jp/articles/claude-code-strict-sandbox-shell-mode/)）。Windows Terminal と VS Code の統合ターミナルの CLI で、`! git status` を貼るとシェルモードに入ることを確かめた（2026-11-28）〔PF-001 実験・確認済み〕
+- VS Code の拡張機能（Claude Code のパネル）の入力欄では、`! git status` を貼ってもシェルモードの表示にならない。送ると、Claude が内容を読み取ってコマンドを実行する（シェルモードではなく、ふつうの指示として扱われる）〔PF-030 実験・仮〕
+- Claude Code 内のシェルは `defaultShell` 設定で bash か PowerShell かが決まる〔PF-002 公式・仮〕
+- `!` で実行した結果に、標準で Claude が応答する。`respondToBashCommands: false` で止められる〔PF-003 公式・仮〕
+- Gemini CLI、Codex CLI にも `!` の仕組みがある〔PF-004 公式・仮〕
+- Claude Code は会話内容をもとにターミナルのタイトルを書き換え、Windows Terminal に反映される。VS Code の統合ターミナルでは使えない。`CLAUDE_CODE_DISABLE_TERMINAL_TITLE` で無効にできる〔PF-005 公式・仮〕
+- Claude Code のフックで、セッションの開始・終了時にアプリへ通知できる。どのウィンドウのセッションかまではわからない〔PF-006 公式・仮〕
+
+## ターミナル・Windows
+
+- Git Bash の標準ターミナル mintty の貼り付けは Ctrl+V ではなく Shift+Insert〔PF-010 公式・仮〕
+- Windows Terminal ではアクティブなプロセスが `WindowsTerminal.exe` になるため、中のシェルをほぼ判定できない〔PF-011 観察・仮〕
+- 内蔵 GPU で動いているかの判定方法〔PF-012 公式・未確認〕
+- Windows のクリップボードの履歴（Win+V）に、貼り付けのために置いた文字が残るか〔PF-013 実験・未確認〕
+
+## PowerShell
+
+- PowerShell 5.1 は `&&` を使えない。7 は使える〔PF-020 公式・仮〕
+- PowerShell 5.1（と 7.2 以前）は、外部コマンドに渡す引数の中の `"` が正しく渡らない〔PF-021 公式・仮〕
+- PowerShell は、全角のシングルクォート（U+2018〜U+201B）も `'` と同じ引用符として扱う〔PF-022 公式・仮〕
