@@ -1,0 +1,132 @@
+# Handy・handy-keys・音声認識モデル
+
+調べた環境：Handy v0.10.2（タグ `v0.10.2`、コミット a822741）のソース。2026-11-28。ファイルのパスは `src-tauri/src/` からの相対。行番号はこの版のもの。
+
+## 全体
+
+- Handy は MIT ライセンス、Tauri 2.x（Rust＋React・TypeScript）製〔HD-001 ソース・確認済み〕
+- 「一番 fork しやすいアプリ」を掲げ、録音→文字起こし→貼り付けの段階が分かれている〔HD-002 公式・仮〕
+- 本家は「1つのツールに1つの仕事」を掲げている〔HD-003 公式・仮〕
+- Handy の名前とロゴは fork で使えない（ブランド方針）〔HD-004 公式・仮〕
+- 本家の Discussion で、正規表現による単語置換を求める声がある（[#168](https://github.com/cjpais/Handy/discussions/168)）〔HD-005 公式・仮〕
+- 本家は機能の受け付けを止めている（feature freeze）。新しい機能の PR は、Discussions で支持を集めてからとされる（本家の `AGENTS.md`）〔HD-007 ソース・確認済み〕
+- 本家のリポジトリのルートに `AGENTS.md`・`CLAUDE.md`（中身は `Read @AGENTS.md` の1行）・`docs/`（`docs/troubleshooting/` だけ）がある〔HD-008 ソース・確認済み〕
+- 開発の道具：Rust（stable）と Bun。`bun run tauri dev`、`bun run lint`、`bun run format`（Prettier＋cargo fmt）、`cargo clippy`。開発には Silero VAD のモデルを `src-tauri/resources/models/` に置く必要がある（本家の `AGENTS.md`、`BUILD.md`）〔HD-009 ソース・確認済み〕
+- 利用者に見せるエラーは `notices::raise` に一本化されている。新しいエラーは `NoticeCode` を足し、各言語の翻訳に文言を足す（本家の `AGENTS.md`）〔HD-050 ソース・確認済み〕
+- 画面の文字はすべて i18next の翻訳を使い、ESLint で直書きを禁じている〔HD-051 ソース・確認済み〕
+
+## 文字起こしから貼り付けまでの流れ
+
+ショートカットを押すと、`actions.rs` の `ACTION_MAP`（1090行目）でキーの割り当て（binding）の ID から処理を選ぶ。ID は `transcribe`（LLM 補正なし）、`transcribe_with_post_process`（あり）、`cancel`、`test`。前の2つは同じ `TranscribeAction { post_process: bool }` で、違いはこの bool だけ〔HD-060 ソース・確認済み〕
+
+`TranscribeAction::stop`（actions.rs 700行目〜）の中の順番〔HD-061 ソース・確認済み〕：
+
+1. `rm.stop_recording` で音声のサンプルを受け取る
+2. WAV を履歴のフォルダに保存する（`handy-<時刻>.wav`、775〜783行目）。並行して `tm.transcribe_recording(samples)` で文字起こしする（790行目）
+3. 文字起こしの中（`managers/transcription.rs` の `post_process_transcription_text`、1688行目）で、中国語の字体の変換 → カスタム単語のあいまい一致 → フィラー除去 → 空白の整理、の順に直す。ここにはモードの情報が来ない
+4. `process_transcription_output`（actions.rs 458行目）で LLM 補正をする（`post_process` が true のときだけ）
+5. WAV の保存に成功していれば、履歴に保存する（861行目）。保存するのは補正の前後の文
+6. `transcription_hook::apply` で外部コマンドに文字列を渡し、書き換えてもらう（876行目）
+7. 別のスレッドで `utils::paste` → `clipboard.rs` の `paste`（902行目）で貼る
+
+- 自作の処理を差し込む場所の候補は 02-architecture.md の「Handy への差し込み」に書いた〔HD-006 ソース・確認済み〕
+
+## 音声認識モデル
+
+- 文字起こしは、どのモデルも transcribe-cpp 0.4.2（GGUF／ggml）で動く（Cargo.toml）〔HD-010 ソース・確認済み〕
+- Whisper Large v3 Turbo は量子化 Q8_0 で約 0.89GB〔HD-011 公式・仮〕
+- Handy 同梱のベンチマーク（FLEURS）での日本語の誤り率：Fun-ASR-MLT-Nano 2.32%、Whisper Turbo 4.82%。Handy の説明で Fun-ASR Nano は「日本語に最適」〔HD-012 公式・仮〕
+- Fun-ASR のライセンス〔HD-013 公式・未確認〕
+- 自分の PC（RTX 4060 Laptop）で、キーを離してから貼られるまでは約 1.0〜2.3 秒（Whisper Large v3 Turbo、カスタム単語あり、4.6〜7.1 秒の発話）。電源接続時とバッテリー駆動時で大きな差はなく、体感はどちらも「すぐ」。詳しくは下の「自分の PC での試し」〔HD-014 実験・確認済み〕
+- 配布版は Windows で Vulkan で GPU を使う。暗黙の Vulkan レイヤー（オーバーレイ等）は `main.rs` で切っている〔HD-015 ソース・確認済み〕
+- CUDA で自前ビルドして約 3.2 倍速くなった報告がある（[#494](https://github.com/cjpais/Handy/discussions/494)、RTX 4060 Ti）。ただし音声認識エンジンが transcribe-cpp に変わり、当時の手順はそのまま使えない〔HD-016 公式・仮〕
+
+## 自分の PC での試し（2026-11-28、Handy v0.10.2）
+
+手順は [phase0-test.md](../phase0-test.md)。PC は RTX 4060 Laptop、マイクは内蔵（マイク配列）だけ、静かな部屋。
+
+- Releases のインストーラ（`Handy_0.10.2_x64-setup.exe`）で入った。最初の文字起こしまで約 70 分で、ほとんどがモデルのダウンロード待ち（回線が遅かった）。Whisper Large v3 Turbo の追加のダウンロードは約 30 分〔HD-062 実験・確認済み〕
+- どちらのモデルも、GPU（NVIDIA GeForce RTX 4060 Laptop GPU、Vulkan1）で動いた（ログの「bound device」）。設定の画面に「ハードウェアアクセラレーション」の項目はなく、設定ファイルの `transcribe_accelerator` は `auto`〔HD-063 実験・確認済み〕
+- 用語の正解数（テストセット10文の用語26個。用語の文字列がそのまま出たら正解。括弧は大文字・小文字を区別しない数）〔HD-064 実験・確認済み〕
+
+  | 条件 | モデル | カスタム単語 | 正解 |
+  |---|---|---|---|
+  | B | Fun-ASR Nano（初期のモデル） | なし | 6/26（7） |
+  | A | Whisper Large v3 Turbo | なし | 8/26（12） |
+  | C | Whisper Large v3 Turbo | あり（13語） | 11/26（18） |
+
+- Fun-ASR Nano は、英語の語の多くをカタカナで書いた（「パッケージジェイソン」「クラウドコード」「ヒットハブアクションズ」）。T09 では語の間に空白が入った（「明日、 いや、 明後日 に ピーアール の…」）。FLEURS での誤り率（HD-012）とは逆に、技術用語の多い文では Whisper のほうが良い〔HD-065 実験・確認済み〕
+- Whisper でカスタム単語を入れると、`useAuth`・`Authorization`・`GitHub Actions`・`Tailwind CSS` が正しくなった。一方で、悪くなった語もある：`feature/login` が「featureスラッシュログイン」から「feature.com.login」に、`Header.tsx` が「ヘッダーTSX」から「Headder TSX」に変わった〔HD-066 実験・確認済み〕
+- カスタム単語を入れても直らなかった語：`Claude Code`（クロードコード）、`CLAUDE.md`（cloud.md）、`scripts`（スクリプツ）、`format`（フォーマット）、`components`（コンポーネンツ）、`Node 20`（Node20）。`Claude Code` と `CLAUDE.md` はカスタム単語に入れていたのに出なかった。置換ルール（Phase 1・2）で直す対象になる〔HD-067 実験・確認済み〕
+- 日本語のフィラー「えっと」「ええ」は、Handy のフィラー削除（オン）では消えなかった（Fun-ASR の結果に残った）。Whisper は、モデル自身がフィラーを書かなかった。言い直し（T09「明日、いや、明後日に」）は、どの条件でもそのまま残った〔HD-068 実験・確認済み〕
+- 「使用する言語」で日本語を選ぶと、設定ファイルでは `spoken_languages: ["ja"]` になり、`selected_language` は `auto` のまま。ログでは Whisper に言語を指定せずに渡し（`language=None`）、モデルが ja と判定した〔HD-069 実験・確認済み〕
+- 速さの内訳（ログ。Whisper、カスタム単語あり）〔HD-070 実験・確認済み〕
+
+  | 電源 | 発話 | 録音を止めて音声を受け取る | 文字起こし | 貼り付け | 合計 |
+  |---|---|---|---|---|---|
+  | 接続 | 6.8 秒 | 0.19 秒 | 0.56 秒 | 0.23 秒 | 約 1.0 秒 |
+  | 接続 | 4.6 秒 | 0.76 秒 | 0.64 秒 | 0.23 秒 | 約 1.6 秒 |
+  | 接続 | 6.3 秒 | 0.96 秒 | 0.53 秒 | 0.24 秒 | 約 1.7 秒 |
+  | バッテリー | 5.7 秒 | 0.17 秒 | 1.84 秒 | 0.23 秒 | 約 2.2 秒 |
+  | バッテリー | 4.7 秒 | 0.18 秒 | 0.58 秒 | 0.24 秒 | 約 1.0 秒 |
+  | バッテリー | 7.1 秒 | 0.16 秒 | 1.41 秒 | 0.24 秒 | 約 1.8 秒 |
+
+- 録音を止めたあと、マイクを閉じるのに最大で約 0.95 秒かかることがある（ログの「stream released in 946ms」）。録音の開始（マイクを開く）にも 0.1〜1.1 秒かかる〔HD-071 実験・確認済み〕
+- 録音の開始が遅れて、話し始めが切れたと見られる例が1つある（T10 の文の先頭「Docker Compose で」が抜けた。この回は最初の音が入るまで 392ms）〔HD-072 実験・仮〕
+- Fun-ASR Nano の最初の読み込みに約 38 秒かかった〔HD-073 実験・確認済み〕
+- 設定の「履歴上限」の入力欄に数字をキーボードで打つと、1文字ごとに入力欄からフォーカスが外れる。ショートカットが2つのキーの組み合わせ（Ctrl+Space）だと、長押しはしにくい〔HD-074 実験・確認済み〕
+- テストの間（約2時間）のログに、ERROR や panic はなかった〔HD-075 実験・確認済み〕
+- Slack・Chrome・VS Code・ターミナルで、貼り付けに失敗しなかった。全体に少し待つので、文字起こし中の表示がもっと分かりやすいとよい（利用者の感想）〔HD-076 実験・確認済み〕
+
+## カスタム単語・フィラー
+
+- カスタム単語は、モデルが「vocabulary」の機能を持つなら、全部をそのまま transcribe-cpp の `vocabulary` に渡す（`managers/transcription.rs` の `vocabulary_for_model`、1616行目）。持たないモデルでは、文字起こしのあとにあいまい一致で直す。モデルに渡したときは、あいまい一致をしない〔HD-020 ソース・確認済み〕
+- Handy 側では、`vocabulary` に渡す語の数やトークン数を打ち切らない〔HD-024 ソース・確認済み〕
+- あいまい一致（`audio_toolkit/text.rs` の `apply_custom_words`、151行目）は、空白で区切った語の 1〜3 語の並びを、レーベンシュタイン距離と Soundex で比べる。日本語や中国語の文字（CJK）の語では、あいまい一致を飛ばす（テスト `test_apply_custom_words_skips_cjk_fuzzy_matching`）。空白のない日本語の文には、ほぼ効かない〔HD-025 ソース・確認済み〕
+- `vocabulary` は transcribe-cpp 0.4.2 の C++ 側（transcribe-cpp-sys 0.4.2）でモデルごとの形に整えられる。Rust 側は語の一覧をそのまま渡すだけ（transcribe-cpp の `src/session.rs`）〔HD-023 ソース・確認済み〕
+  - Whisper：語を「, 」でつなぎ、先頭に空白を付けて、前の文脈の枠（`<|startofprev|>`）に入れる（`src/arch/whisper/model.cpp` 992行目）
+  - Fun-ASR Nano：中国語の前置き（「请结合上下文信息，更加准确地完成语音转写任务。…热词列表：[」）のあとに、語を「, 」でつないで「]」で閉じる（`src/arch/funasr_nano/model.cpp` 168〜196行目）
+  - どちらも、上限のトークン数に入りきらないときは、先頭から入るだけの語を残し、残りを捨てて警告をログに出す（`src/transcribe-prompting.cpp` の `fit_terms_and_context`）。並びの順が優先順になる
+- Whisper の前の文脈の枠の上限は、デコーダの窓の長さ（`dec_max_target_positions`）の半分から1を引いた数（`whisper_prev_cap`、model.cpp 943行目）。標準の Whisper の窓は 448 なので 223 トークン〔HD-022 ソース・確認済み〕
+- Fun-ASR Nano の語の枠の上限は、文脈の窓の長さから、生成用の 256・音声のトークン数・前後の決まり文の 48 を引いた数（`hotword_budget`、model.cpp 183行目）。Whisper より大きい〔HD-027 ソース・確認済み〕
+- Whisper の `initial_prompt`（Handy の設定にはない）と `vocabulary` は同時に使えない（model.cpp 3551行目）〔HD-028 ソース・確認済み〕
+- transcribe-cpp に `cuda` の機能フラグがある（transcribe-cpp の `Cargo.toml`）。CUDA 対応のビルドは、このフラグで作れる見込み〔HD-057 ソース・仮〕
+- フィラーの既定の対象は、どの言語でも「uh」「hmm」など。言語ごとに足すのは英語・ドイツ語・フランス語だけで、日本語はない（text.rs 308〜324行目）〔HD-021 ソース・確認済み〕
+- `custom_filler_words` を設定すると既定の対象を置き換える（足すのではない）。各語は `(?i)\b語\b[,.]?` の正規表現になる。日本語は文字が続くので、前後が句読点・空白・文の端でないと `\b` に当たらず、消えないと考えられる〔HD-026 ソース・仮〕
+- Rust の regex クレート（Handy は `regex = "1"`）は先読み・後読みを使えない〔HD-030 公式・仮〕
+
+## ショートカット（handy-keys）
+
+- キーの受け取りは、handy-keys 0.3.5（crates.io の外部クレート）と rdev の2つの実装があり、設定 `KeyboardImplementation` で選ぶ〔HD-033 ソース・確認済み〕
+- handy-keys では、設定の文字列を `handy_keys::Hotkey` に解析して登録する（`shortcut/handy_keys.rs` 191行目）。無変換・変換を足すなら、この解析とキーの対応表（クレートの中）に手を入れることになる〔HD-034 ソース・確認済み〕
+- 単独キー・左右を区別した修飾キー・F13〜F24・長押しと短押しの両対応を持つ〔HD-031 公式・仮〕
+- handy-keys 0.3.5 は、Windows で無変換（VK_NONCONVERT、0x1D）と変換（VK_CONVERT、0x1C）を扱えない。Windows のキーの対応表（クレートの `src/platform/windows/keycode.rs` の `vk_to_key`）にどちらもなく、表にないキーは `None` になってショートカットに使えない〔HD-032 ソース・確認済み〕（crates.io の handy-keys-0.3.5.crate）
+- handy-keys は MIT ライセンス（リポジトリは handy-computer/handy-keys）〔HD-036 ソース・確認済み〕
+- キーの種類（`src/types/key.rs` の `Key`）には、Mac の JIS キーボード用に `JisEisu`（英数）と `JisKana`（かな）がある。名前の解析では「eisu」「英数」「kana」「かな」なども受け付ける（key.rs 444〜445行目）。無変換・変換はない〔HD-037 ソース・確認済み〕
+- Handy は handy-keys を `HotkeyManager::new_with_blocking()` で起動する（Handy の `shortcut/handy_keys.rs` 98行目）。この形では、登録したショートカットのキーを Windows の低レベルのキーボードフックで止め（`LRESULT(1)`）、ほかのアプリに渡さない〔HD-038 ソース・確認済み〕
+- 止めたキーが IME にも届かないか（無変換・変換で IME が動かないか）〔HD-039 実験・未確認〕
+- 画面側（`src/`）には、キーの名前を独自に扱う処理はない（キーの記録も handy-keys の `KeyboardListener` で行う）〔HD-056 ソース・確認済み〕
+- Windows の既定のショートカットは、録音が `ctrl+space`、LLM 補正つきが `ctrl+shift+space`（settings.rs 961・981行目）〔HD-035 ソース・確認済み〕
+
+## 貼り付け
+
+- 貼り付けの方法は設定 `paste_method` で、アプリ全体で1つ：`Direct`（キー入力で打つ）／`CtrlV`／`CtrlShiftV`／`ShiftInsert`／`None`／`ExternalScript`。送り先ごとには変えられない〔HD-048 ソース・確認済み〕
+- クリップボード経由の貼り付けでは、元の文字（なければ画像）を覚えておき、貼ったあと `paste_delay_after_ms` 待ってから戻す。元が空ならクリップボードを空にする（`clipboard.rs` の `paste_via_clipboard`、74行目）〔HD-042 ソース・確認済み〕
+- 貼り付け後の Enter（Auto Submit）は、既定でオフ（`default_auto_submit` が false、settings.rs 689行目）。送る場所は2か所：`paste_as_configured` の最後（clipboard.rs 1006行目）と、`reliable_paste` の設定が有効なときの `paste_tx::try_reliable_paste`〔HD-041 ソース・確認済み〕
+- Windows では、前面のウィンドウが管理者権限で動いているかを貼る前に調べ（`utils::foreground_window_is_elevated`）、そうなら「貼れなかった」と通知する（`PasteBlockedElevated`）。貼れるようにはならない〔HD-040 ソース・確認済み〕
+- 録音を始めたときの前面のウィンドウを覚えておく仕組みはない（`GetForegroundWindow` は管理者権限の判定にだけ使っている）〔HD-049 ソース・確認済み〕
+
+## LLM 補正
+
+- 試験的機能で、OpenAI 互換の API と Anthropic などを、プロバイダ・モデル・プロンプトの設定で選ぶ〔HD-043 ソース・仮〕
+- 待ち時間の上限は、リトライを含めて 60 秒の決め打ち（actions.rs の `POST_PROCESS_TIMEOUT`、106行目）。設定では変えられない。失敗・空の応答・時間切れのときは、補正なしの文を貼って「補正に失敗」を通知する〔HD-052 ソース・確認済み〕
+- 構造化出力（JSON スキーマ）に対応するプロバイダでは、プロンプトを system に、文字起こしを user に分けて送る。対応しなければ、プロンプトの `${output}` を文字起こしで置き換えて送る〔HD-053 ソース・確認済み〕
+
+## そのほかの機能
+
+- 貼る前に外部コマンドで文字列を書き換える仕組み（Transcription hook）：アプリのデータのフォルダの `hooks/transcription` というファイルに、標準入力で文を渡し、標準出力を貼る。待ち時間の上限は 30 秒（`transcription_hook.rs`）。コードの中で OS による分けはないが、拡張子のないファイルをそのまま実行する作りなので、Windows では動かないと考えられる〔HD-044 ソース・仮〕
+- 録音のたびに WAV を保存する。保存しない設定はない。保存した WAV がないと、履歴にも残らない（actions.rs 861行目）。既定では新しい5件を残す（`history_limit` が 5、`recording_retention_period` が `PreserveLimit`）。`Never` は「消さない」の意味〔HD-054 ソース・確認済み〕
+- 無音検出は無音部分を取り除くだけで、自動停止はない〔HD-045 公式・仮〕
+- Windows で Vulkan のオーバーレイが原因のクラッシュが報告されている（#2049、Handy 側で回避済み）〔HD-046 公式・仮〕
+- リアルタイム対応（streaming）のモデルがあり、オーバーレイに途中経過を出せる（設定 `OverlayStyle::Live`）〔HD-047 ソース・確認済み〕
+- 起動中のアプリに、コマンドラインの引数（`--toggle-transcription`、`--cancel` など）で操作を送れる〔HD-055 ソース・確認済み〕

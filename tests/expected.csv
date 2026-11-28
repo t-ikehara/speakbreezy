@@ -1,0 +1,11 @@
+id,text,terms,note
+T01,useAuth フックで取得したトークンを、ヘッダーの Authorization に入れてください。,useAuth|Authorization,
+T02,package.json の scripts に lint と format を追加して。,package.json|scripts|lint|format,
+T03,develop ブランチを最新にしてから、feature/login を切ってください。,develop|feature/login,コマンドモードの例にも使う
+T04,src の components フォルダにある Header.tsx を開いて。,src|components|Header.tsx,話すときは文頭に「えーと、」を付ける（フィラー）
+T05,GitHub Actions のワークフローで、Node 20 を使うように直して。,GitHub Actions|Node 20,
+T06,この関数を TypeScript の型付きに書き換えて、any を使わないでください。,TypeScript|any,
+T07,Tailwind CSS の text-sm を text-base に変えて。,Tailwind CSS|text-sm|text-base,
+T08,Claude Code で CLAUDE.md を読み込んでから、テストを実行して。,Claude Code|CLAUDE.md,
+T09,明後日に、PR のレビューをお願いします。,PR,話すときは「明日、いや明後日に、PR のレビューをお願いします。」（言い直し）
+T10,Docker Compose で PostgreSQL と Redis を立ち上げて、ポートは 5432 と 6379 にして。,Docker Compose|PostgreSQL|Redis|5432|6379,
