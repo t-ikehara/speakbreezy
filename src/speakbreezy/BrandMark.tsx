@@ -32,10 +32,12 @@ export const BrandMark = ({
   width,
   height,
   className = "",
+  fillClassName = "fill-text",
 }: {
   width?: number | string;
   height?: number | string;
   className?: string;
+  fillClassName?: string;
 }) => {
   const maskId = useId().replace(/:/g, "");
   return (
@@ -52,7 +54,7 @@ export const BrandMark = ({
         width="64"
         height="64"
         mask={`url(#${maskId})`}
-        className="fill-text"
+        className={fillClassName}
       />
     </svg>
   );

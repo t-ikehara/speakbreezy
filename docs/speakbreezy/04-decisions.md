@@ -38,6 +38,8 @@
 - U-05：照合は正規化後の文字列で行い、値は正規化前の文字列から切り出す。位置の対応の取り方
 - U-06：cmd.exe を対象外にするか、警告を出すか
 - U-07：Windows のクリップボードの履歴（Win+V）に、貼った文字が残る（spike PF-013）。気にするか、残さない方法を探すか
+- U-25：モデルの置き場所（`%USERPROFILE%\.cache\huggingface\hub`、`model.rs` の `Cache::from_env()`）を Handy と共有している。識別子を変えても分かれず、このアプリでモデルを消すと Handy が使っている同じファイルも消える。案：このアプリのモデルを `%APPDATA%\<識別子>\models\` に置くか、消す操作だけ止める
+- U-26：本家の更新を取り込んで版が上がると、What's New の画面に本家のリリースノート（`src/content/release-notes/`、Handy の名前と画像）が出る。初めて取り込む前に、無効にするか自分のノートに替える
 
 ### 自分で決めるもの
 
@@ -66,11 +68,12 @@
 - 2026-11-29｜テストセットは fork でも `tests/expected.csv`・`tests/audio/` に置く（Handy の `tests/` には `app.spec.ts` しかない）。ルートの `.gitignore` に `.env`・`tests/audio/`・`mocks/reference/` を足した｜docs のパスを変えずに済み、本家の更新で衝突しにくいため
 - 2026-11-29｜`docs/speakbreezy/` を `.prettierignore` に足した｜`bun run format` が日本語の docs を書き換えないようにするため
 - 2026-11-29｜開発環境：winget で Visual Studio Build Tools 2022（C++）・Rust（rustup）・Bun・CMake・Vulkan SDK を入れた。ルートの `.cargo/config.toml` に `CL = "/utf-8"` を足し（spike PF-014）、`rust-toolchain.toml` で Rust を 1.99 に固定した（spike PF-015）｜日本語の Windows で transcribe-cpp の C++ が通らないため。Rust 1.100 では本家が固定している tauri-build 2.6.3 が resources を誤った場所にコピーし、依存を上げるより変更が小さいため。本家が tauri-build 2.8.0 以上にしたら `rust-toolchain.toml` を消す
-- 2026-11-29｜このリポジトリだけ `core.autocrlf` を `false` にした（全体の git の設定は `true`）｜本家の Prettier は改行を LF に決めていて、CRLF で取り出すと `bun run format:check` が全ファイルで失敗するため
-- 2026-11-29｜アプリ名を書く場所は `src-tauri/tauri.conf.json` の `productName` の1か所にした。Rust は `package_info().name`、画面は `src/speakbreezy/brand.ts` が同じ値を読む。翻訳ファイルの「Handy」は書き換えず、i18next の post-processor で表示するときに置き換える｜29言語の翻訳を書き換えると、本家の更新を取り込むたびに衝突するため
+- 2026-11-29｜アプリ名を書く場所は `src-tauri/tauri.conf.json` の `productName` の1か所にした。Rust は `package_info().name`、画面は `src/speakbreezy/brand.ts` が同じ値を読む。翻訳ファイルの「Handy」は書き換えず、翻訳を読み込むときに置き換える（`src/speakbreezy/i18nBrand.ts`。表示のときに置き換えると、文に差し込むパスやエラーの詳細まで変わるため）｜29言語の翻訳を書き換えると、本家の更新を取り込むたびに衝突するため
+- 2026-11-29｜インストールされる exe の名前を `speakbreezy.exe` にした（`tauri.conf.json` の `mainBinaryName`）。表示名ではなく、フォルダ名と同じプロジェクトの呼び名として扱い、アプリ名が変わっても変えなくてよい｜Cargo のパッケージ名 `handy` のままだと `handy.exe` が入り、インストーラの「動いているか」の確かめが本物の Handy を止めるおそれがあるため。Cargo のパッケージ名を変えるより本家との差が小さいため
 - 2026-11-29｜識別子を `com.speakbreezy.desktop` にした。アプリ名が変わっても識別子は変えない｜識別子が Handy と同じだと、Handy の設定フォルダ（`%APPDATA%\com.pais.handy`）に書き込むため（「守ること」）。識別子を変えると設定フォルダが移るため
 - 2026-11-29｜自動アップデートを止めた（`src-tauri/src/speakbreezy/mod.rs` の `SELF_UPDATE_ENABLED`）。更新の取得先・本家の署名コマンド・更新用の成果物の作成を設定から外した｜本家の更新の取得先のままだと Handy に置き換わるため。本家の署名の鍵がないと `tauri build` が通らないため
 - 2026-11-29｜自作のコードは `src/speakbreezy/`・`src-tauri/src/speakbreezy/`・`scripts/speakbreezy/` に置く（U-10 の一部）。本家のファイルは、自作のモジュールを呼ぶ数行だけ変える｜本家の更新とぶつかる場所を少なくするため
 - 2026-11-29｜ロゴは「風の線の入った吹き出し」（青）。元の SVG は `src-tauri/icons/source/`、画面の部品は `src/speakbreezy/BrandMark.tsx`。アイコンは `scripts/speakbreezy/generate-icons.ts` で作り、トレイの画像は本家と同じファイル名で上書きする。ブランドの色（`theme.css` の `logo-primary`）もピンクから青にした｜`tray.rs` を変えずに済むため。本家のブランドの色を残さないため
 - 2026-11-29｜「情報」の画面から本家への寄付のボタンを外し、ソースコードのリンクをこの fork にした｜本家への寄付をこのアプリの名前で案内しないため
+- 2026-11-29｜デバッグの画面（Ctrl+Shift+D）の「Handy Keys」と、アップデートを止めた理由の説明の `HANDY_DISABLE_UPDATER`、`index.html` の `<title>handy</title>`、Linux の Colored テーマの録音中・文字起こし中のトレイの画像（ピンク）は残した｜ライブラリ名・環境変数名で、ふだんの画面には出ないため。title はウィンドウのタイトルに使われないため
 - 2026-11-29｜LLM へ送るヘッダー（`llm_client.rs` の `X-Title: Handy` など）は、Phase 2 の LLM 補正のタスクで直す｜LLM はまだ使わず、外への通信の変更はそのタスクでまとめて確認するため

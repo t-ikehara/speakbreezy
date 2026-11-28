@@ -6,7 +6,7 @@ import tauriConfig from "../../src-tauri/tauri.conf.json";
 import en from "../i18n/locales/en/translation.json";
 import ja from "../i18n/locales/ja/translation.json";
 import { APP_NAME, brandText } from "./brand";
-import { brandPostProcessor } from "./i18nBrand";
+import { brandTranslations } from "./i18nBrand";
 
 assert.strictEqual(APP_NAME, tauriConfig.productName);
 assert.notStrictEqual(APP_NAME, "Handy");
@@ -22,11 +22,13 @@ assert.strictEqual(
 assert.strictEqual(brandText("No name here"), "No name here");
 
 const i18n = i18next.createInstance();
-await i18n.use(brandPostProcessor).init({
-  resources: { en: { translation: en }, ja: { translation: ja } },
+await i18n.init({
+  resources: {
+    en: { translation: brandTranslations(en) },
+    ja: { translation: brandTranslations(ja) },
+  },
   lng: "en",
   fallbackLng: "en",
-  postProcess: [brandPostProcessor.name],
   interpolation: { escapeValue: false },
 });
 
@@ -48,6 +50,15 @@ for (const lng of ["en", "ja"]) {
 assert.strictEqual(
   i18n.t("onboarding.done.atLogin", { lng: "en" }),
   `Start ${APP_NAME} when I log in`,
+);
+
+// Values put into a string (paths, error details) are shown as they are.
+assert.strictEqual(
+  i18n.t("settings.models.deleteAskActive", {
+    lng: "en",
+    name: "C:\\Handy\\model.gguf",
+  }),
+  `Delete C:\\Handy\\model.gguf? ${APP_NAME} can’t transcribe until you pick another.`,
 );
 
 console.log("brand.test.ts: ok");
