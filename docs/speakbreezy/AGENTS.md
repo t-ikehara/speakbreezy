@@ -80,3 +80,5 @@ Windows で日常の開発に使う音声入力アプリ。話した文章を入
 | `bun run format:check` | Prettier と cargo fmt の確かめ |
 | `cargo clippy` | Rust の静的チェック（`src-tauri/` で実行） |
 | `cargo test` | Rust のテスト（`src-tauri/` で実行） |
+| `bun src/speakbreezy/brand.test.ts` | アプリ名の置き換えのテスト（画面の文に「Handy」が残らないか） |
+| `bun scripts/speakbreezy/generate-icons.ts` | ロゴからアプリとトレイのアイコンを作り直す |

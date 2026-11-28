@@ -65,3 +65,12 @@
 - 2026-11-29｜fork は `t-ikehara/speakbreezy` という名前で作り、docs だけのリポジトリの履歴は持ち込まずにファイルをコピーした（古いリポジトリはローカルに残す）｜フォルダ名・仮のアプリ名とそろえるため。fork の履歴に docs のコミットを混ぜないため
 - 2026-11-29｜テストセットは fork でも `tests/expected.csv`・`tests/audio/` に置く（Handy の `tests/` には `app.spec.ts` しかない）。ルートの `.gitignore` に `.env`・`tests/audio/`・`mocks/reference/` を足した｜docs のパスを変えずに済み、本家の更新で衝突しにくいため
 - 2026-11-29｜`docs/speakbreezy/` を `.prettierignore` に足した｜`bun run format` が日本語の docs を書き換えないようにするため
+- 2026-11-29｜開発環境：winget で Visual Studio Build Tools 2022（C++）・Rust（rustup）・Bun・CMake・Vulkan SDK を入れた。ルートの `.cargo/config.toml` に `CL = "/utf-8"` を足し（spike PF-014）、`rust-toolchain.toml` で Rust を 1.99 に固定した（spike PF-015）｜日本語の Windows で transcribe-cpp の C++ が通らないため。Rust 1.100 では本家が固定している tauri-build 2.6.3 が resources を誤った場所にコピーし、依存を上げるより変更が小さいため。本家が tauri-build 2.8.0 以上にしたら `rust-toolchain.toml` を消す
+- 2026-11-29｜このリポジトリだけ `core.autocrlf` を `false` にした（全体の git の設定は `true`）｜本家の Prettier は改行を LF に決めていて、CRLF で取り出すと `bun run format:check` が全ファイルで失敗するため
+- 2026-11-29｜アプリ名を書く場所は `src-tauri/tauri.conf.json` の `productName` の1か所にした。Rust は `package_info().name`、画面は `src/speakbreezy/brand.ts` が同じ値を読む。翻訳ファイルの「Handy」は書き換えず、i18next の post-processor で表示するときに置き換える｜29言語の翻訳を書き換えると、本家の更新を取り込むたびに衝突するため
+- 2026-11-29｜識別子を `com.speakbreezy.desktop` にした。アプリ名が変わっても識別子は変えない｜識別子が Handy と同じだと、Handy の設定フォルダ（`%APPDATA%\com.pais.handy`）に書き込むため（「守ること」）。識別子を変えると設定フォルダが移るため
+- 2026-11-29｜自動アップデートを止めた（`src-tauri/src/speakbreezy/mod.rs` の `SELF_UPDATE_ENABLED`）。更新の取得先・本家の署名コマンド・更新用の成果物の作成を設定から外した｜本家の更新の取得先のままだと Handy に置き換わるため。本家の署名の鍵がないと `tauri build` が通らないため
+- 2026-11-29｜自作のコードは `src/speakbreezy/`・`src-tauri/src/speakbreezy/`・`scripts/speakbreezy/` に置く（U-10 の一部）。本家のファイルは、自作のモジュールを呼ぶ数行だけ変える｜本家の更新とぶつかる場所を少なくするため
+- 2026-11-29｜ロゴは「風の線の入った吹き出し」（青）。元の SVG は `src-tauri/icons/source/`、画面の部品は `src/speakbreezy/BrandMark.tsx`。アイコンは `scripts/speakbreezy/generate-icons.ts` で作り、トレイの画像は本家と同じファイル名で上書きする。ブランドの色（`theme.css` の `logo-primary`）もピンクから青にした｜`tray.rs` を変えずに済むため。本家のブランドの色を残さないため
+- 2026-11-29｜「情報」の画面から本家への寄付のボタンを外し、ソースコードのリンクをこの fork にした｜本家への寄付をこのアプリの名前で案内しないため
+- 2026-11-29｜LLM へ送るヘッダー（`llm_client.rs` の `X-Title: Handy` など）は、Phase 2 の LLM 補正のタスクで直す｜LLM はまだ使わず、外への通信の変更はそのタスクでまとめて確認するため
