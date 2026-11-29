@@ -22,3 +22,6 @@ src-tauri/src/catalog/catalog.json
 
 # SpeakBreezy docs (Japanese, hand-formatted)
 docs/speakbreezy
+
+# SpeakBreezy: third-party crate kept as published, apart from our patch
+src-tauri/vendor
