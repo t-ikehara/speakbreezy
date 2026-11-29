@@ -63,7 +63,7 @@ v0.10.2 のソースで調べた流れ（spike HD-061）に対し、どこを変
 | ヒント語 | `managers/transcription.rs` の `run_setup` で `vocabulary` に渡す語 | Handy は設定のカスタム単語を全部そのまま渡す（spike HD-024）。代わりに、語彙の CSV から選んで優先順に並べた一覧を渡す。上限での打ち切りは transcribe-cpp が行う（HD-023） |
 | ターミナル向けの改行の置き換え | 貼る直前（`actions.rs` の貼り付けのスレッドで `utils::paste` を呼ぶ前） | 送り先がターミナルのときだけ |
 | フォーカスのずれ | `TranscribeAction::start` で前面のウィンドウを覚え、貼り付けのスレッドで比べる | Handy に仕組みはない（spike HD-049）。`windows` クレートはすでに入っている |
-| Auto Submit をオフに固定 | `clipboard.rs` の2か所（spike HD-041）と、設定の読み込み・設定画面 | 設定の値に関係なく送らないようにし、設定画面から項目を外す |
+| Auto Submit をオフに固定 | `clipboard.rs` の Enter を押す関数 `send_return_key` と送るかの判定の2か所（spike HD-041）、設定を変えるコマンド、設定画面 | 設定の値に関係なく送らないようにし（`speakbreezy::AUTO_SUBMIT_ENABLED`）、有効にする要求を拒み、設定画面から項目を外す |
 | 貼り付けのキーを送り先ごとに | `clipboard.rs` の `paste_as_configured` | Handy は全体で1つ（spike HD-048）。送り先のプロセス名で選ぶ処理を足す |
 | 音声を残さない | `actions.rs` の WAV の保存（775〜783行目）と履歴の保存（861行目） | Handy は毎回保存し、保存しないと履歴にも残らない（spike HD-054）。WAV を保存せずに文字の履歴だけを残すように変え、回帰テスト用に保存する設定（標準はオフ）を足す（U-17） |
 
