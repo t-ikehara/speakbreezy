@@ -120,7 +120,9 @@
 - クリップボード経由の貼り付けでは、元の文字（なければ画像）を覚えておき、貼ったあと `paste_delay_after_ms` 待ってから戻す。元が空ならクリップボードを空にする（`clipboard.rs` の `paste_via_clipboard`、74行目）〔HD-042 ソース・確認済み〕
 - 貼り付け後の Enter（Auto Submit）は、既定でオフ（`default_auto_submit` が false、settings.rs 689行目）。送る場所は2か所：`paste_as_configured` の最後（本家の clipboard.rs 1006行目）と、`reliable_paste` の設定が有効なときの `paste_tx::try_reliable_paste`〔HD-041 ソース・確認済み〕
 - Windows では、前面のウィンドウが管理者権限で動いているかを貼る前に調べ（`utils::foreground_window_is_elevated`）、そうなら「貼れなかった」と通知する（`PasteBlockedElevated`）。貼れるようにはならない〔HD-040 ソース・確認済み〕
-- 録音を始めたときの前面のウィンドウを覚えておく仕組みはない（`GetForegroundWindow` は管理者権限の判定にだけ使っている）〔HD-049 ソース・確認済み〕
+- 録音を始めたときの前面のウィンドウを覚えておく仕組みはない（`GetForegroundWindow` は管理者権限の判定にだけ使っている）〔HD-049 ソース・確認済み〕。fork で足した（`speakbreezy/focus.rs`）
+- 録音のオーバーレイは `focusable(false)`・`focused(false)` で作られ、前面のウィンドウにならない（`overlay.rs` 454行目）。前面のウィンドウを比べても、オーバーレイで誤判定しない〔HD-083 ソース・確認済み〕
+- Windows の実機で、録音中（短押しで録音を続けている間）と、キーを離したあとの文字起こしの間のどちらでも、別のウィンドウをクリックすると貼られず、通知が出て、Ctrl+V で話した文が貼れた。メモ帳と Windows Terminal（Claude Code）では、ずれと誤判定せずに貼れ、貼ったあとはクリップボードが元の文字に戻った（2026-11-30、利用者）〔HD-084 実験・確認済み〕
 
 ## LLM 補正
 

@@ -958,6 +958,8 @@
     "filePostProcessFailed": "後処理が完了しなかったため、文字起こしをそのまま保存しました。",
     "replacementsSkippedTitle": "読めない置換ルールを飛ばしました",
     "replacementsSkipped": "replacements.csv の読めない行を飛ばしました。下に、その行の番号か、ファイルを読めなかった理由があります。",
+    "pasteTargetChangedTitle": "貼らずにコピーしました",
+    "pasteTargetChanged": "録音を始めたあとにウィンドウが変わったので、貼りませんでした。文字はクリップボードにあります。Ctrl+V で貼れます。",
     "fileTranscriptionFailedTitle": "ファイルの文字起こしに失敗しました",
     "transcriptionFailedTitle": "文字起こしに失敗しました"
   },

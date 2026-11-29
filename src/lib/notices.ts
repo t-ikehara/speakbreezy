@@ -62,6 +62,10 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "errors.replacementsSkippedTitle",
     explanation: (t) => t("errors.replacementsSkipped"),
   },
+  PasteTargetChanged: {
+    title: "errors.pasteTargetChangedTitle",
+    explanation: (t) => t("errors.pasteTargetChanged"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

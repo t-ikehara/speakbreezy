@@ -958,6 +958,8 @@
     "filePostProcessFailed": "Post Process didn't finish, so the transcript was saved as is.",
     "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
     "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
+    "pasteTargetChangedTitle": "Copied Instead of Pasted",
+    "pasteTargetChanged": "The window changed after recording started, so the text wasn't pasted. It's on the clipboard: paste it with Ctrl+V.",
     "fileTranscriptionFailedTitle": "File Transcription Failed",
     "transcriptionFailedTitle": "Transcription Failed"
   },
