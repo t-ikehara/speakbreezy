@@ -907,10 +907,13 @@ pub enum PasteOutcome {
     Pasted,
     /// The focused window takes no input from Handy, so nothing arrived.
     Blocked,
+    /// SpeakBreezy: the focus moved after recording started, so the text was
+    /// copied to the clipboard instead (`speakbreezy::focus`).
+    CopiedInstead,
 }
 
 /// Whether `paste_method` works by sending keystrokes to the focused window.
-fn sends_keys(paste_method: PasteMethod) -> bool {
+pub(crate) fn sends_keys(paste_method: PasteMethod) -> bool {
     match paste_method {
         PasteMethod::Direct
         | PasteMethod::CtrlV
@@ -922,9 +925,20 @@ fn sends_keys(paste_method: PasteMethod) -> bool {
 
 /// Pastes `text` into the focused app. Call from a worker thread, never the main
 /// thread: it sleeps between steps (input injection hops via `with_enigo`).
-pub fn paste(text: String, app_handle: AppHandle) -> Result<PasteOutcome, String> {
+///
+/// SpeakBreezy: `copy_instead` is asked under the paste lock, right before
+/// pasting; if it says so, the text is only copied (`speakbreezy::focus`).
+pub fn paste(
+    text: String,
+    app_handle: AppHandle,
+    copy_instead: impl FnOnce(&AppSettings) -> bool,
+) -> Result<PasteOutcome, String> {
     let _paste = PASTE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let settings = get_settings(&app_handle);
+    if copy_instead(&settings) {
+        write_text_to_clipboard(&app_handle, &text)?;
+        return Ok(PasteOutcome::CopiedInstead);
+    }
 
     // Windows drops the keystrokes Handy sends to an elevated window and may
     // not say so, so ask before pasting instead of trusting the result. The

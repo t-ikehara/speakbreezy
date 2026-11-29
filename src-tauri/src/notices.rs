@@ -54,6 +54,7 @@ pub enum NoticeCode {
     FileTranscriptionFailed,
     FilePostProcessFailed,
     ReplacementsSkipped,
+    PasteTargetChanged,
 }
 
 impl NoticeCode {
@@ -69,9 +70,10 @@ impl NoticeCode {
             | Self::ModelLoadFailed
             | Self::NoModelSelected
             | Self::FileTranscriptionFailed => NoticeLevel::Error,
-            Self::PostProcessFailed | Self::FilePostProcessFailed | Self::ReplacementsSkipped => {
-                NoticeLevel::Warning
-            }
+            Self::PostProcessFailed
+            | Self::FilePostProcessFailed
+            | Self::ReplacementsSkipped
+            | Self::PasteTargetChanged => NoticeLevel::Warning,
         }
     }
 
@@ -91,6 +93,7 @@ impl NoticeCode {
             Self::FileTranscriptionFailed => &strings.file_transcription_failed_title,
             Self::FilePostProcessFailed => &strings.file_post_process_failed_title,
             Self::ReplacementsSkipped => &strings.replacements_skipped_title,
+            Self::PasteTargetChanged => &strings.paste_target_changed_title,
         }
     }
 }

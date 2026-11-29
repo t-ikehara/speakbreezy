@@ -958,6 +958,8 @@
     "filePostProcessFailed": "La post-elaborazione non è terminata, quindi la trascrizione è stata salvata così com'è.",
     "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
     "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
+    "pasteTargetChangedTitle": "Copied Instead of Pasted",
+    "pasteTargetChanged": "The window changed after recording started, so the text wasn't pasted. It's on the clipboard: paste it as usual.",
     "fileTranscriptionFailedTitle": "Trascrizione del file non riuscita",
     "transcriptionFailedTitle": "Trascrizione non riuscita"
   },

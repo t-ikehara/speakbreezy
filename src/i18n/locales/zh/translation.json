@@ -958,6 +958,8 @@
     "filePostProcessFailed": "后处理未完成，因此按原样保存转录内容。",
     "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
     "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
+    "pasteTargetChangedTitle": "Copied Instead of Pasted",
+    "pasteTargetChanged": "The window changed after recording started, so the text wasn't pasted. It's on the clipboard: paste it as usual.",
     "fileTranscriptionFailedTitle": "文件转录失败",
     "transcriptionFailedTitle": "转录失败"
   },
