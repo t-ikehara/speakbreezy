@@ -957,7 +957,7 @@
     "filePostProcessFailedTitle": "पोस्ट प्रोसेस बिना ट्रान्सक्राइब गरियो",
     "filePostProcessFailed": "पोस्ट प्रोसेस पूरा भएन, त्यसैले ट्रान्सक्रिप्ट जस्तो थियो त्यस्तै सुरक्षित गरियो।",
     "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
-    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. The other rules still apply. The lines are listed below.",
+    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
     "fileTranscriptionFailedTitle": "फाइल ट्रान्सक्रिप्सन गर्न सकिएन",
     "transcriptionFailedTitle": "ट्रान्सक्रिप्सन गर्न सकिएन"
   },

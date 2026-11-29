@@ -273,7 +273,6 @@ static JAPANESE_FILLER: Lazy<Regex> = Lazy::new(|| {
 /// removal doesn't know (spike HD-021, HD-026).
 pub fn remove_japanese_fillers(text: &str) -> String {
     let mut text = text.to_string();
-    let original_len = text.len();
     // Fillers in a row share the punctuation between them, so a pass takes
     // every other one.
     loop {
@@ -284,30 +283,27 @@ pub fn remove_japanese_fillers(text: &str) -> String {
                 if filler == "あの" && !after.starts_with(COMMAS) {
                     return c[0].to_string();
                 }
-                if !after.starts_with(SENTENCE_ENDS) {
-                    return before.to_string();
+                let before_ends = before.starts_with(SENTENCE_ENDS);
+                if after.starts_with(SENTENCE_ENDS) {
+                    // 「えー。」 at the start goes; 「…です、えー。」 keeps its full stop.
+                    return if before.is_empty() || before_ends {
+                        before.to_string()
+                    } else {
+                        after.to_string()
+                    };
                 }
-                // 「えー。」 alone goes; 「…です、えー。」 keeps its full stop.
-                if before.is_empty() || before.starts_with(SENTENCE_ENDS) {
-                    before.to_string()
-                } else {
-                    after.to_string()
+                if after.is_empty() && !before_ends {
+                    // 「…です、えー」: the comma before it goes too.
+                    return String::new();
                 }
+                before.to_string()
             })
             .into_owned();
         if next == text {
-            break;
+            return text;
         }
         text = next;
     }
-    if text.len() == original_len {
-        return text;
-    }
-    let lead: &[char] = &['、', '，', ',', '。', '．', '.', ' ', '\u{3000}'];
-    let trail: &[char] = &['、', '，', ',', ' ', '\u{3000}'];
-    text.trim_start_matches(lead)
-        .trim_end_matches(trail)
-        .to_string()
 }
 
 /// What a text-mode dictation pastes: the user's rules, then filler removal
@@ -328,18 +324,18 @@ pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
     finish(replaced, filler_removal)
 }
 
-/// Filler removal, then nothing at all if only punctuation is left, as Handy
-/// does for a transcription without letters (`transcription.rs`).
+/// Filler removal, then nothing at all if removing fillers left only
+/// punctuation, as Handy does for a transcription without letters
+/// (`transcription.rs`). A rule's own output (`/`, `→`) is kept.
 fn finish(text: String, filler_removal: bool) -> String {
-    let text = if filler_removal {
-        remove_japanese_fillers(&text)
-    } else {
-        text
-    };
-    if text.chars().any(char::is_alphanumeric) {
-        text
-    } else {
+    if !filler_removal {
+        return text;
+    }
+    let removed = remove_japanese_fillers(&text);
+    if removed != text && !removed.chars().any(char::is_alphanumeric) {
         String::new()
+    } else {
+        removed
     }
 }
 
@@ -351,6 +347,29 @@ struct Cache {
 }
 
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+/// The detail of the notice last raised about the file, so a file that keeps
+/// failing to open doesn't pop the same notice on every dictation.
+static REPORTED: Mutex<Option<String>> = Mutex::new(None);
+
+fn report(app: &AppHandle, problem: Option<String>) {
+    let mut reported = REPORTED.lock().unwrap_or_else(PoisonError::into_inner);
+    if *reported == problem {
+        return;
+    }
+    match &problem {
+        Some(detail) => {
+            warn!("Replacement rules skipped: {detail}");
+            notices::raise_without_overlay(
+                app,
+                Notice::new(NoticeCode::ReplacementsSkipped, NoticeSource::Rules)
+                    .with_detail(detail.clone()),
+            );
+        }
+        None => notices::clear(app, NoticeSource::Rules),
+    }
+    *reported = problem;
+}
 
 /// The rules in `path`, read again only when the file changed. Reading it
 /// reports skipped lines, or clears that report once none are left.
@@ -364,35 +383,27 @@ fn user_rules(app: &AppHandle, path: &Path) -> Arc<Vec<Rule>> {
             return Arc::clone(&cached.rules);
         }
     }
-    let (rules, problem, io_failed) = match stamp {
-        None => (Vec::new(), None, false),
-        Some(_) => match fs::read(path) {
-            Ok(bytes) => {
-                let (rules, problem) = rules_from_bytes(&file_name(path), bytes);
-                (rules, problem, false)
-            }
-            Err(e) => (Vec::new(), Some(format!("{}: {e}", file_name(path))), true),
-        },
+    let (rules, problem) = match stamp.map(|_| fs::read(path)) {
+        None => (Vec::new(), None),
+        Some(Ok(bytes)) => rules_from_bytes(&file_name(path), bytes),
+        Some(Err(e)) => {
+            // A file being saved can fail to open: keep the rules read before
+            // and try again on the next dictation.
+            report(app, Some(format!("{}: {e}", file_name(path))));
+            return cache
+                .as_ref()
+                .filter(|cached| cached.path == path)
+                .map_or_else(Arc::default, |cached| Arc::clone(&cached.rules));
+        }
     };
     info!(
         "Loaded {} replacement rule(s) from {}",
         rules.len(),
         path.display()
     );
-    match problem {
-        Some(detail) => {
-            warn!("Replacement rules skipped: {detail}");
-            notices::raise_without_overlay(
-                app,
-                Notice::new(NoticeCode::ReplacementsSkipped, NoticeSource::Rules)
-                    .with_detail(detail),
-            );
-        }
-        None => notices::clear(app, NoticeSource::Rules),
-    }
+    report(app, problem);
     let rules = Arc::new(rules);
-    // A file being saved can fail to open; try again on the next dictation.
-    *cache = (!io_failed).then(|| Cache {
+    *cache = Some(Cache {
         path: path.to_path_buf(),
         stamp,
         rules: Arc::clone(&rules),
@@ -621,6 +632,10 @@ mod tests {
             ("そうです、えー。次に", "そうです。次に"),
             ("そうです。えーと。次に", "そうです。次に"),
             ("えー。", ""),
+            ("そうです、えー", "そうです"),
+            ("そうです。えー", "そうです。"),
+            (".env に、えーと、書く", ".env に、書く"),
+            ("、えー、本題", "、本題"),
         ] {
             assert_eq!(remove_japanese_fillers(input), expected, "{input}");
         }
@@ -644,8 +659,10 @@ mod tests {
     #[test]
     fn only_punctuation_left_pastes_nothing() {
         assert_eq!(finish("えー。".to_string(), true), "");
-        assert_eq!(finish("、。".to_string(), false), "");
         assert_eq!(finish("えー。".to_string(), false), "えー。");
         assert_eq!(finish("えーと、OK".to_string(), true), "OK");
+        // A rule's own output without letters is pasted.
+        assert_eq!(finish("/".to_string(), true), "/");
+        assert_eq!(finish("→".to_string(), false), "→");
     }
 }
