@@ -295,7 +295,10 @@ impl From<&CatalogModel> for ModelDescriptor {
             // ModelInfo / the UI bars use 0.0–1.0.
             speed_score: speed_score(results) / 100.0,
             accuracy_score: accuracy_score(m, results) / 100.0,
-            recommended_rank: ranking.map(|(_, rank, _)| *rank),
+            recommended_rank: crate::speakbreezy::model_rank(
+                &m.id,
+                ranking.map(|(_, rank, _)| *rank),
+            ),
             recommended: ranking.is_some_and(|(_, _, recommended)| *recommended),
         }
     }

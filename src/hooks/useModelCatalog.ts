@@ -4,11 +4,11 @@ import { useModelStore } from "@/stores/modelStore";
 import {
   CURATED_ASR,
   groupModels,
-  picksFor,
   type CatalogModel,
 } from "@/lib/models/catalog";
 import { makeGrading } from "@/lib/models/grading";
 import { repoIdOf } from "@/lib/models/retired";
+import { picksWithDefault } from "@/speakbreezy/models";
 import { useMachineTier } from "./useMachineTier";
 
 /**
@@ -44,7 +44,7 @@ export const useModelCatalog = (languages: string[]) => {
   );
 
   const picks = useMemo(
-    () => picksFor(langs, (m) => infoByRepo.has(m.repository)),
+    () => picksWithDefault(langs, (m) => infoByRepo.has(m.repository)),
     [langs, infoByRepo],
   );
 
