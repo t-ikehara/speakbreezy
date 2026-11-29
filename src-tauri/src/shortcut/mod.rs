@@ -1081,6 +1081,7 @@ pub fn change_clipboard_handling_setting(app: AppHandle, handling: String) -> Re
 #[tauri::command]
 #[specta::specta]
 pub fn change_auto_submit_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    crate::speakbreezy::check_auto_submit_change(enabled)?;
     let mut settings = settings::get_settings(&app);
     settings.auto_submit = enabled;
     settings::write_settings(&app, settings);

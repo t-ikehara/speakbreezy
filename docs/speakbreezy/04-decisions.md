@@ -76,4 +76,5 @@
 - 2026-11-29｜ロゴは「風の線の入った吹き出し」（青）。元の SVG は `src-tauri/icons/source/`、画面の部品は `src/speakbreezy/BrandMark.tsx`。アイコンは `scripts/speakbreezy/generate-icons.ts` で作り、トレイの画像は本家と同じファイル名で上書きする。ブランドの色（`theme.css` の `logo-primary`）もピンクから青にした｜`tray.rs` を変えずに済むため。本家のブランドの色を残さないため
 - 2026-11-29｜「情報」の画面から本家への寄付のボタンを外し、ソースコードのリンクをこの fork にした｜本家への寄付をこのアプリの名前で案内しないため
 - 2026-11-29｜デバッグの画面（Ctrl+Shift+D）の「Handy Keys」と、アップデートを止めた理由の説明の `HANDY_DISABLE_UPDATER`、`index.html` の `<title>handy</title>`、Linux の Colored テーマの録音中・文字起こし中のトレイの画像（ピンク）は残した｜ライブラリ名・環境変数名で、ふだんの画面には出ないため。title はウィンドウのタイトルに使われないため
+- 2026-11-29｜Auto Submit は `src-tauri/src/speakbreezy/mod.rs` の `AUTO_SUBMIT_ENABLED`（false）で止める。Enter を押す唯一の関数 `send_return_key` の入口、送るかの判定（`clipboard.rs` の2か所）、設定を変えるコマンド（有効にする要求を拒む）の3段で止め、詳細設定の画面から項目を外した。保存された設定の値はそのまま残す｜どの経路（通常の貼り付け、Windows・macOS の確実な貼り付け）でも Enter が出ないようにするため。設定ファイルを書き換えずに済み、本家のファイルの変更が数行で済むため
 - 2026-11-29｜LLM へ送るヘッダー（`llm_client.rs` の `X-Title: Handy` など）は、Phase 2 の LLM 補正のタスクで直す｜LLM はまだ使わず、外への通信の変更はそのタスクでまとめて確認するため
