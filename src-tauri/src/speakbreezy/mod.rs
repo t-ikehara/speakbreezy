@@ -28,6 +28,22 @@ pub fn check_auto_submit_change(enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Catalog id of the speech model chosen in Phase 0 (Whisper Large v3 Turbo,
+/// at the catalog's default Q8_0 file). The front end names it in
+/// `src/speakbreezy/models.ts`.
+pub const DEFAULT_MODEL: &str = "whisper-large-v3-turbo";
+
+/// The editorial rank a catalog model sorts by (lower first), given
+/// upstream's: the default model goes ahead of every model upstream ranks, so
+/// it is the one picked when several are on disk and none is selected.
+pub fn model_rank(catalog_id: &str, upstream: Option<u32>) -> Option<u32> {
+    if catalog_id == DEFAULT_MODEL {
+        Some(0)
+    } else {
+        upstream
+    }
+}
+
 /// The Windows default for the dictation shortcut: the Muhenkan key, held to
 /// record or tapped to toggle. Only the handy-keys implementation knows it.
 #[cfg(target_os = "windows")]
@@ -84,6 +100,27 @@ mod tests {
     fn auto_submit_cannot_be_turned_on() {
         assert!(check_auto_submit_change(true).is_err());
         assert!(check_auto_submit_change(false).is_ok());
+    }
+
+    #[test]
+    fn default_model_ranks_ahead_of_every_other_model() {
+        let default = crate::catalog::CATALOG
+            .iter()
+            .find(|d| d.id.contains("/whisper-large-v3-turbo-Q8_0.gguf"))
+            .expect("the default model is in the catalog");
+        let rank = crate::catalog::rank_of(&default.id);
+        for d in crate::catalog::CATALOG.iter() {
+            if d.id != default.id {
+                let other = crate::catalog::rank_of(&d.id);
+                assert!(rank < other, "{} ranks ahead of the default", d.id);
+            }
+        }
+    }
+
+    #[test]
+    fn other_models_keep_upstream_rank() {
+        assert_eq!(model_rank("whisper-medium", Some(5)), Some(5));
+        assert_eq!(model_rank("whisper-small", None), None);
     }
 }
 

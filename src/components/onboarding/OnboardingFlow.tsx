@@ -73,8 +73,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
     const selected = models.catalogFor(settings?.selected_model ?? "");
     const chosen =
       onDisk.find((m) => m.id === selected?.id) ??
-      onDisk.find((m) => models.picks.some((p) => p.model.id === m.id)) ??
-      onDisk[0];
+      // SpeakBreezy: otherwise start from the recommended (default) model,
+      // to be downloaded if only other models are on disk.
+      onDisk.find((m) => m.id === models.picks[0]?.model.id);
+    if (!chosen) return;
     store.set({ downloadId: chosen.id });
     // Decided once the model list is in.
   }, [models.offered.length]);
