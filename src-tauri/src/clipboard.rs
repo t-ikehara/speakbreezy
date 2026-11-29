@@ -892,6 +892,7 @@ fn press_return_key(enigo: &mut Enigo, key_type: AutoSubmitKey) -> Result<(), St
 }
 
 /// The `auto_submit` handed to the reliable paste path, which sends Enter itself.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn reliable_paste_auto_submit(settings: &AppSettings) -> bool {
     crate::speakbreezy::effective_auto_submit(settings.auto_submit)
 }
