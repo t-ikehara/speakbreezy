@@ -832,6 +832,23 @@ fn paste_direct(
 }
 
 pub(crate) fn send_return_key(enigo: &mut Enigo, key_type: AutoSubmitKey) -> Result<(), String> {
+    // SpeakBreezy: every Auto Submit path ends here, so Enter is refused here too.
+    unless_auto_submit_disabled(key_type, |key| press_return_key(enigo, key))
+}
+
+/// Runs `press` only while Auto Submit is allowed (never, in this fork).
+fn unless_auto_submit_disabled(
+    key_type: AutoSubmitKey,
+    press: impl FnOnce(AutoSubmitKey) -> Result<(), String>,
+) -> Result<(), String> {
+    if !crate::speakbreezy::AUTO_SUBMIT_ENABLED {
+        log::warn!("Auto Submit is disabled; not pressing {key_type:?}");
+        return Ok(());
+    }
+    press(key_type)
+}
+
+fn press_return_key(enigo: &mut Enigo, key_type: AutoSubmitKey) -> Result<(), String> {
     match key_type {
         AutoSubmitKey::Enter => {
             enigo
@@ -874,8 +891,14 @@ pub(crate) fn send_return_key(enigo: &mut Enigo, key_type: AutoSubmitKey) -> Res
     Ok(())
 }
 
+/// The `auto_submit` handed to the reliable paste path, which sends Enter itself.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn reliable_paste_auto_submit(settings: &AppSettings) -> bool {
+    crate::speakbreezy::effective_auto_submit(settings.auto_submit)
+}
+
 fn should_send_auto_submit(auto_submit: bool, paste_method: PasteMethod) -> bool {
-    auto_submit && paste_method != PasteMethod::None
+    crate::speakbreezy::effective_auto_submit(auto_submit) && paste_method != PasteMethod::None
 }
 
 /// What [`paste`] did with the text.
@@ -963,7 +986,7 @@ fn paste_as_configured(
                 // Runs entirely on the main thread, as it requires.
                 let (text, app) = (text.clone(), app_handle.clone());
                 let (auto_submit, auto_submit_key, clipboard_handling) = (
-                    settings.auto_submit,
+                    reliable_paste_auto_submit(&settings),
                     settings.auto_submit_key,
                     settings.clipboard_handling,
                 );
@@ -1132,12 +1155,33 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
         assert!(!should_send_auto_submit(true, PasteMethod::None));
     }
 
+    // SpeakBreezy: upstream sends Enter here when the setting is on; this fork never does.
     #[test]
-    fn auto_submit_runs_for_active_paste_methods() {
-        assert!(should_send_auto_submit(true, PasteMethod::CtrlV));
-        assert!(should_send_auto_submit(true, PasteMethod::Direct));
-        assert!(should_send_auto_submit(true, PasteMethod::CtrlShiftV));
-        assert!(should_send_auto_submit(true, PasteMethod::ShiftInsert));
+    fn auto_submit_never_runs_even_when_setting_is_on() {
+        assert!(!should_send_auto_submit(true, PasteMethod::CtrlV));
+        assert!(!should_send_auto_submit(true, PasteMethod::Direct));
+        assert!(!should_send_auto_submit(true, PasteMethod::CtrlShiftV));
+        assert!(!should_send_auto_submit(true, PasteMethod::ShiftInsert));
+        assert!(!should_send_auto_submit(true, PasteMethod::ExternalScript));
+    }
+
+    #[test]
+    fn reliable_paste_gets_auto_submit_off_even_when_setting_is_on() {
+        let mut settings = crate::settings::get_default_settings();
+        settings.auto_submit = true;
+        assert!(!reliable_paste_auto_submit(&settings));
+    }
+
+    #[test]
+    fn return_key_is_never_pressed() {
+        for key in [
+            AutoSubmitKey::Enter,
+            AutoSubmitKey::CtrlEnter,
+            AutoSubmitKey::CmdEnter,
+        ] {
+            let result = unless_auto_submit_disabled(key, |_| panic!("pressed {key:?}"));
+            assert!(result.is_ok());
+        }
     }
 
     #[test]

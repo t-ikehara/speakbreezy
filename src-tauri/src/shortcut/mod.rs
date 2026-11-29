@@ -1082,8 +1082,18 @@ pub fn change_clipboard_handling_setting(app: AppHandle, handling: String) -> Re
 #[specta::specta]
 pub fn change_auto_submit_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    settings.auto_submit = enabled;
+    apply_auto_submit_change(&mut settings, enabled)?;
     settings::write_settings(&app, settings);
+    Ok(())
+}
+
+/// SpeakBreezy: refuses to turn Auto Submit on, leaving the settings untouched.
+fn apply_auto_submit_change(
+    settings: &mut settings::AppSettings,
+    enabled: bool,
+) -> Result<(), String> {
+    crate::speakbreezy::check_auto_submit_change(enabled)?;
+    settings.auto_submit = enabled;
     Ok(())
 }
 
@@ -1555,6 +1565,17 @@ pub async fn get_available_accelerators(
 mod tests {
     use handy_keys::Hotkey;
     use tauri_plugin_global_shortcut::Shortcut;
+
+    #[test]
+    fn auto_submit_setting_cannot_be_turned_on() {
+        let mut settings = crate::settings::get_default_settings();
+        assert!(super::apply_auto_submit_change(&mut settings, true).is_err());
+        assert!(!settings.auto_submit);
+
+        settings.auto_submit = true;
+        assert!(super::apply_auto_submit_change(&mut settings, false).is_ok());
+        assert!(!settings.auto_submit);
+    }
 
     #[test]
     fn compound_shortcut_keys_parse_on_both_backends() {

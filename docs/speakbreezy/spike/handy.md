@@ -116,7 +116,7 @@
 
 - 貼り付けの方法は設定 `paste_method` で、アプリ全体で1つ：`Direct`（キー入力で打つ）／`CtrlV`／`CtrlShiftV`／`ShiftInsert`／`None`／`ExternalScript`。送り先ごとには変えられない〔HD-048 ソース・確認済み〕
 - クリップボード経由の貼り付けでは、元の文字（なければ画像）を覚えておき、貼ったあと `paste_delay_after_ms` 待ってから戻す。元が空ならクリップボードを空にする（`clipboard.rs` の `paste_via_clipboard`、74行目）〔HD-042 ソース・確認済み〕
-- 貼り付け後の Enter（Auto Submit）は、既定でオフ（`default_auto_submit` が false、settings.rs 689行目）。送る場所は2か所：`paste_as_configured` の最後（clipboard.rs 1006行目）と、`reliable_paste` の設定が有効なときの `paste_tx::try_reliable_paste`〔HD-041 ソース・確認済み〕
+- 貼り付け後の Enter（Auto Submit）は、既定でオフ（`default_auto_submit` が false、settings.rs 689行目）。送る場所は2か所：`paste_as_configured` の最後（本家の clipboard.rs 1006行目）と、`reliable_paste` の設定が有効なときの `paste_tx::try_reliable_paste`〔HD-041 ソース・確認済み〕
 - Windows では、前面のウィンドウが管理者権限で動いているかを貼る前に調べ（`utils::foreground_window_is_elevated`）、そうなら「貼れなかった」と通知する（`PasteBlockedElevated`）。貼れるようにはならない〔HD-040 ソース・確認済み〕
 - 録音を始めたときの前面のウィンドウを覚えておく仕組みはない（`GetForegroundWindow` は管理者権限の判定にだけ使っている）〔HD-049 ソース・確認済み〕
 
