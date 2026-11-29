@@ -1,0 +1,7 @@
+# SpeakBreezy: Rust 1.100's Cargo moved build-script OUT_DIRs one level deeper,
+# and tauri-build 2.6.3 (locked by upstream) then copies resources to the wrong
+# place, so the dev app can't find its tray icons (spike PF-015). Remove this
+# file once upstream locks tauri-build 2.8.0 or later.
+[toolchain]
+channel = "1.99"
+components = ["clippy", "rustfmt"]

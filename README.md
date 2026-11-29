@@ -1,3 +1,16 @@
+# SpeakBreezy（仮）
+
+Windows で日常の開発に使う音声入力アプリです。話した文章を入力欄に貼るテキストモードと、日本語の指示を1行の CLI コマンドにしてターミナルに入れるコマンドモードを持ちます。作った本人が使うためのもので、開発中です。
+
+**[Handy](https://github.com/cjpais/Handy) ベースです。** Handy（MIT License、Copyright (c) 2025 CJ Pais）を fork して作っています。元の著作権表示は [LICENSE](LICENSE) にそのまま残しています。Handy の名前とロゴは使っていません。Handy 本体とは別のアプリで、Handy の開発者はこの fork に関わっていません。
+
+- 計画と設計：[docs/speakbreezy/](docs/speakbreezy/)
+- 開発の手順：[BUILD.md](BUILD.md)（Handy と同じ）
+
+以下は、本家 Handy の README をそのまま残したものです。
+
+---
+
 # Handy
 
 [![Discord](https://img.shields.io/badge/Discord-%235865F2.svg?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com/invite/WVBeWsNXK4)
