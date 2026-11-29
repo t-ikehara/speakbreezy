@@ -1157,6 +1157,10 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
             }
         }
 
+        if crate::speakbreezy::migrate_transcribe_shortcut(&mut settings.bindings) {
+            updated = true;
+        }
+
         if updated {
             store.set("settings", serde_json::to_value(&settings).unwrap());
         }

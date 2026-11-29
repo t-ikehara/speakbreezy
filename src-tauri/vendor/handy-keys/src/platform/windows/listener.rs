@@ -906,6 +906,32 @@ mod tests {
         ));
     }
 
+    // SpeakBreezy: a registered Muhenkan never reaches the IME; Shift+Muhenkan still does.
+    #[test]
+    fn should_block_registered_muhenkan_only_without_modifiers() {
+        use crate::types::Hotkey;
+        let hotkey: Hotkey = "nonconvert".parse().unwrap();
+        let blocking_hotkeys = Some(std::sync::Arc::new(std::sync::Mutex::new(
+            std::collections::HashSet::from([hotkey]),
+        )));
+
+        assert!(should_block_hotkey(
+            &blocking_hotkeys,
+            Modifiers::empty(),
+            Some(Key::NonConvert)
+        ));
+        assert!(!should_block_hotkey(
+            &blocking_hotkeys,
+            Modifiers::SHIFT,
+            Some(Key::NonConvert)
+        ));
+        assert!(!should_block_hotkey(
+            &blocking_hotkeys,
+            Modifiers::empty(),
+            Some(Key::Convert)
+        ));
+    }
+
     fn post_thread_message(message: u32, wparam: usize) {
         use windows::Win32::System::Threading::GetCurrentThreadId;
         use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
