@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { CatalogModel } from "@/lib/models/catalog";
 import { DEFAULT_MODEL_ID, picksWithDefault } from "./models";
 
@@ -28,5 +29,15 @@ const fallback = picksWithDefault(["ja"], notDefault);
 assert.ok(fallback.length > 0);
 assert.ok(!fallback.some((p) => p.model.id === DEFAULT_MODEL_ID));
 assert.equal(fallback[0].role, "pick");
+
+// The Rust side names the same model.
+const rust = readFileSync(
+  new URL("../../src-tauri/src/speakbreezy/mod.rs", import.meta.url),
+  "utf8",
+);
+assert.ok(
+  rust.includes(`pub const DEFAULT_MODEL: &str = "${DEFAULT_MODEL_ID}";`),
+  "DEFAULT_MODEL in mod.rs differs from DEFAULT_MODEL_ID",
+);
 
 console.log("models: ok");
