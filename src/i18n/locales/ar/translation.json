@@ -956,6 +956,8 @@
     "postProcessFailed": "لم تكتمل المعالجة اللاحقة، لذا لُصق النص المنسوخ كما هو.",
     "filePostProcessFailedTitle": "نُسخ بدون معالجة لاحقة",
     "filePostProcessFailed": "لم تكتمل المعالجة اللاحقة، لذا حُفظ النص المنسوخ كما هو.",
+    "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
+    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
     "fileTranscriptionFailedTitle": "فشل التفريغ النصي للملف",
     "transcriptionFailedTitle": "فشل التفريغ النصي"
   },

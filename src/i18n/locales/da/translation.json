@@ -956,6 +956,8 @@
     "postProcessFailed": "Efterbehandlingen blev ikke færdig, så transskriptionen blev indsat, som den er.",
     "filePostProcessFailedTitle": "Transskriberet uden efterbehandling",
     "filePostProcessFailed": "Efterbehandlingen blev ikke færdig, så transskriptionen blev gemt, som den er.",
+    "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
+    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
     "fileTranscriptionFailedTitle": "Transskription af fil mislykkedes",
     "transcriptionFailedTitle": "Transskription mislykkedes"
   },

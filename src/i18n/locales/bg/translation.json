@@ -956,6 +956,8 @@
     "postProcessFailed": "Постобработката не завърши, затова транскрипцията беше поставена без промени.",
     "filePostProcessFailedTitle": "Транскрибирано без постобработка",
     "filePostProcessFailed": "Постобработката не завърши, затова транскрипцията беше запазена без промени.",
+    "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
+    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. Below are their line numbers, or why the file couldn't be read.",
     "fileTranscriptionFailedTitle": "Неуспешна транскрипция на файла",
     "transcriptionFailedTitle": "Неуспешна транскрипция"
   },

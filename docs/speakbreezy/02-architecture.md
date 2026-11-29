@@ -150,7 +150,7 @@ spoken,prefix
 | 3 | LLM 補正（オンライン時） | 言語モデル | 語彙の全部（用語集として） |
 
 - ヒント語は Handy の「カスタム単語」の仕組みに渡す形で実装する（どのモデルにどう渡るかは spike HD-020）
-- 日本語のフィラーは、置換ルールか Handy の `custom_filler_words` で足す（spike HD-021）
+- 日本語のフィラーは、置換ルールのあとに組み込みの正規表現で消す（`src-tauri/src/speakbreezy/replacements.rs`。Handy の設定「フィラー語を削除」に合わせて動く）。Handy の `custom_filler_words` は日本語に効かない（spike HD-021・HD-026）
 
 ### ヒント語の選び方
 
