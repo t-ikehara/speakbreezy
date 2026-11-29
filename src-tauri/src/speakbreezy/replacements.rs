@@ -264,7 +264,7 @@ const COMMAS: [char; 3] = ['、', '，', ','];
 /// the end) are captured, since the regex crate has no lookaround (HD-030).
 static JAPANESE_FILLER: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r"(^|[、。，．,.！？!?\s])(えー+っ?と?ー*|えっとー*|ええと|あのー+|あの|うーんと?|んー+と?)([、，,]\s*|[。．.！？!?]|\s+|$)",
+        r"(^|[、。，．,.！？!?\s])(えー+っ?と?ー*|えっとー*|ええと|あのー+|あの|うーんと?|んー+と?)([、，,]\s*|[。．.！？!?]\s*|\s+|$)",
     )
     .expect("the filler pattern is valid")
 });
@@ -276,6 +276,7 @@ pub fn remove_japanese_fillers(text: &str) -> String {
     // Fillers in a row share the punctuation between them, so a pass takes
     // every other one.
     loop {
+        let len = text.len();
         let next = JAPANESE_FILLER
             .replace_all(&text, |c: &Captures| {
                 let (before, filler, after) = (&c[1], &c[2], &c[3]);
@@ -285,15 +286,17 @@ pub fn remove_japanese_fillers(text: &str) -> String {
                 }
                 let before_ends = before.starts_with(SENTENCE_ENDS);
                 if after.starts_with(SENTENCE_ENDS) {
-                    // 「えー。」 at the start goes; 「…です、えー。」 keeps its full stop.
+                    // At the start or after a sentence, 「えー。」 goes with its
+                    // full stop; after a comma (「…です、えー。」) the stop stays.
                     return if before.is_empty() || before_ends {
                         before.to_string()
                     } else {
                         after.to_string()
                     };
                 }
-                if after.is_empty() && !before_ends {
-                    // 「…です、えー」: the comma before it goes too.
+                let at_end = c.get(0).is_some_and(|m| m.end() == len);
+                if at_end && !before_ends {
+                    // 「…です、えーと、」: the comma before it goes too.
                     return String::new();
                 }
                 before.to_string()
@@ -325,14 +328,16 @@ pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
 }
 
 /// Filler removal, then nothing at all if removing fillers left only
-/// punctuation, as Handy does for a transcription without letters
-/// (`transcription.rs`). A rule's own output (`/`, `→`) is kept.
+/// punctuation and spaces. A rule's own output (`/`, `→`) is kept.
 fn finish(text: String, filler_removal: bool) -> String {
     if !filler_removal {
         return text;
     }
     let removed = remove_japanese_fillers(&text);
-    if removed != text && !removed.chars().any(char::is_alphanumeric) {
+    let only_punctuation = removed
+        .chars()
+        .all(|c| SENTENCE_ENDS.contains(&c) || COMMAS.contains(&c) || c.is_whitespace());
+    if removed != text && only_punctuation {
         String::new()
     } else {
         removed
@@ -636,6 +641,11 @@ mod tests {
             ("そうです。えー", "そうです。"),
             (".env に、えーと、書く", ".env に、書く"),
             ("、えー、本題", "、本題"),
+            ("えー。 次に", "次に"),
+            ("えー. Next", "Next"),
+            ("そうです、えー。 次に", "そうです。 次に"),
+            ("そうです、えーと、", "そうです"),
+            ("そうです。えーと、", "そうです。"),
         ] {
             assert_eq!(remove_japanese_fillers(input), expected, "{input}");
         }
@@ -664,5 +674,9 @@ mod tests {
         // A rule's own output without letters is pasted.
         assert_eq!(finish("/".to_string(), true), "/");
         assert_eq!(finish("→".to_string(), false), "→");
+        // Even beside a filler.
+        assert_eq!(finish("えーと、/".to_string(), true), "/");
+        assert_eq!(finish("→、えー".to_string(), true), "→");
+        assert_eq!(finish("えー。 えーと、".to_string(), true), "");
     }
 }
