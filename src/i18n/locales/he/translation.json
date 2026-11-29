@@ -956,7 +956,7 @@
     "postProcessFailed": "העיבוד המשלים לא הסתיים, ולכן התמלול הודבק כפי שהוא.",
     "filePostProcessFailedTitle": "תומלל ללא עיבוד משלים",
     "filePostProcessFailed": "העיבוד המשלים לא הסתיים, ולכן התמלול נשמר כפי שהוא.",
-    "replacementsSkippedTitle": "Some Replacement Rules Were Skipped",
+    "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
     "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. The other rules still apply. The lines are listed below.",
     "fileTranscriptionFailedTitle": "תמלול הקובץ נכשל",
     "transcriptionFailedTitle": "התמלול נכשל"

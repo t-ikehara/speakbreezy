@@ -956,7 +956,7 @@
     "postProcessFailed": "Հետմշակումը չավարտվեց, ուստի տառադարձումը տեղադրվեց ինչպես կա։",
     "filePostProcessFailedTitle": "Տառադարձվեց առանց հետմշակման",
     "filePostProcessFailed": "Հետմշակումը չավարտվեց, ուստի տառադարձումը պահպանվեց ինչպես կա։",
-    "replacementsSkippedTitle": "Some Replacement Rules Were Skipped",
+    "replacementsSkippedTitle": "Unreadable Replacement Rules Were Skipped",
     "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. The other rules still apply. The lines are listed below.",
     "fileTranscriptionFailedTitle": "Ֆայլի տառադարձումը ձախողվեց",
     "transcriptionFailedTitle": "Տառադարձումը ձախողվեց"

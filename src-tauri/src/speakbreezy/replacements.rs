@@ -55,9 +55,14 @@ pub struct Parsed {
 /// Reads `replacements.csv` (RFC 4180, header row, optional BOM). Rows that
 /// can't be read are skipped and their lines recorded; blank lines are ignored.
 pub fn parse(content: &str) -> Parsed {
+    let blank = |fields: &Option<Vec<String>>| {
+        fields
+            .as_ref()
+            .is_some_and(|f| f.iter().all(|v| v.trim().is_empty()))
+    };
     let mut records = csv_records(content)
         .into_iter()
-        .filter(|(_, fields)| fields.as_deref() != Some(&[String::new()]));
+        .filter(|(_, fields)| !blank(fields));
     let mut parsed = Parsed::default();
     let Some((header_line, header)) = records.next() else {
         return parsed;
@@ -72,7 +77,8 @@ pub fn parse(content: &str) -> Parsed {
             except: index("except"),
         }
     });
-    let Some(columns) = columns.filter(|c| c.from.is_some()) else {
+    // Without a `to` column every rule would delete what it matches.
+    let Some(columns) = columns.filter(|c| c.from.is_some() && c.to.is_some()) else {
         parsed.skipped.push(header_line);
         parsed.skipped.extend(records.map(|(line, _)| line));
         return parsed;
@@ -102,7 +108,10 @@ impl Columns {
                 .map_or("", String::as_str)
         };
         let from = get(self.from);
-        if from.is_empty() {
+        let to = get(self.to);
+        // A line break in `to` would reach a terminal as Enter until the
+        // newline task replaces it (03-roadmap.md).
+        if from.trim().is_empty() || to.contains(['\r', '\n']) {
             return None;
         }
         let literal = match get(self.regex).trim().to_ascii_lowercase().as_str() {
@@ -130,7 +139,7 @@ impl Columns {
             .collect();
         Some(Rule {
             pattern,
-            to: get(self.to).to_string(),
+            to: to.to_string(),
             literal,
             mode,
             except,
@@ -223,9 +232,11 @@ fn apply_rule(rule: &Rule, text: &str) -> String {
     let mut last = 0;
     for caps in rule.pattern.captures_iter(text) {
         let Some(m) = caps.get(0) else { continue };
-        if protected
-            .iter()
-            .any(|r| r.start <= m.start() && m.end() <= r.end)
+        // An empty match (`^`, `x*`) would add text where nothing was said.
+        if m.is_empty()
+            || protected
+                .iter()
+                .any(|r| r.start <= m.start() && m.end() <= r.end)
         {
             continue;
         }
@@ -245,12 +256,15 @@ fn insert_replacement(rule: &Rule, caps: &Captures, out: &mut String) {
     }
 }
 
-/// Japanese fillers at the start of the text or after punctuation or a space,
-/// with the comma and spaces that follow them. Bare 「あの」 is a word ("that"),
-/// so it only counts as a filler before a comma.
-static JAPANESE_FILLERS: Lazy<Regex> = Lazy::new(|| {
+const SENTENCE_ENDS: [char; 7] = ['。', '．', '.', '！', '？', '!', '?'];
+const COMMAS: [char; 3] = ['、', '，', ','];
+
+/// One Japanese filler, whole: what comes before it (the start of the text,
+/// punctuation or a space) and after it (a comma, a sentence end, a space or
+/// the end) are captured, since the regex crate has no lookaround (HD-030).
+static JAPANESE_FILLER: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r"(^|[、。，．,.！？!?\s])(?:(?:えー+と?|えっと|ええと|あのー+|うーん|んー+)[、，,]?\s*|あの[、，,]\s*)+",
+        r"(^|[、。，．,.！？!?\s])(えー+っ?と?ー*|えっとー*|ええと|あのー+|あの|うーんと?|んー+と?)([、，,]\s*|[。．.！？!?]|\s+|$)",
     )
     .expect("the filler pattern is valid")
 });
@@ -258,12 +272,50 @@ static JAPANESE_FILLERS: Lazy<Regex> = Lazy::new(|| {
 /// Removes Japanese fillers (「えーと」「あのー」…), which Handy's own filler
 /// removal doesn't know (spike HD-021, HD-026).
 pub fn remove_japanese_fillers(text: &str) -> String {
-    JAPANESE_FILLERS.replace_all(text, "$1").into_owned()
+    let mut text = text.to_string();
+    let original_len = text.len();
+    // Fillers in a row share the punctuation between them, so a pass takes
+    // every other one.
+    loop {
+        let next = JAPANESE_FILLER
+            .replace_all(&text, |c: &Captures| {
+                let (before, filler, after) = (&c[1], &c[2], &c[3]);
+                // Bare 「あの」 is a word ("that"); only 「あの、」 is a filler.
+                if filler == "あの" && !after.starts_with(COMMAS) {
+                    return c[0].to_string();
+                }
+                if !after.starts_with(SENTENCE_ENDS) {
+                    return before.to_string();
+                }
+                // 「えー。」 alone goes; 「…です、えー。」 keeps its full stop.
+                if before.is_empty() || before.starts_with(SENTENCE_ENDS) {
+                    before.to_string()
+                } else {
+                    after.to_string()
+                }
+            })
+            .into_owned();
+        if next == text {
+            break;
+        }
+        text = next;
+    }
+    if text.len() == original_len {
+        return text;
+    }
+    let lead: &[char] = &['、', '，', ',', '。', '．', '.', ' ', '\u{3000}'];
+    let trail: &[char] = &['、', '，', ',', ' ', '\u{3000}'];
+    text.trim_start_matches(lead)
+        .trim_end_matches(trail)
+        .to_string()
 }
 
 /// What a text-mode dictation pastes: the user's rules, then filler removal
 /// when the Remove Filler Words setting is on.
 pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
     let rules = match crate::portable::resolve_app_data(app, USER_RULES_FILE) {
         Ok(path) => user_rules(app, &path),
         Err(e) => {
@@ -272,10 +324,22 @@ pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
         }
     };
     let replaced = apply(&rules, text, Mode::Text);
-    if get_settings(app).filler_word_removal_enabled {
-        remove_japanese_fillers(&replaced)
+    let filler_removal = get_settings(app).filler_word_removal_enabled;
+    finish(replaced, filler_removal)
+}
+
+/// Filler removal, then nothing at all if only punctuation is left, as Handy
+/// does for a transcription without letters (`transcription.rs`).
+fn finish(text: String, filler_removal: bool) -> String {
+    let text = if filler_removal {
+        remove_japanese_fillers(&text)
     } else {
-        replaced
+        text
+    };
+    if text.chars().any(char::is_alphanumeric) {
+        text
+    } else {
+        String::new()
     }
 }
 
@@ -300,9 +364,15 @@ fn user_rules(app: &AppHandle, path: &Path) -> Arc<Vec<Rule>> {
             return Arc::clone(&cached.rules);
         }
     }
-    let (rules, problem) = match stamp {
-        None => (Vec::new(), None),
-        Some(_) => read_rules(path),
+    let (rules, problem, io_failed) = match stamp {
+        None => (Vec::new(), None, false),
+        Some(_) => match fs::read(path) {
+            Ok(bytes) => {
+                let (rules, problem) = rules_from_bytes(&file_name(path), bytes);
+                (rules, problem, false)
+            }
+            Err(e) => (Vec::new(), Some(format!("{}: {e}", file_name(path))), true),
+        },
     };
     info!(
         "Loaded {} replacement rule(s) from {}",
@@ -321,7 +391,8 @@ fn user_rules(app: &AppHandle, path: &Path) -> Arc<Vec<Rule>> {
         None => notices::clear(app, NoticeSource::Rules),
     }
     let rules = Arc::new(rules);
-    *cache = Some(Cache {
+    // A file being saved can fail to open; try again on the next dictation.
+    *cache = (!io_failed).then(|| Cache {
         path: path.to_path_buf(),
         stamp,
         rules: Arc::clone(&rules),
@@ -329,18 +400,19 @@ fn user_rules(app: &AppHandle, path: &Path) -> Arc<Vec<Rule>> {
     rules
 }
 
-/// The rules in the file, and what to tell the user if any were skipped.
-fn read_rules(path: &Path) -> (Vec<Rule>, Option<String>) {
-    let name = path
-        .file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-    let content = match fs::read(path).map(String::from_utf8) {
-        Ok(Ok(content)) => content,
-        Ok(Err(e)) => return (Vec::new(), Some(format!("{name}: {e}"))),
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+}
+
+/// The rules in a file's bytes, and what to tell the user if any were skipped.
+fn rules_from_bytes(name: &str, bytes: Vec<u8>) -> (Vec<Rule>, Option<String>) {
+    let content = match String::from_utf8(bytes) {
+        Ok(content) => content,
         Err(e) => return (Vec::new(), Some(format!("{name}: {e}"))),
     };
     let parsed = parse(&content);
-    let problem = (!parsed.skipped.is_empty()).then(|| skipped_detail(&name, &parsed.skipped));
+    let problem = (!parsed.skipped.is_empty()).then(|| skipped_detail(name, &parsed.skipped));
     (parsed.rules, problem)
 }
 
@@ -480,39 +552,54 @@ mod tests {
         assert!(parsed.rules.is_empty() && parsed.skipped.is_empty());
     }
 
-    fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "speakbreezy-replacements-{}-{name}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("replacements.csv");
-        fs::write(&path, bytes).unwrap();
-        path
+    #[test]
+    fn a_file_without_a_to_column_is_skipped_whole() {
+        let parsed = parse("from,regex\na,false\n");
+        assert!(parsed.rules.is_empty());
+        assert_eq!(parsed.skipped, vec![1, 2]);
+    }
+
+    #[test]
+    fn whitespace_lines_are_blank_and_a_whitespace_from_is_skipped() {
+        let parsed = parse(&format!("{HEADER} \n\t\n\" \",X,,,,\nok,OK,,,,\n"));
+        assert_eq!(parsed.skipped, vec![4]);
+        assert_eq!(
+            apply(&parsed.rules, "Claude Code ok", Mode::Text),
+            "Claude Code OK"
+        );
+    }
+
+    #[test]
+    fn a_line_break_in_to_is_skipped() {
+        let parsed = parse(&format!("{HEADER}a,\"x\ny\",,,,\nb,\"x\r\",,,,\n"));
+        assert_eq!(parsed.skipped, vec![2, 4]);
+    }
+
+    #[test]
+    fn an_empty_match_adds_nothing() {
+        let rows = "^,メモ:,true,,,\nx*,y,true,,,\n";
+        assert_eq!(text_mode(rows, ""), "");
+        assert_eq!(text_mode(rows, "abc"), "abc");
+        assert_eq!(text_mode(rows, "axxb"), "ayb");
     }
 
     #[test]
     fn reading_a_file_reports_the_skipped_lines() {
-        let path = temp_file(
-            "skipped",
-            format!("{HEADER}a,A,,,,\nb,B,,never,,\n").as_bytes(),
-        );
-        let (rules, problem) = read_rules(&path);
+        let bytes = format!("{HEADER}a,A,,,,\nb,B,,never,,\n").into_bytes();
+        let (rules, problem) = rules_from_bytes("replacements.csv", bytes);
         assert_eq!(rules.len(), 1);
         assert_eq!(problem.as_deref(), Some("replacements.csv (1): 3"));
 
-        fs::write(&path, format!("{HEADER}a,A,,,,\n")).unwrap();
-        assert_eq!(read_rules(&path).1, None);
-        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+        let clean = format!("{HEADER}a,A,,,,\n").into_bytes();
+        assert_eq!(rules_from_bytes("replacements.csv", clean).1, None);
     }
 
     #[test]
     fn a_file_that_is_not_utf8_gives_no_rules_and_a_report() {
-        let path = temp_file("not-utf8", b"from,to\n\x83\x4e,x\n");
-        let (rules, problem) = read_rules(&path);
+        let bytes = b"from,to\n\x83\x4e,x\n".to_vec();
+        let (rules, problem) = rules_from_bytes("replacements.csv", bytes);
         assert!(rules.is_empty());
         assert!(problem.unwrap().starts_with("replacements.csv: "));
-        fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 
     #[test]
@@ -524,6 +611,16 @@ mod tests {
             ("終わりです。うーん", "終わりです。"),
             ("あの、すみません", "すみません"),
             ("ええと これは", "これは"),
+            ("えーっと、明日やります", "明日やります"),
+            ("えっとー、明日", "明日"),
+            ("えーとー 明日", "明日"),
+            ("うーんと、明日", "明日"),
+            ("んー、明日", "明日"),
+            ("えー。本題です", "本題です"),
+            ("えー。えー。本題です", "本題です"),
+            ("そうです、えー。次に", "そうです。次に"),
+            ("そうです。えーと。次に", "そうです。次に"),
+            ("えー。", ""),
         ] {
             assert_eq!(remove_japanese_fillers(input), expected, "{input}");
         }
@@ -533,12 +630,22 @@ mod tests {
     fn words_that_look_like_fillers_are_kept() {
         for text in [
             "あの本を読んだ",
+            "あの 本",
             "ええ、そうです",
             "エーと書く",
             "考えーと",
+            "うーんと思った",
             "Install the package",
         ] {
             assert_eq!(remove_japanese_fillers(text), text);
         }
+    }
+
+    #[test]
+    fn only_punctuation_left_pastes_nothing() {
+        assert_eq!(finish("えー。".to_string(), true), "");
+        assert_eq!(finish("、。".to_string(), false), "");
+        assert_eq!(finish("えー。".to_string(), false), "えー。");
+        assert_eq!(finish("えーと、OK".to_string(), true), "OK");
     }
 }
