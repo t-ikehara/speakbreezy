@@ -264,7 +264,7 @@ const COMMAS: [char; 3] = ['、', '，', ','];
 /// the end) are captured, since the regex crate has no lookaround (HD-030).
 static JAPANESE_FILLER: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r"(^|[、。，．,.！？!?\s])(えー+っ?と?ー*|えっとー*|ええと|あのー+|あの|うーんと?|んー+と?)([、，,]\s*|[。．.！？!?]\s*|\s+|$)",
+        r"(^|[、。，．,.！？!?]\s*|\s+)(えー+っ?と?ー*|えっとー*|ええと|あのー+|あの|うーんと?|んー+と?)([、，,]\s*|[。．！？!?]\s*|\.(?:\s+|$)|\s+|$)",
     )
     .expect("the filler pattern is valid")
 });
@@ -646,6 +646,7 @@ mod tests {
             ("そうです、えー。 次に", "そうです。 次に"),
             ("そうです、えーと、", "そうです"),
             ("そうです。えーと、", "そうです。"),
+            ("そうです。 えー。 次に", "そうです。 次に"),
         ] {
             assert_eq!(remove_japanese_fillers(input), expected, "{input}");
         }
@@ -660,6 +661,7 @@ mod tests {
             "エーと書く",
             "考えーと",
             "うーんと思った",
+            "えーと.envに書く",
             "Install the package",
         ] {
             assert_eq!(remove_japanese_fillers(text), text);
