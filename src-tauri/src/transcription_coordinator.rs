@@ -1567,6 +1567,28 @@ mod tests {
         ));
     }
 
+    /// SpeakBreezy: Escape while the key is still held (Muhenkan held to
+    /// record) ends the take; letting go of the key afterwards neither stops
+    /// nor starts anything, so nothing is transcribed or pasted.
+    #[test]
+    fn hold_or_toggle_cancel_while_held_ignores_the_release() {
+        let mode = ShortcutActivation::HoldOrToggle;
+        let mut state = CoordinatorState::new();
+        let t0 = Instant::now();
+
+        assert!(matches!(
+            state.on_input(input(mode, true), t0),
+            Some(Effect::Start { .. })
+        ));
+        state.on_cancel(true);
+        assert_eq!(state.stage, Stage::Idle);
+
+        assert!(state.on_input(input(mode, false), t0 + ms(1500)).is_none());
+        assert!(state.grace_deadline().is_none());
+        assert!(state.on_grace_expired().is_none());
+        assert_eq!(state.stage, Stage::Idle);
+    }
+
     /// Switching to toggle while an unlocked hold recording is running must not
     /// strand it: in toggle mode a press always stops.
     #[test]
