@@ -956,6 +956,8 @@
     "postProcessFailed": "Son işlem tamamlanmadı, bu yüzden metin olduğu gibi yapıştırıldı.",
     "filePostProcessFailedTitle": "Son işlem olmadan yazıya döküldü",
     "filePostProcessFailed": "Son işlem tamamlanmadı, bu yüzden metin olduğu gibi kaydedildi.",
+    "replacementsSkippedTitle": "Some Replacement Rules Were Skipped",
+    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. The other rules still apply. The lines are listed below.",
     "fileTranscriptionFailedTitle": "Dosya transkripsiyonu başarısız oldu",
     "transcriptionFailedTitle": "Transkripsiyon başarısız oldu"
   },

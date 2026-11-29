@@ -956,6 +956,8 @@
     "postProcessFailed": "El postprocessament no ha acabat, així que la transcripció s'ha enganxat tal qual.",
     "filePostProcessFailedTitle": "Transcrit sense postprocessament",
     "filePostProcessFailed": "El postprocessament no ha acabat, així que la transcripció s'ha desat tal qual.",
+    "replacementsSkippedTitle": "Some Replacement Rules Were Skipped",
+    "replacementsSkipped": "Lines in replacements.csv that couldn't be read were skipped. The other rules still apply. The lines are listed below.",
     "fileTranscriptionFailedTitle": "La transcripció del fitxer ha fallat",
     "transcriptionFailedTitle": "La transcripció ha fallat"
   },

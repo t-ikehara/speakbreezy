@@ -830,6 +830,11 @@ impl ShortcutAction for TranscribeAction {
                                 transcription_time.elapsed(),
                                 utils::redact_text(&transcription)
                             );
+                            let transcription =
+                                crate::speakbreezy::replacements::apply_to_dictation(
+                                    &ah,
+                                    &transcription,
+                                );
 
                             if post_process {
                                 if use_streaming_overlay {

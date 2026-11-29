@@ -1,0 +1,544 @@
+//! The user's replacement rules (`user/replacements.csv` in the app data
+//! folder) and Japanese filler removal, applied to a transcription right after
+//! it comes back and before post-processing (docs/speakbreezy/02-architecture.md).
+
+use std::fs;
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
+
+use log::{info, warn};
+use once_cell::sync::Lazy;
+use regex::{Captures, Regex};
+use tauri::AppHandle;
+
+use crate::notices::{self, Notice, NoticeCode, NoticeSource};
+use crate::settings::get_settings;
+
+/// Where the user's rules live, under the app data folder.
+const USER_RULES_FILE: &str = "user/replacements.csv";
+
+/// Which dictation mode a rule applies to (the `mode` column).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Both,
+    Text,
+    Command,
+}
+
+impl Mode {
+    fn covers(self, mode: Mode) -> bool {
+        self == Mode::Both || self == mode
+    }
+}
+
+/// One readable row of `replacements.csv`.
+#[derive(Debug)]
+pub struct Rule {
+    pattern: Regex,
+    to: String,
+    /// `regex` was false: `to` is inserted as written, `$1` and all.
+    literal: bool,
+    mode: Mode,
+    /// A match inside one of these words is left alone.
+    except: Vec<String>,
+}
+
+/// The rules a file holds, and the 1-based lines that couldn't be read.
+#[derive(Debug, Default)]
+pub struct Parsed {
+    pub rules: Vec<Rule>,
+    pub skipped: Vec<usize>,
+}
+
+/// Reads `replacements.csv` (RFC 4180, header row, optional BOM). Rows that
+/// can't be read are skipped and their lines recorded; blank lines are ignored.
+pub fn parse(content: &str) -> Parsed {
+    let mut records = csv_records(content)
+        .into_iter()
+        .filter(|(_, fields)| fields.as_deref() != Some(&[String::new()]));
+    let mut parsed = Parsed::default();
+    let Some((header_line, header)) = records.next() else {
+        return parsed;
+    };
+    let columns = header.map(|names| {
+        let index = |name: &str| names.iter().position(|n| n.trim() == name);
+        Columns {
+            from: index("from"),
+            to: index("to"),
+            regex: index("regex"),
+            mode: index("mode"),
+            except: index("except"),
+        }
+    });
+    let Some(columns) = columns.filter(|c| c.from.is_some()) else {
+        parsed.skipped.push(header_line);
+        parsed.skipped.extend(records.map(|(line, _)| line));
+        return parsed;
+    };
+    for (line, fields) in records {
+        match fields.and_then(|f| columns.rule(&f)) {
+            Some(rule) => parsed.rules.push(rule),
+            None => parsed.skipped.push(line),
+        }
+    }
+    parsed
+}
+
+struct Columns {
+    from: Option<usize>,
+    to: Option<usize>,
+    regex: Option<usize>,
+    mode: Option<usize>,
+    except: Option<usize>,
+}
+
+impl Columns {
+    fn rule(&self, fields: &[String]) -> Option<Rule> {
+        let get = |column: Option<usize>| {
+            column
+                .and_then(|i| fields.get(i))
+                .map_or("", String::as_str)
+        };
+        let from = get(self.from);
+        if from.is_empty() {
+            return None;
+        }
+        let literal = match get(self.regex).trim().to_ascii_lowercase().as_str() {
+            "" | "false" => true,
+            "true" => false,
+            _ => return None,
+        };
+        let mode = match get(self.mode).trim().to_ascii_lowercase().as_str() {
+            "" | "both" => Mode::Both,
+            "text" => Mode::Text,
+            "command" => Mode::Command,
+            _ => return None,
+        };
+        let source = if literal {
+            regex::escape(from)
+        } else {
+            from.to_string()
+        };
+        let pattern = Regex::new(&source).ok()?;
+        let except = get(self.except)
+            .split('|')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(String::from)
+            .collect();
+        Some(Rule {
+            pattern,
+            to: get(self.to).to_string(),
+            literal,
+            mode,
+            except,
+        })
+    }
+}
+
+/// Splits CSV text into records, each with the line it starts on. A record
+/// that breaks RFC 4180 (an unclosed quote, a quote inside an unquoted field,
+/// text after a closing quote) comes back as `None`.
+fn csv_records(content: &str) -> Vec<(usize, Option<Vec<String>>)> {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let mut chars = content.chars().peekable();
+    let mut records = Vec::new();
+    let mut line = 1;
+    while chars.peek().is_some() {
+        let start = line;
+        let mut fields = Vec::new();
+        let mut ok = true;
+        loop {
+            let mut field = String::new();
+            let quoted = chars.peek() == Some(&'"');
+            if quoted {
+                chars.next();
+                let mut closed = false;
+                while let Some(c) = chars.next() {
+                    if c == '"' {
+                        if chars.peek() == Some(&'"') {
+                            chars.next();
+                            field.push('"');
+                        } else {
+                            closed = true;
+                            break;
+                        }
+                    } else {
+                        if c == '\n' {
+                            line += 1;
+                        }
+                        field.push(c);
+                    }
+                }
+                ok &= closed;
+            }
+            while let Some(&c) = chars.peek() {
+                if matches!(c, ',' | '\n' | '\r') {
+                    break;
+                }
+                // Text after a closing quote, or a quote in an unquoted field.
+                if quoted || c == '"' {
+                    ok = false;
+                }
+                field.push(c);
+                chars.next();
+            }
+            fields.push(field);
+            match chars.next() {
+                Some(',') => continue,
+                Some('\r') => {
+                    if chars.peek() == Some(&'\n') {
+                        chars.next();
+                    }
+                    line += 1;
+                }
+                Some('\n') => line += 1,
+                _ => {}
+            }
+            break;
+        }
+        records.push((start, ok.then_some(fields)));
+    }
+    records
+}
+
+/// Applies, in order, the rules for `mode`.
+pub fn apply(rules: &[Rule], text: &str, mode: Mode) -> String {
+    rules
+        .iter()
+        .filter(|rule| rule.mode.covers(mode))
+        .fold(text.to_string(), |text, rule| apply_rule(rule, &text))
+}
+
+fn apply_rule(rule: &Rule, text: &str) -> String {
+    let protected: Vec<Range<usize>> = rule
+        .except
+        .iter()
+        .flat_map(|word| text.match_indices(word.as_str()))
+        .map(|(start, word)| start..start + word.len())
+        .collect();
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for caps in rule.pattern.captures_iter(text) {
+        let Some(m) = caps.get(0) else { continue };
+        if protected
+            .iter()
+            .any(|r| r.start <= m.start() && m.end() <= r.end)
+        {
+            continue;
+        }
+        out.push_str(&text[last..m.start()]);
+        insert_replacement(rule, &caps, &mut out);
+        last = m.end();
+    }
+    out.push_str(&text[last..]);
+    out
+}
+
+fn insert_replacement(rule: &Rule, caps: &Captures, out: &mut String) {
+    if rule.literal {
+        out.push_str(&rule.to);
+    } else {
+        caps.expand(&rule.to, out);
+    }
+}
+
+/// Japanese fillers at the start of the text or after punctuation or a space,
+/// with the comma and spaces that follow them. Bare 「あの」 is a word ("that"),
+/// so it only counts as a filler before a comma.
+static JAPANESE_FILLERS: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(^|[、。，．,.！？!?\s])(?:(?:えー+と?|えっと|ええと|あのー+|うーん|んー+)[、，,]?\s*|あの[、，,]\s*)+",
+    )
+    .expect("the filler pattern is valid")
+});
+
+/// Removes Japanese fillers (「えーと」「あのー」…), which Handy's own filler
+/// removal doesn't know (spike HD-021, HD-026).
+pub fn remove_japanese_fillers(text: &str) -> String {
+    JAPANESE_FILLERS.replace_all(text, "$1").into_owned()
+}
+
+/// What a text-mode dictation pastes: the user's rules, then filler removal
+/// when the Remove Filler Words setting is on.
+pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
+    let rules = match crate::portable::resolve_app_data(app, USER_RULES_FILE) {
+        Ok(path) => user_rules(app, &path),
+        Err(e) => {
+            warn!("No app data folder for replacement rules: {e}");
+            Arc::default()
+        }
+    };
+    let replaced = apply(&rules, text, Mode::Text);
+    if get_settings(app).filler_word_removal_enabled {
+        remove_japanese_fillers(&replaced)
+    } else {
+        replaced
+    }
+}
+
+/// The file the cached rules came from, as it was when read.
+struct Cache {
+    path: PathBuf,
+    stamp: Option<(Option<SystemTime>, u64)>,
+    rules: Arc<Vec<Rule>>,
+}
+
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+/// The rules in `path`, read again only when the file changed. Reading it
+/// reports skipped lines, or clears that report once none are left.
+fn user_rules(app: &AppHandle, path: &Path) -> Arc<Vec<Rule>> {
+    let stamp = fs::metadata(path)
+        .ok()
+        .map(|meta| (meta.modified().ok(), meta.len()));
+    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(cached) = cache.as_ref() {
+        if cached.path == path && cached.stamp == stamp {
+            return Arc::clone(&cached.rules);
+        }
+    }
+    let (rules, problem) = match stamp {
+        None => (Vec::new(), None),
+        Some(_) => read_rules(path),
+    };
+    info!(
+        "Loaded {} replacement rule(s) from {}",
+        rules.len(),
+        path.display()
+    );
+    match problem {
+        Some(detail) => {
+            warn!("Replacement rules skipped: {detail}");
+            notices::raise_without_overlay(
+                app,
+                Notice::new(NoticeCode::ReplacementsSkipped, NoticeSource::Rules)
+                    .with_detail(detail),
+            );
+        }
+        None => notices::clear(app, NoticeSource::Rules),
+    }
+    let rules = Arc::new(rules);
+    *cache = Some(Cache {
+        path: path.to_path_buf(),
+        stamp,
+        rules: Arc::clone(&rules),
+    });
+    rules
+}
+
+/// The rules in the file, and what to tell the user if any were skipped.
+fn read_rules(path: &Path) -> (Vec<Rule>, Option<String>) {
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let content = match fs::read(path).map(String::from_utf8) {
+        Ok(Ok(content)) => content,
+        Ok(Err(e)) => return (Vec::new(), Some(format!("{name}: {e}"))),
+        Err(e) => return (Vec::new(), Some(format!("{name}: {e}"))),
+    };
+    let parsed = parse(&content);
+    let problem = (!parsed.skipped.is_empty()).then(|| skipped_detail(&name, &parsed.skipped));
+    (parsed.rules, problem)
+}
+
+/// `replacements.csv (2): 3, 7` — how many lines were skipped, and which.
+fn skipped_detail(name: &str, lines: &[usize]) -> String {
+    let list: Vec<String> = lines.iter().map(usize::to_string).collect();
+    format!("{name} ({}): {}", lines.len(), list.join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "from,to,regex,mode,except,note\n";
+
+    fn rules(rows: &str) -> Vec<Rule> {
+        let parsed = parse(&format!("{HEADER}{rows}"));
+        assert!(parsed.skipped.is_empty(), "skipped {:?}", parsed.skipped);
+        parsed.rules
+    }
+
+    fn text_mode(rows: &str, text: &str) -> String {
+        apply(&rules(rows), text, Mode::Text)
+    }
+
+    #[test]
+    fn literal_rule_replaces_every_match() {
+        assert_eq!(
+            text_mode("ギットハブ,GitHub,false,both,,\n", "ギットハブとギットハブ"),
+            "GitHubとGitHub"
+        );
+    }
+
+    #[test]
+    fn literal_rule_takes_dollar_signs_and_metacharacters_as_written() {
+        assert_eq!(text_mode("a.b,$1x,,,,\n", "a.b axb"), "$1x axb");
+    }
+
+    #[test]
+    fn regex_rule_uses_rust_regex_syntax_and_groups() {
+        assert_eq!(
+            text_mode(
+                "\"^(えー+|えっと|あのー)[、,]?\\s*\",,true,text,,文頭のフィラー削除\n",
+                "えっと、明日やります"
+            ),
+            "明日やります"
+        );
+        assert_eq!(text_mode("\"(\\d+)時\",$1:00,true,,,\n", "3時に"), "3:00に");
+    }
+
+    #[test]
+    fn except_takes_several_words() {
+        let rows = "ギット,Git,false,both,ギットハブ|ギットラボ,\n";
+        assert_eq!(
+            text_mode(rows, "ギットとギットハブとギットラボ"),
+            "Gitとギットハブとギットラボ"
+        );
+    }
+
+    #[test]
+    fn except_leaves_only_protected_matches_alone() {
+        let rows = "ギット,Git,false,both,ギットハブ,\n";
+        assert_eq!(text_mode(rows, "ギットとギットハブ"), "Gitとギットハブ");
+        let regex = "\"ク[ラロ]ウド\",Claude,true,both,クラウドサービス,\n";
+        assert_eq!(
+            text_mode(regex, "クロウドとクラウドサービス"),
+            "Claudeとクラウドサービス"
+        );
+    }
+
+    #[test]
+    fn rules_apply_in_row_order() {
+        let rows = "クロードコード,Claude Code,,,,\nClaude,Claude!,,,,\n";
+        assert_eq!(text_mode(rows, "クロードコード"), "Claude! Code");
+    }
+
+    #[test]
+    fn mode_column_picks_the_rules_for_a_mode() {
+        let rows = "a,T,,text,,\nb,C,,command,,\nc,B,,both,,\nd,E,,,,\n";
+        let parsed = rules(rows);
+        assert_eq!(apply(&parsed, "abcd", Mode::Text), "TbBE");
+        assert_eq!(apply(&parsed, "abcd", Mode::Command), "aCBE");
+    }
+
+    #[test]
+    fn unreadable_rows_are_skipped_and_counted() {
+        let content = concat!(
+            "from,to,regex,mode,except,note\n",
+            "ok,OK,,,,\n",
+            ",empty from,,,,\n",
+            "bad,regex,maybe,,,\n",
+            "bad,mode,,always,,\n",
+            "(unclosed,x,true,,,\n",
+            "\n",
+            "fine,FINE,,,,\n",
+            "\"broken\"x,y,,,,\n",
+            "\"multi\nline\",ML,,,,\n",
+            "\"unclosed quote,z,,,,\n",
+        );
+        let parsed = parse(content);
+        assert_eq!(parsed.skipped, vec![3, 4, 5, 6, 9, 12]);
+        assert_eq!(
+            apply(&parsed.rules, "ok fine multi\nline", Mode::Text),
+            "OK FINE ML"
+        );
+        assert_eq!(
+            skipped_detail("replacements.csv", &parsed.skipped),
+            "replacements.csv (6): 3, 4, 5, 6, 9, 12"
+        );
+    }
+
+    #[test]
+    fn invalid_regex_is_skipped() {
+        let parsed = parse(&format!("{HEADER}\"(\",x,true,,,\nok,OK,,,,\n"));
+        assert_eq!(parsed.skipped, vec![2]);
+        assert_eq!(parsed.rules.len(), 1);
+    }
+
+    #[test]
+    fn bom_crlf_quotes_and_column_order_are_read() {
+        let content = "\u{feff}note,to,from\r\n,\"say \"\"hi\"\"\",\"a,b\"\r\n";
+        let parsed = parse(content);
+        assert!(parsed.skipped.is_empty());
+        assert_eq!(apply(&parsed.rules, "a,b", Mode::Text), "say \"hi\"");
+    }
+
+    #[test]
+    fn a_file_without_a_from_column_is_skipped_whole() {
+        let parsed = parse("source,target\na,b\nc,d\n");
+        assert!(parsed.rules.is_empty());
+        assert_eq!(parsed.skipped, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn an_empty_file_has_no_rules() {
+        let parsed = parse("");
+        assert!(parsed.rules.is_empty() && parsed.skipped.is_empty());
+    }
+
+    fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "speakbreezy-replacements-{}-{name}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("replacements.csv");
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn reading_a_file_reports_the_skipped_lines() {
+        let path = temp_file(
+            "skipped",
+            format!("{HEADER}a,A,,,,\nb,B,,never,,\n").as_bytes(),
+        );
+        let (rules, problem) = read_rules(&path);
+        assert_eq!(rules.len(), 1);
+        assert_eq!(problem.as_deref(), Some("replacements.csv (1): 3"));
+
+        fs::write(&path, format!("{HEADER}a,A,,,,\n")).unwrap();
+        assert_eq!(read_rules(&path).1, None);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_not_utf8_gives_no_rules_and_a_report() {
+        let path = temp_file("not-utf8", b"from,to\n\x83\x4e,x\n");
+        let (rules, problem) = read_rules(&path);
+        assert!(rules.is_empty());
+        assert!(problem.unwrap().starts_with("replacements.csv: "));
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn japanese_fillers_are_removed() {
+        for (input, expected) in [
+            ("えーと、明日やります", "明日やります"),
+            ("えー、あのー、本題です", "本題です"),
+            ("それは、えっと、テストです", "それは、テストです"),
+            ("終わりです。うーん", "終わりです。"),
+            ("あの、すみません", "すみません"),
+            ("ええと これは", "これは"),
+        ] {
+            assert_eq!(remove_japanese_fillers(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn words_that_look_like_fillers_are_kept() {
+        for text in [
+            "あの本を読んだ",
+            "ええ、そうです",
+            "エーと書く",
+            "考えーと",
+            "Install the package",
+        ] {
+            assert_eq!(remove_japanese_fillers(text), text);
+        }
+    }
+}
