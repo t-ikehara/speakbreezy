@@ -26,6 +26,9 @@ const COMPOUND_KEY_DISPLAY: Record<string, string> = {
   pagedown: "Page Down",
   printscreen: "Print Screen",
   scrolllock: "Scroll Lock",
+  // SpeakBreezy: as printed on Japanese keyboards
+  nonconvert: "無変換",
+  convert: "変換",
 };
 
 /**

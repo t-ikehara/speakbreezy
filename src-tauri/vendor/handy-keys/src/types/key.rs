@@ -133,6 +133,9 @@ pub enum Key {
     JisUnderscore,
     JisEisu,
     JisKana,
+    // SpeakBreezy: Japanese PC keyboard keys either side of the space bar
+    NonConvert,
+    Convert,
 
     // Keypad
     Keypad0,
@@ -293,6 +296,8 @@ impl fmt::Display for Key {
             Key::JisUnderscore => write!(f, "JisUnderscore"),
             Key::JisEisu => write!(f, "Eisu"),
             Key::JisKana => write!(f, "Kana"),
+            Key::NonConvert => write!(f, "NonConvert"),
+            Key::Convert => write!(f, "Convert"),
             Key::Keypad0 => write!(f, "Keypad0"),
             Key::Keypad1 => write!(f, "Keypad1"),
             Key::Keypad2 => write!(f, "Keypad2"),
@@ -443,6 +448,8 @@ impl FromStr for Key {
             "jisunderscore" => Ok(Key::JisUnderscore),
             "eisu" | "jiseisu" | "英数" => Ok(Key::JisEisu),
             "kana" | "jiskana" | "かな" => Ok(Key::JisKana),
+            "nonconvert" | "muhenkan" | "無変換" => Ok(Key::NonConvert),
+            "convert" | "henkan" | "変換" => Ok(Key::Convert),
 
             // Keypad
             "keypad0" => Ok(Key::Keypad0),
@@ -589,6 +596,8 @@ mod tests {
             Key::JisUnderscore,
             Key::JisEisu,
             Key::JisKana,
+            Key::NonConvert,
+            Key::Convert,
             Key::Dictation,
             Key::PlayPause,
             Key::Stop,
@@ -622,6 +631,16 @@ mod tests {
         assert_eq!("menu".parse::<Key>().unwrap(), Key::ContextMenu);
         assert_eq!("apps".parse::<Key>().unwrap(), Key::ContextMenu);
         assert_eq!("application".parse::<Key>().unwrap(), Key::ContextMenu);
+    }
+
+    #[test]
+    fn parse_japanese_conversion_keys() {
+        for name in ["nonconvert", "NonConvert", "muhenkan", "無変換"] {
+            assert_eq!(name.parse::<Key>().unwrap(), Key::NonConvert, "{name}");
+        }
+        for name in ["convert", "Convert", "henkan", "変換"] {
+            assert_eq!(name.parse::<Key>().unwrap(), Key::Convert, "{name}");
+        }
     }
 
     #[test]

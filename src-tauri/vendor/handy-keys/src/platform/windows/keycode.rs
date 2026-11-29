@@ -61,6 +61,10 @@ mod vk {
     pub const DECIMAL: u16 = 0x6E;
     pub const DIVIDE: u16 = 0x6F;
 
+    // SpeakBreezy: Japanese IME keys
+    pub const CONVERT: u16 = 0x1C;
+    pub const NONCONVERT: u16 = 0x1D;
+
     // Function keys
     pub const F1: u16 = 0x70;
     pub const F2: u16 = 0x71;
@@ -299,6 +303,10 @@ fn vk_to_key(vk_code: u16, is_extended: bool) -> Option<Key> {
         vk::RETURN if is_extended => Some(Key::KeypadEnter),
         vk::RETURN => Some(Key::Return),
 
+        // SpeakBreezy: Japanese IME keys
+        vk::CONVERT => Some(Key::Convert),
+        vk::NONCONVERT => Some(Key::NonConvert),
+
         // Function keys
         vk::F1 => Some(Key::F1),
         vk::F2 => Some(Key::F2),
@@ -491,6 +499,13 @@ mod tests {
         assert_eq!(map_key(vk::F22, 0, false), Some(Key::F22));
         assert_eq!(map_key(vk::F23, 0, false), Some(Key::F23));
         assert_eq!(map_key(vk::F24, 0, false), Some(Key::F24));
+    }
+
+    #[test]
+    fn japanese_conversion_keys_map() {
+        // Scancodes as a JIS keyboard sends them: Muhenkan 0x7B, Henkan 0x79.
+        assert_eq!(map_key(0x1D, 0x7B, false), Some(Key::NonConvert));
+        assert_eq!(map_key(0x1C, 0x79, false), Some(Key::Convert));
     }
 
     #[test]

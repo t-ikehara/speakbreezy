@@ -11,6 +11,9 @@ const compoundKeys = [
   ["PageUp", "pageup", "Page Up"],
   ["PageDown", "pagedown", "Page Down"],
   ["PrintScreen", "printscreen", "Print Screen"],
+  // SpeakBreezy: Japanese keyboard keys
+  ["NonConvert", "nonconvert", "無変換"],
+  ["Convert", "convert", "変換"],
 ] as const;
 
 for (const [code, stored, displayed] of compoundKeys) {
