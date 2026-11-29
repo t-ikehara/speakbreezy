@@ -107,7 +107,7 @@
 - キーの種類（`src/types/key.rs` の `Key`）には、Mac の JIS キーボード用に `JisEisu`（英数）と `JisKana`（かな）がある。名前の解析では「eisu」「英数」「kana」「かな」なども受け付ける（key.rs 444〜445行目）。無変換・変換はない〔HD-037 ソース・確認済み〕
 - Handy は handy-keys を `HotkeyManager::new_with_blocking()` で起動する（Handy の `shortcut/handy_keys.rs` 98行目）。この形では、登録したショートカットのキーを Windows の低レベルのキーボードフックで止め（`LRESULT(1)`）、ほかのアプリに渡さない〔HD-038 ソース・確認済み〕
 - handy-keys で登録して止めた無変換は、IME にも届かない。IME のオンとオフの両方で無変換を押しても、タスクバーの表示が「あ」と「A」の間で切り替わらず、録音して貼れた。メモ帳・VS Code・Windows Terminal・ブラウザで確かめた（2026-11-29、利用者）〔HD-039 実験・確認済み〕
-- 管理者として実行したウィンドウが前面のとき、無変換を止められるか（UIPI で、昇格していないアプリの低レベルフックにキーが届かない見込み）〔HD-080 実験・未確認〕
+- 管理者として実行した PowerShell が前面のとき、無変換を押しても録音は始まらず、見た目には何も起きなかった（2026-11-29、利用者）。昇格していないアプリの低レベルフックにキーが届かない（UIPI）ためと考えられる。管理者のウィンドウでは音声入力できない〔HD-080 実験・確認済み〕
 - 画面側（`src/`）には、キーの名前を独自に扱う処理はない（キーの記録も handy-keys の `KeyboardListener` で行う）〔HD-056 ソース・確認済み〕
 - 本家の Windows の既定のショートカットは、録音が `ctrl+space`、LLM 補正つきが `ctrl+shift+space`（settings.rs 961・981行目）〔HD-035 ソース・確認済み〕。fork では録音の既定を `nonconvert` にした
 - 「既定に戻す」（`reset_binding`）は、`get_default_settings()` ではなく、設定ファイルに保存された `default_binding` に戻す。起動時に足すのは、設定ファイルにないショートカットだけ（`shortcut/mod.rs` 282行目、`settings.rs` の `get_settings`）〔HD-078 ソース・確認済み〕
