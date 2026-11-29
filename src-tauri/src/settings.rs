@@ -958,7 +958,7 @@ pub const SETTINGS_STORE_PATH: &str = "settings_store.json";
 
 pub fn get_default_settings() -> AppSettings {
     #[cfg(target_os = "windows")]
-    let default_shortcut = "ctrl+space";
+    let default_shortcut = crate::speakbreezy::DEFAULT_TRANSCRIBE_SHORTCUT;
     #[cfg(target_os = "macos")]
     let default_shortcut = "option+space";
     #[cfg(target_os = "linux")]
@@ -1155,6 +1155,13 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
                 entry.insert(value);
                 updated = true;
             }
+        }
+
+        if crate::speakbreezy::migrate_transcribe_shortcut(
+            &mut settings.bindings,
+            settings.keyboard_implementation,
+        ) {
+            updated = true;
         }
 
         if updated {

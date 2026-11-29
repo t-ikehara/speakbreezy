@@ -208,6 +208,8 @@ transcribe-cpp = { version = "0.5.0", default-features = false, features = [
 [patch.crates-io]
 tao = { git = "https://github.com/cjpais/tao", rev = "c3bee28c1d446d95f08c95c3b6f8d4bde052b876" }
 tao-macros = { git = "https://github.com/cjpais/tao", rev = "c3bee28c1d446d95f08c95c3b6f8d4bde052b876" }
+# SpeakBreezy: handy-keys 0.3.5 plus the Japanese Muhenkan / Henkan keys (U-13, U-18).
+handy-keys = { path = "vendor/handy-keys" }
 
 [dev-dependencies]
 tempfile = "3"

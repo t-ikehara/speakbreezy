@@ -91,6 +91,7 @@
 - Fun-ASR Nano の語の枠の上限は、文脈の窓の長さから、生成用の 256・音声のトークン数・前後の決まり文の 48 を引いた数（`hotword_budget`、model.cpp 183行目）。Whisper より大きい〔HD-027 ソース・確認済み〕
 - Whisper の `initial_prompt`（Handy の設定にはない）と `vocabulary` は同時に使えない（model.cpp 3551行目）〔HD-028 ソース・確認済み〕
 - transcribe-cpp に `cuda` の機能フラグがある（transcribe-cpp の `Cargo.toml`）。CUDA 対応のビルドは、このフラグで作れる見込み〔HD-057 ソース・仮〕
+- 「使用する言語」（`spoken_languages`）は、オンボーディングのモデルのおすすめ、トレイの言語のメニュー、言語を自分で判定できないモデルの判定の候補に使う。Whisper のように自分で判定できるモデルで、モデルの言語が「自動」（`selected_language` が `auto`）なら、既定の `language_detection`（`WhenNeeded`）ではこの一覧は効かず、モデルが自分で判定する（`language_detection/policy.rs` の `plan`・`auto_language`）。判定のぶれを止めるには、モデルの言語を固定する。phase0-test.md の「使用する言語＝日本語（自動判定のぶれをなくす）」の理由は、Whisper には当たらない〔HD-079 ソース・確認済み〕
 - フィラーの既定の対象は、どの言語でも「uh」「hmm」など。言語ごとに足すのは英語・ドイツ語・フランス語だけで、日本語はない（text.rs 308〜324行目）〔HD-021 ソース・確認済み〕
 - `custom_filler_words` を設定すると既定の対象を置き換える（足すのではない）。各語は `(?i)\b語\b[,.]?` の正規表現になる。日本語は文字が続くので、前後が句読点・空白・文の端でないと `\b` に当たらず、消えないと考えられる〔HD-026 ソース・仮〕
 - Rust の regex クレート（Handy は `regex = "1"`）は先読み・後読みを使えない〔HD-030 公式・仮〕
@@ -100,13 +101,16 @@
 - キーの受け取りは、handy-keys 0.3.5（crates.io の外部クレート）と rdev の2つの実装があり、設定 `KeyboardImplementation` で選ぶ〔HD-033 ソース・確認済み〕
 - handy-keys では、設定の文字列を `handy_keys::Hotkey` に解析して登録する（`shortcut/handy_keys.rs` 191行目）。無変換・変換を足すなら、この解析とキーの対応表（クレートの中）に手を入れることになる〔HD-034 ソース・確認済み〕
 - 単独キー・左右を区別した修飾キー・F13〜F24・長押しと短押しの両対応を持つ〔HD-031 公式・仮〕
-- handy-keys 0.3.5 は、Windows で無変換（VK_NONCONVERT、0x1D）と変換（VK_CONVERT、0x1C）を扱えない。Windows のキーの対応表（クレートの `src/platform/windows/keycode.rs` の `vk_to_key`）にどちらもなく、表にないキーは `None` になってショートカットに使えない〔HD-032 ソース・確認済み〕（crates.io の handy-keys-0.3.5.crate）
+- handy-keys 0.3.5 は、Windows で無変換（VK_NONCONVERT、0x1D）と変換（VK_CONVERT、0x1C）を扱えない。Windows のキーの対応表（クレートの `src/platform/windows/keycode.rs` の `vk_to_key`）にどちらもなく、表にないキーは `None` になってショートカットに使えない〔HD-032 ソース・確認済み〕（crates.io の handy-keys-0.3.5.crate）。fork では `src-tauri/vendor/handy-keys/` に置いて足した（2026-11-29）
+- ブラウザの `KeyboardEvent.code` では、無変換が `NonConvert`、変換が `Convert`（W3C の UI Events KeyboardEvent code Values）〔HD-077 公式・仮〕
 - handy-keys は MIT ライセンス（リポジトリは handy-computer/handy-keys）〔HD-036 ソース・確認済み〕
 - キーの種類（`src/types/key.rs` の `Key`）には、Mac の JIS キーボード用に `JisEisu`（英数）と `JisKana`（かな）がある。名前の解析では「eisu」「英数」「kana」「かな」なども受け付ける（key.rs 444〜445行目）。無変換・変換はない〔HD-037 ソース・確認済み〕
 - Handy は handy-keys を `HotkeyManager::new_with_blocking()` で起動する（Handy の `shortcut/handy_keys.rs` 98行目）。この形では、登録したショートカットのキーを Windows の低レベルのキーボードフックで止め（`LRESULT(1)`）、ほかのアプリに渡さない〔HD-038 ソース・確認済み〕
-- 止めたキーが IME にも届かないか（無変換・変換で IME が動かないか）〔HD-039 実験・未確認〕
+- handy-keys で登録して止めた無変換は、IME にも届かない。IME のオンとオフの両方で無変換を押しても、タスクバーの表示が「あ」と「A」の間で切り替わらず、録音して貼れた。メモ帳・VS Code・Windows Terminal・ブラウザで確かめた（2026-11-29、利用者）〔HD-039 実験・確認済み〕
+- 管理者として実行した PowerShell が前面のとき、無変換を押しても録音は始まらず、見た目には何も起きなかった（2026-11-29、利用者）。昇格していないアプリの低レベルフックにキーが届かない（UIPI）ためと考えられる。管理者のウィンドウでは音声入力できない〔HD-080 実験・確認済み〕
 - 画面側（`src/`）には、キーの名前を独自に扱う処理はない（キーの記録も handy-keys の `KeyboardListener` で行う）〔HD-056 ソース・確認済み〕
-- Windows の既定のショートカットは、録音が `ctrl+space`、LLM 補正つきが `ctrl+shift+space`（settings.rs 961・981行目）〔HD-035 ソース・確認済み〕
+- 本家の Windows の既定のショートカットは、録音が `ctrl+space`、LLM 補正つきが `ctrl+shift+space`（settings.rs 961・981行目）〔HD-035 ソース・確認済み〕。fork では録音の既定を `nonconvert` にした
+- 「既定に戻す」（`reset_binding`）は、`get_default_settings()` ではなく、設定ファイルに保存された `default_binding` に戻す。起動時に足すのは、設定ファイルにないショートカットだけ（`shortcut/mod.rs` 282行目、`settings.rs` の `get_settings`）〔HD-078 ソース・確認済み〕
 
 ## 貼り付け
 

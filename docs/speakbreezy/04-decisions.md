@@ -56,7 +56,7 @@
 - U-10：fork 内のディレクトリの構成、自作部分のモジュールの分け方（差し込む場所は spike HD-006）
 - U-11：置換の誤爆を防ぐルールの詳細
 - U-12：フォーカス移動の検知と、前面への切り替えを確実にする方法
-- U-13：handy-keys に無変換・変換を足す方法。fork 側で持つことは決定（U-18）。見込み：handy-keys 0.3.5 のソースを fork の `src-tauri/vendor/handy-keys/` に置き、`Cargo.toml` の `[patch.crates-io]` で差し替える。変える場所は3つ：`Key` に `Convert`・`NonConvert` を足す（表示名と、名前の解析「convert／henkan／変換」「nonconvert／muhenkan／無変換」）、Windows の `vk_to_key` に 0x1C・0x1D を足す、キーの一覧（key.rs 590行目付近）に足す。ショートカットとしての登録と握りつぶしは既存の仕組みで動く見込み（spike HD-032・HD-037・HD-038）。難しい場合の代わり：F13〜F24、右 Alt、右 Ctrl（どれも今の handy-keys で使える。HD-031）。IME に届かないかは実験で確かめる（HD-039）
+- U-13：handy-keys に無変換・変換を足す方法。fork 側で持つことは決定（U-18）。見込み：handy-keys 0.3.5 のソースを fork の `src-tauri/vendor/handy-keys/` に置き、`Cargo.toml` の `[patch.crates-io]` で差し替える。変える場所は3つ：`Key` に `Convert`・`NonConvert` を足す（表示名と、名前の解析「convert／henkan／変換」「nonconvert／muhenkan／無変換」）、Windows の `vk_to_key` に 0x1C・0x1D を足す、キーの一覧（key.rs 590行目付近）に足す。ショートカットとしての登録と握りつぶしは既存の仕組みで動く見込み（spike HD-032・HD-037・HD-038）。難しい場合の代わり：F13〜F24、右 Alt、右 Ctrl（どれも今の handy-keys で使える。HD-031）。IME に届かないかは実験で確かめる（HD-039）。→ 2026-11-29 に見込みどおり足した。残りは、実機で長押し・短押しが効き、IME に届かないかの確かめ（HD-039）
 - U-14：CUDA 対応ビルド、配布と自動アップデートの方法（候補）。CUDA は transcribe-cpp の `cuda` フラグで作れる見込み（spike HD-057）- カスタム単語とヒント語の関係は spike HD-020・HD-023、内蔵 GPU の判定は spike PF-012
 
 ## 判断の記録
@@ -78,4 +78,7 @@
 - 2026-11-29｜「情報」の画面から本家への寄付のボタンを外し、ソースコードのリンクをこの fork にした｜本家への寄付をこのアプリの名前で案内しないため
 - 2026-11-29｜デバッグの画面（Ctrl+Shift+D）の「Handy Keys」と、アップデートを止めた理由の説明の `HANDY_DISABLE_UPDATER`、`index.html` の `<title>handy</title>`、Linux の Colored テーマの録音中・文字起こし中のトレイの画像（ピンク）は残した｜ライブラリ名・環境変数名で、ふだんの画面には出ないため。title はウィンドウのタイトルに使われないため
 - 2026-11-29｜Auto Submit は `src-tauri/src/speakbreezy/mod.rs` の `AUTO_SUBMIT_ENABLED`（false）で止める。Enter を押す唯一の関数 `send_return_key` の入口、送るかの判定（`clipboard.rs` の2か所）、設定を変えるコマンド（有効にする要求を拒む）の3段で止め、詳細設定の画面から項目を外した。保存された設定の値はそのまま残す｜どの経路（通常の貼り付け、Windows・macOS の確実な貼り付け）でも Enter が出ないようにするため。設定ファイルを書き換えずに済み、本家のファイルの変更が数行で済むため。テストは切り出した関数の中の止めを確かめるので、本家を取り込むときの衝突の解消では、`change_auto_submit_setting`・`reliable_paste_auto_submit` の呼び出し・`send_return_key` の3か所が本家の形に戻っていないかを目で確かめる
+- 2026-11-29｜handy-keys 0.3.5 を `src-tauri/vendor/handy-keys/` に置き、`[patch.crates-io]` で差し替えた。足したのは `Key::NonConvert`・`Key::Convert`（表示名・名前の解析・Windows の VK 0x1D・0x1C）だけ。最初のコミットで crates.io のものをそのまま置き、変更を差分で見えるようにした。`.prettierignore` に `src-tauri/vendor` を足した｜U-13・U-18 のとおり。本家の handy-keys が上がったら、差分を当て直す
+- 2026-11-29｜Windows の録音のショートカットの既定を `nonconvert`（無変換）にした（`speakbreezy::DEFAULT_TRANSCRIBE_SHORTCUT`）。長押しで録音・短押しでトグルは、本家の「自動」（`HoldOrToggle`、境目 300 ミリ秒）のまま。画面の表示名は「無変換」「変換」（`keyboard.ts`）｜無変換をテキストモードのキーにする決定（U-20）のため。キーの受け取りを Tauri の実装に切り替えると無変換は使えず、既定に戻しても登録できないので、そのときは別のキーを割り当てる。「既定に戻す」は設定ファイルに保存された既定に戻す作りなので（spike HD-078）、設定を読み込むときに移行する（`speakbreezy::migrate_transcribe_shortcut`）：既定が本家の `ctrl+space` なら既定を `nonconvert` にし、今のキーも `ctrl+space` のまま（自分で変えていない）で、キーの受け取りが handy-keys なら `nonconvert` にする。自分で選んだキーと、Tauri の実装で使っているキーは残す
 - 2026-11-29｜LLM へ送るヘッダー（`llm_client.rs` の `X-Title: Handy` など）は、Phase 2 の LLM 補正のタスクで直す｜LLM はまだ使わず、外への通信の変更はそのタスクでまとめて確認するため
+- 2026-11-29｜Phase 1 に「音声を保存せず、文字の履歴だけを残す」（U-17）のタスクを足した。「画面全体の見た目」を候補から外し、録音オーバーレイのモックのタスクと合わせて「画面の見た目を考え直す」にした｜U-17 は決定済みなのにどのタスクにもなく、「守ること」（音声は標準では保存しない）に関わるため。見た目はオーバーレイと一緒に考えるほうがよいと利用者が判断したため
