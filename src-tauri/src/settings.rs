@@ -1157,7 +1157,10 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
             }
         }
 
-        if crate::speakbreezy::migrate_transcribe_shortcut(&mut settings.bindings) {
+        if crate::speakbreezy::migrate_transcribe_shortcut(
+            &mut settings.bindings,
+            settings.keyboard_implementation,
+        ) {
             updated = true;
         }
 

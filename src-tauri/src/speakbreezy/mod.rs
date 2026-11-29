@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use crate::settings::ShortcutBinding;
+use crate::settings::{KeyboardImplementation, ShortcutBinding};
 
 /// Self-update stays off: upstream's update feed would replace this fork with
 /// Handy, and this fork publishes no feed of its own.
@@ -21,18 +21,24 @@ pub const DEFAULT_TRANSCRIBE_SHORTCUT: &str = "nonconvert";
 const UPSTREAM_TRANSCRIBE_SHORTCUT: &str = "ctrl+space";
 
 /// Moves a stored `transcribe` binding from upstream's default to ours: the
-/// default always, the current key only if the user never changed it.
+/// default always, the current key only if the user never changed it and
+/// handy-keys (the only implementation that knows Muhenkan) is in use.
 /// Returns whether anything changed. Reset uses the stored default, so a store
 /// left on upstream's default would reset to Ctrl+Space.
 #[cfg(target_os = "windows")]
-pub fn migrate_transcribe_shortcut(bindings: &mut HashMap<String, ShortcutBinding>) -> bool {
+pub fn migrate_transcribe_shortcut(
+    bindings: &mut HashMap<String, ShortcutBinding>,
+    implementation: KeyboardImplementation,
+) -> bool {
     let Some(binding) = bindings.get_mut("transcribe") else {
         return false;
     };
     if binding.default_binding != UPSTREAM_TRANSCRIBE_SHORTCUT {
         return false;
     }
-    if binding.current_binding == UPSTREAM_TRANSCRIBE_SHORTCUT {
+    if binding.current_binding == UPSTREAM_TRANSCRIBE_SHORTCUT
+        && implementation == KeyboardImplementation::HandyKeys
+    {
         binding.current_binding = DEFAULT_TRANSCRIBE_SHORTCUT.to_string();
     }
     binding.default_binding = DEFAULT_TRANSCRIBE_SHORTCUT.to_string();
@@ -40,7 +46,10 @@ pub fn migrate_transcribe_shortcut(bindings: &mut HashMap<String, ShortcutBindin
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn migrate_transcribe_shortcut(_bindings: &mut HashMap<String, ShortcutBinding>) -> bool {
+pub fn migrate_transcribe_shortcut(
+    _bindings: &mut HashMap<String, ShortcutBinding>,
+    _implementation: KeyboardImplementation,
+) -> bool {
     false
 }
 
@@ -68,10 +77,12 @@ mod tests {
         assert!(hotkey.modifiers.is_empty());
     }
 
+    const HANDY_KEYS: KeyboardImplementation = KeyboardImplementation::HandyKeys;
+
     #[test]
     fn untouched_upstream_shortcut_moves_to_muhenkan() {
         let mut b = bindings("ctrl+space", "ctrl+space");
-        assert!(migrate_transcribe_shortcut(&mut b));
+        assert!(migrate_transcribe_shortcut(&mut b, HANDY_KEYS));
         assert_eq!(b["transcribe"].default_binding, "nonconvert");
         assert_eq!(b["transcribe"].current_binding, "nonconvert");
     }
@@ -79,15 +90,26 @@ mod tests {
     #[test]
     fn a_key_the_user_chose_is_kept() {
         let mut b = bindings("ctrl+space", "f13");
-        assert!(migrate_transcribe_shortcut(&mut b));
+        assert!(migrate_transcribe_shortcut(&mut b, HANDY_KEYS));
         assert_eq!(b["transcribe"].default_binding, "nonconvert");
         assert_eq!(b["transcribe"].current_binding, "f13");
     }
 
     #[test]
+    fn tauri_implementation_keeps_a_key_it_can_register() {
+        let mut b = bindings("ctrl+space", "ctrl+space");
+        assert!(migrate_transcribe_shortcut(
+            &mut b,
+            KeyboardImplementation::Tauri
+        ));
+        assert_eq!(b["transcribe"].default_binding, "nonconvert");
+        assert_eq!(b["transcribe"].current_binding, "ctrl+space");
+    }
+
+    #[test]
     fn migrated_store_is_left_alone() {
         let mut b = bindings("nonconvert", "ctrl+space");
-        assert!(!migrate_transcribe_shortcut(&mut b));
+        assert!(!migrate_transcribe_shortcut(&mut b, HANDY_KEYS));
         assert_eq!(b["transcribe"].current_binding, "ctrl+space");
     }
 }
