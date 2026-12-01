@@ -923,22 +923,41 @@ pub(crate) fn sends_keys(paste_method: PasteMethod) -> bool {
     }
 }
 
+/// SpeakBreezy: what [`paste`] does with the text, decided under the paste
+/// lock right before pasting (`speakbreezy::focus`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PastePlan {
+    /// Paste this text with this method instead of the configured one.
+    Paste {
+        text: String,
+        paste_method: PasteMethod,
+    },
+    /// Only copy this text to the clipboard.
+    CopyInstead(String),
+}
+
 /// Pastes `text` into the focused app. Call from a worker thread, never the main
 /// thread: it sleeps between steps (input injection hops via `with_enigo`).
 ///
-/// SpeakBreezy: `copy_instead` is asked under the paste lock, right before
-/// pasting; if it says so, the text is only copied (`speakbreezy::focus`).
+/// SpeakBreezy: `plan` decides, under the paste lock, the text and method to
+/// paste with, or that the text is only copied.
 pub fn paste(
     text: String,
     app_handle: AppHandle,
-    copy_instead: impl FnOnce(&AppSettings) -> bool,
+    plan: impl FnOnce(&AppSettings, String) -> PastePlan,
 ) -> Result<PasteOutcome, String> {
     let _paste = PASTE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    let settings = get_settings(&app_handle);
-    if copy_instead(&settings) {
-        write_text_to_clipboard(&app_handle, &text)?;
-        return Ok(PasteOutcome::CopiedInstead);
-    }
+    let mut settings = get_settings(&app_handle);
+    let text = match plan(&settings, text) {
+        PastePlan::CopyInstead(text) => {
+            write_text_to_clipboard(&app_handle, &text)?;
+            return Ok(PasteOutcome::CopiedInstead);
+        }
+        PastePlan::Paste { text, paste_method } => {
+            settings.paste_method = paste_method;
+            text
+        }
+    };
 
     // Windows drops the keystrokes Handy sends to an elevated window and may
     // not say so, so ask before pasting instead of trusting the result. The

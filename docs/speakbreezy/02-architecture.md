@@ -61,7 +61,7 @@ v0.10.2 のソースで調べた流れ（spike HD-061）に対し、どこを変
 | コマンドモードの処理 | 同じ場所で分ける | コマンドモードは LLM 補正（`process_transcription_output`）を通らず、マクロの照合 → 確認の判定 → 確認ウィンドウか貼り付け、に進む |
 | LLM 補正 | `actions.rs` の `process_transcription_output` と `POST_PROCESS_TIMEOUT` | 既存の仕組みに、用語集を入れたプロンプトを渡す。待ち時間の上限は 60 秒の決め打ちなので、設定の値（初期値 3 秒）に変える（spike HD-052） |
 | ヒント語 | `managers/transcription.rs` の `run_setup` で `vocabulary` に渡す語 | Handy は設定のカスタム単語を全部そのまま渡す（spike HD-024）。代わりに、語彙の CSV から選んで優先順に並べた一覧を渡す。上限での打ち切りは transcribe-cpp が行う（HD-023） |
-| ターミナル向けの改行の置き換え | 貼る直前（`actions.rs` の貼り付けのスレッドで `utils::paste` を呼ぶ前） | 送り先がターミナルのときだけ |
+| ターミナル向けの改行の置き換え | 貼り付けのロックの中（`clipboard::paste` に渡す `PastePlan` の判定。フォーカスのずれと同じ場所） | 送り先がターミナルのときと、Direct のとき |
 | フォーカスのずれ | `TranscribeAction::start` で前面のウィンドウを覚え、`stop` で取り出し、貼り付けのスレッドで比べる | Handy に仕組みはない（spike HD-049）。`windows` クレートはすでに入っている |
 | Auto Submit をオフに固定 | `clipboard.rs` の Enter を押す関数 `send_return_key` と送るかの判定の2か所（spike HD-041）、設定を変えるコマンド、設定画面 | 設定の値に関係なく送らないようにし（`speakbreezy::AUTO_SUBMIT_ENABLED`）、有効にする要求を拒み、設定画面から項目を外す |
 | 貼り付けのキーを送り先ごとに | `clipboard.rs` の `paste_as_configured` | Handy は全体で1つ（spike HD-048）。送り先のプロセス名で選ぶ処理を足す |
@@ -187,8 +187,8 @@ spoken,prefix
 ## 6. 貼り付け
 
 - 両モードとも、貼り付け後にクリップボードを元に戻す（Handy の「クリップボードを変更しない」設定を使う）。Windows のクリップボードの履歴に残る問題は U-07
-- 貼り付けのキーは送り先のプロセスごとに設定できる（Git Bash の mintty は Shift+Insert。spike PF-010）
-- テキストモードでターミナルに貼るときは、改行を半角空白に置き換える（設定で変更可）
+- 貼り付けのキーは送り先のプロセスで変える（Git Bash の mintty は Shift+Insert。spike PF-010）。今はアプリに組み込みの決まりで、利用者が送り先ごとに設定できるようにするのは候補
+- テキストモードでターミナル（前面のウィンドウのプロセスが Windows Terminal・mintty・単独のコンソールなど）に貼るときは、改行を半角空白に置き換える。VS Code の統合ターミナルはエディタと見分けられないので置き換えない。貼り付けの方法が Direct のときは、貼り先に関係なく改行を空白にする（U-27）。`src-tauri/src/speakbreezy/target.rs`
 - Handy の「貼り付け後に Enter を送る」設定（Auto Submit）は、fork ではオフに固定する
 - **フォーカスのずれ**：録音開始時の前面のウィンドウを覚えておき、貼る直前の前面のウィンドウと比べる。違えば（どちらかが分からなければ）、貼らずにクリップボードに残して通知する。フォーカスは戻さない（`src-tauri/src/speakbreezy/focus.rs`。Windows だけ）
 - 管理者権限で動いているアプリには貼れない（spike HD-040）。ターミナルを管理者で開かない運用にする
