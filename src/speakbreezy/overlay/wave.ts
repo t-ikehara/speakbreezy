@@ -5,8 +5,8 @@ export type WaveState = "prep" | "rec" | "stt" | "llm";
 
 export const WAVE_WIDTH = 120;
 export const WAVE_HEIGHT = 22;
-/** Handy sends `mic-level` about every 32ms (512 samples at 16kHz, throttled). */
-export const SAMPLE_SECONDS = 0.032;
+/** `mic-level` is computed per 512 samples at 16kHz, so it arrives every 32–40ms. */
+const SAMPLE_SECONDS = 0.036;
 const STEP = 2;
 const COUNT = WAVE_WIDTH / STEP + 1;
 
@@ -61,6 +61,7 @@ export class VoiceWave {
   private levels = new Array<number>(COUNT).fill(0);
   private textures = new Array<number>(COUNT).fill(0);
   private sinceSample = 0;
+  private interval = SAMPLE_SECONDS;
   private smoothed = 0;
 
   reset() {
@@ -70,12 +71,14 @@ export class VoiceWave {
     this.smoothed = 0;
   }
 
-  push(voice: Voice) {
+  /** `dt`: seconds since the previous sample, to glide at the pace they arrive. */
+  push(voice: Voice, dt: number) {
     this.levels.push(voice.level);
     this.levels.shift();
     this.textures.push(voice.texture);
     this.textures.shift();
     this.sinceSample = 0;
+    this.interval += (Math.min(0.1, dt) - this.interval) * 0.2;
     this.smoothed +=
       (voice.level - this.smoothed) *
       (voice.level > this.smoothed ? 0.55 : 0.2);
@@ -129,7 +132,7 @@ export class VoiceWave {
 
     const offset =
       o.state === "rec" && !o.reducedMotion
-        ? Math.min(1, this.sinceSample / SAMPLE_SECONDS) * STEP
+        ? Math.min(1, this.sinceSample / this.interval) * STEP
         : 0;
 
     // Transcribing: a bright head reads left to right; what it passed thins,

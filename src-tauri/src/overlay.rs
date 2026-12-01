@@ -84,7 +84,9 @@ fn overlay_dimensions(state: &str) -> (f64, f64) {
 }
 
 static LAST_MIC_LEVEL_EMIT: AtomicU64 = AtomicU64::new(0);
-const EMIT_THROTTLE_MS: u64 = 33; // ~30 FPS
+// SpeakBreezy: 25, not 33. Levels are computed every 32-40ms, so 33 dropped
+// every other one and the pill's wave stalled; this still caps under 40/s.
+const EMIT_THROTTLE_MS: u64 = 25;
 
 #[cfg(target_os = "macos")]
 const OVERLAY_TOP_OFFSET: f64 = 46.0;

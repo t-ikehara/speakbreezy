@@ -19,43 +19,63 @@ export interface Voice {
   texture: number;
 }
 
-const GATE_DB = 5;
+export interface VoiceTracker {
+  (levels: ArrayLike<number>, dt: number): Voice;
+  /** Starts a recording: the room is found again, the speech range is kept. */
+  begin(): void;
+}
+
+const BUCKETS = 16;
+const MIN_GATE_DB = 4;
 const MIN_RANGE_DB = 8;
+// The first half second learns the room fast.
+const SETTLE_SECONDS = 0.5;
 
 const approach = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
 
 /**
- * Tracks each bucket's room noise and the recent speech range, so a quiet
- * built-in mic still moves the wave and a noisy room stays flat. State carries
- * over between recordings, so the next one starts with the right scale.
+ * Tracks each bucket's room noise (its mean and how much it wobbles) and the
+ * recent speech range, so a quiet built-in mic still moves the wave while a
+ * noisy room, or a low bucket that is a single FFT bin, stays flat.
  */
-export function createVoiceTracker() {
-  const floor = new Float32Array(16);
-  const smooth = new Float32Array(16);
-  let started = false;
+export function createVoiceTracker(): VoiceTracker {
+  const floor = new Float32Array(BUCKETS);
+  const wobble = new Float32Array(BUCKETS).fill(3);
+  const smooth = new Float32Array(BUCKETS);
+  let elapsed = 0;
+  let fresh = true;
   let range = MIN_RANGE_DB;
 
-  return (levels: ArrayLike<number>, dt: number): Voice => {
-    const count = Math.min(16, levels.length);
-    const above = new Float32Array(16);
+  const track = ((levels: ArrayLike<number>, dt: number): Voice => {
+    const count = Math.min(BUCKETS, levels.length);
+    if (count === 0) return { level: 0, texture: 0 };
+    const settling = elapsed < SETTLE_SECONDS;
+    elapsed += dt;
+    const above = new Float32Array(BUCKETS);
     let peak = 0;
     for (let i = 0; i < count; i++) {
       const db = decodeDb(levels[i]);
-      if (!started) floor[i] = db;
-      if (db < floor[i]) {
-        floor[i] += (db - floor[i]) * approach(dt, 0.4);
-      } else {
-        // Rise slowly, and much slower still while it sounds like speech.
-        const nearFloor = db < floor[i] + 6;
-        floor[i] +=
-          (db - floor[i]) *
-          approach(dt, nearFloor ? 2 : 6) *
-          (nearFloor ? 1 : 0.15);
+      if (fresh) {
+        floor[i] = db;
+        smooth[i] = 0;
       }
-      above[i] = Math.max(0, db - floor[i] - GATE_DB);
+      const d = db - floor[i];
+      if (d < 6 + 2 * wobble[i]) {
+        // Room noise: follow its mean both ways, and learn how much it wobbles.
+        const k = approach(dt, settling ? 0.15 : 1);
+        floor[i] += d * k;
+        wobble[i] += (Math.abs(d) - wobble[i]) * k;
+      } else {
+        // Sounds like speech: creep up only, in case the room got louder.
+        floor[i] += d * approach(dt, 30);
+      }
+      above[i] = Math.max(
+        0,
+        db - floor[i] - Math.max(MIN_GATE_DB, 2.5 * wobble[i]),
+      );
       if (above[i] > peak) peak = above[i];
     }
-    started = count > 0 || started;
+    fresh = false;
     range += (peak - range) * approach(dt, peak > range ? 0.04 : 3.5);
     const scale = Math.max(range, MIN_RANGE_DB);
 
@@ -70,8 +90,14 @@ export function createVoiceTracker() {
       if (i >= 8 && smooth[i] > high) high = smooth[i];
     }
     return {
-      level: count ? Math.min(1, 0.75 * loudest + (0.4 * sum) / count) : 0,
+      level: Math.min(1, 0.5 * loudest + (0.8 * sum) / count),
       texture: loudest > 0.02 ? high / loudest : 0,
     };
+  }) as VoiceTracker;
+
+  track.begin = () => {
+    fresh = true;
+    elapsed = 0;
   };
+  return track;
 }

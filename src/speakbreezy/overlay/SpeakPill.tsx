@@ -4,15 +4,14 @@ import { Trans } from "react-i18next";
 import type { Notice } from "@/bindings";
 import { createVoiceTracker } from "./levels";
 import {
-  SAMPLE_SECONDS,
-  VoiceWave,
-  WAVE_HEIGHT,
-  WAVE_WIDTH,
-  type WaveState,
-} from "./wave";
+  isLive,
+  pillStateOf,
+  showsMessage,
+  type PillState,
+  type SessionState,
+} from "./state";
+import { VoiceWave, WAVE_HEIGHT, WAVE_WIDTH } from "./wave";
 import "./SpeakPill.css";
-
-type PillState = WaveState | "copied" | "error" | "warning";
 
 // Mode colors as "r, g, b". Only text mode exists until the command mode (Phase 3).
 const MODE_COLOR = { text: "94, 200, 242" } as const;
@@ -26,13 +25,13 @@ const MAX_WIDTH = 320;
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
-// Outlives the pill, which unmounts between recordings, so the next one
-// starts with the room noise and speech range already found.
+// Kept for the app's life so the speech range carries over; each recording
+// finds its room noise again (`begin`), in case the mic changed.
 const trackVoice = createVoiceTracker();
 
 export interface SpeakPillProps {
   visible: boolean;
-  state: "recording" | "transcribing" | "processing" | "notice";
+  state: SessionState;
   captureReady: boolean;
   notice: Notice | null;
   noticeTitle: string;
@@ -41,21 +40,7 @@ export interface SpeakPillProps {
   onDismiss?: () => void;
 }
 
-const pillStateOf = (
-  state: SpeakPillProps["state"],
-  captureReady: boolean,
-  notice: Notice | null,
-): PillState => {
-  if (notice) {
-    if (notice.code === "PasteTargetChanged") return "copied";
-    return notice.level === "error" ? "error" : "warning";
-  }
-  if (state === "transcribing") return "stt";
-  if (state === "processing") return "llm";
-  return captureReady ? "rec" : "prep";
-};
-
-const Icon: React.FC<{ state: PillState; mode: Mode }> = ({ state }) => {
+const Icon: React.FC<{ state: PillState }> = ({ state }) => {
   const common = {
     viewBox: "0 0 16 16",
     fill: "none",
@@ -115,8 +100,7 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
 }) => {
   const mode: Mode = "text";
   const pillState = pillStateOf(state, captureReady, notice);
-  const hasMessage =
-    pillState === "copied" || pillState === "error" || pillState === "warning";
+  const hasMessage = showsMessage(pillState);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const messageRef = useRef<HTMLSpanElement>(null);
@@ -130,14 +114,26 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
   );
   const reducedRef = useRef(reducedMotion);
 
-  // A new session starts with an empty wave.
+  const startSession = () => {
+    waveRef.current.reset();
+    trackVoice.begin();
+  };
+
+  // A session that follows a notice without hiding still starts fresh.
   if (stateRef.current !== pillState) {
-    const prev = stateRef.current;
     const recording = (s: PillState) => s === "prep" || s === "rec";
-    if (recording(pillState) && !recording(prev)) waveRef.current.reset();
+    if (recording(pillState) && !recording(stateRef.current)) startSession();
     stateRef.current = pillState;
     stateStartRef.current = performance.now();
   }
+
+  // The pill stays mounted between sessions, so each showing starts fresh.
+  useLayoutEffect(() => {
+    if (!visible) return;
+    waveRef.current.reset();
+    trackVoice.begin();
+    stateStartRef.current = performance.now();
+  }, [visible]);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => setEntered(true));
@@ -159,18 +155,19 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
     let last = performance.now();
     const unlisten = listen<number[]>("mic-level", (event) => {
       const now = performance.now();
-      const dt =
-        Math.min(0.2, Math.max(0.005, (now - last) / 1000)) || SAMPLE_SECONDS;
+      const dt = Math.min(0.2, Math.max(0.005, (now - last) / 1000));
       last = now;
       const voice = trackVoice(event.payload, dt);
-      if (stateRef.current === "rec") waveRef.current.push(voice);
+      if (stateRef.current === "rec") waveRef.current.push(voice, dt);
     });
     return () => {
       unlisten.then((stop) => stop());
     };
   }, []);
 
+  // Draws only while shown; the last frame stays up as the pill fades out.
   useEffect(() => {
+    if (!visible) return;
     let frame = 0;
     let last = performance.now();
     let live = 0;
@@ -182,7 +179,7 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
       const canvas = canvasRef.current;
       const s = stateRef.current;
       const ease = (tau: number) => 1 - Math.exp(-dt / tau);
-      live += ((s === "rec" ? 1 : 0) - live) * ease(0.1);
+      live += ((isLive(s) ? 1 : 0) - live) * ease(0.1);
       tidy += ((s === "llm" ? 1 : 0) - tidy) * ease(0.35);
       waveRef.current.tick(dt);
       if (
@@ -216,7 +213,7 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [mode]);
+  }, [mode, visible]);
 
   // CSS can't animate to an intrinsic width, so the message is measured.
   useLayoutEffect(() => {
@@ -244,13 +241,13 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
         className={`sb-pill ${reducedMotion ? "sb-reduced" : ""}`}
         data-state={pillState}
         data-mode={mode}
-        data-shown={entered && (visible || hasMessage) ? "true" : "false"}
+        data-shown={entered && visible ? "true" : "false"}
         style={{ "--sb-mode": MODE_COLOR[mode] } as React.CSSProperties}
         onClick={hasMessage ? onDismiss : undefined}
       >
-        <div className="sb-body" style={{ width }}>
+        <div className="sb-body" style={{ width }} aria-live="polite">
           <span className="sb-badge">
-            <Icon state={pillState} mode={mode} />
+            <Icon state={pillState} />
           </span>
           <canvas
             ref={canvasRef}
@@ -259,7 +256,7 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
             aria-hidden="true"
           />
           {hasMessage && (
-            <span ref={messageRef} className="sb-message" role="status">
+            <span ref={messageRef} className="sb-message">
               <span className="sb-title">{noticeTitle}</span>
               {pillState === "copied" && (
                 <span className="sb-hint">

@@ -1,58 +1,123 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createVoiceTracker, LEVEL_DB_FLOOR, toUpstreamLevel } from "./levels";
+import {
+  createVoiceTracker,
+  LEVEL_DB_FLOOR,
+  toUpstreamLevel,
+  type VoiceTracker,
+} from "./levels";
 
-const DT = 0.032;
+// The visualizer's buckets (sink.rs / visualizer.rs): a 512-point FFT at 16kHz,
+// 400–4000 Hz split on a squared scale, so the low buckets are one or two bins.
+const BINS = Array.from({ length: 16 }, (_, b) => {
+  const hz = (x: number) => 400 + 3600 * (x / 16) ** 2;
+  const bin = (f: number) => Math.floor((f * 512) / 16000);
+  return Math.max(1, bin(hz(b + 1)) - bin(hz(b)));
+});
+
 const encode = (db: number) =>
   Math.min(1, Math.max(0, (db - LEVEL_DB_FLOOR) / -LEVEL_DB_FLOOR));
-// A steady seed so the jitter is the same on every run.
+
+// A steady seed so every run sees the same noise.
 let seed = 7;
-const jitter = () => {
+const random = () => {
   seed = (seed * 16807) % 2147483647;
-  return seed / 2147483647 - 0.5;
+  return seed / 2147483647;
 };
-const frame = (db: number, spread = 4) =>
-  Array.from({ length: 16 }, (_, i) =>
-    encode(db - i * 0.4 + jitter() * spread),
+// A bin's power in noise follows an exponential distribution around its mean.
+const binPower = (db: number) =>
+  -Math.log(1 - random() * 0.999999) * 10 ** (db / 10);
+
+/** One mic-level event: room noise, plus speech if given, per bucket. */
+const frame = (roomDb: number, speechDb: number | null) => {
+  const levels = BINS.map((bins, b) => {
+    let power = 0;
+    for (let k = 0; k < bins; k++) {
+      power += binPower(roomDb - b * 0.4);
+      if (speechDb !== null) power += binPower(speechDb - b * 0.8);
+    }
+    return encode(10 * Math.log10(power / bins));
+  });
+  // visualizer.rs smooths each bucket with its neighbours.
+  return levels.map((v, i) =>
+    i === 0 || i === 15
+      ? v
+      : v * 0.7 + levels[i - 1] * 0.15 + levels[i + 1] * 0.15,
   );
+};
+
+// Events arrive every 32–64 ms.
 const run = (
-  track: ReturnType<typeof createVoiceTracker>,
-  db: number,
+  track: VoiceTracker,
+  roomDb: number,
+  speechDb: number | null,
   seconds: number,
 ) => {
-  let max = 0;
-  let last = 0;
-  for (let t = 0; t < seconds; t += DT) {
-    last = track(frame(db), DT).level;
-    max = Math.max(max, last);
+  const levels: number[] = [];
+  for (let t = 0; t < seconds; ) {
+    const dt = 0.032 + random() * 0.032;
+    t += dt;
+    levels.push(track(frame(roomDb, speechDb), dt).level);
   }
-  return { max, last };
+  return {
+    max: Math.max(...levels),
+    moving: levels.filter((v) => v > 0.05).length / levels.length,
+    mean: levels.reduce((a, b) => a + b, 0) / levels.length,
+  };
 };
 
 // Room tone (about -48 dB in the visualizer) stays flat.
 {
   const track = createVoiceTracker();
-  assert.ok(run(track, -48, 3).max < 0.05, "room tone moved the wave");
-  // Dictation (about -32 dB, peaks higher) fills it.
-  assert.ok(run(track, -28, 0.5).max > 0.6, "speech did not fill the wave");
-  // Back to silence: it falls flat again.
-  assert.ok(
-    run(track, -48, 1).last < 0.05,
-    "the wave did not settle after speech",
-  );
+  track.begin();
+  run(track, -48, null, 1);
+  const quiet = run(track, -48, null, 10);
+  assert.ok(quiet.moving < 0.01, `room tone moved the wave (${quiet.moving})`);
+  // Dictation (about -32 dB) fills it.
+  const speech = run(track, -48, -32, 1);
+  assert.ok(speech.mean > 0.5, `speech barely moved the wave (${speech.mean})`);
+  // Back to silence: it settles flat again.
+  run(track, -48, null, 1);
+  const after = run(track, -48, null, 3);
+  assert.ok(after.moving < 0.01, `the wave did not settle (${after.moving})`);
 }
 
 // A noisy room is flat too, once its noise is found.
 {
   const track = createVoiceTracker();
-  assert.ok(run(track, -38, 3).max < 0.05, "a noisy room moved the wave");
+  track.begin();
+  run(track, -38, null, 1);
+  const noisy = run(track, -38, null, 10);
+  assert.ok(
+    noisy.moving < 0.01,
+    `a noisy room moved the wave (${noisy.moving})`,
+  );
 }
 
 // A quiet built-in mic still moves it.
 {
   const track = createVoiceTracker();
-  run(track, -54, 2);
-  assert.ok(run(track, -42, 1).max > 0.4, "quiet speech barely moved the wave");
+  track.begin();
+  run(track, -56, null, 2);
+  const quiet = run(track, -56, -44, 1);
+  assert.ok(
+    quiet.mean > 0.4,
+    `quiet speech barely moved the wave (${quiet.mean})`,
+  );
+}
+
+// A louder mic in the next recording: the room is found again at once.
+{
+  const track = createVoiceTracker();
+  track.begin();
+  run(track, -62, null, 5);
+  track.begin();
+  run(track, -44, null, 0.5);
+  const louder = run(track, -44, null, 5);
+  assert.ok(
+    louder.moving < 0.01,
+    `a louder mic's room moved the wave (${louder.moving})`,
+  );
 }
 
 // The Live panel keeps upstream's mapping: room tone ~0.77, dictation clipped at 1.

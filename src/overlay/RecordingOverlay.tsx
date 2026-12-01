@@ -265,7 +265,9 @@ const RecordingOverlay: React.FC = () => {
     );
   }, [noticeTitle, isVisible]);
 
-  if (!isVisible && !shownNotice) return null;
+  // SpeakBreezy: the compact pill stays mounted so it can fade out as it hides.
+  const liveForm = state === "streaming" || state === "live_notice";
+  if (!isVisible && !shownNotice && liveForm) return null;
 
   // Re-pin when the user is within ~a line of the bottom; unpin otherwise.
   const handleStreamScroll = () => {
