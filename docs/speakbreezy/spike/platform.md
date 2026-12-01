@@ -16,6 +16,7 @@
 
 - Git Bash の標準ターミナル mintty の貼り付けは Ctrl+V ではなく Shift+Insert。fork では前面のウィンドウのプロセスが `mintty.exe` のとき Shift+Insert で貼り、実機で貼れた（2026-12-01、利用者）〔PF-010 実験・確認済み〕
 - Windows Terminal ではアクティブなプロセスが `WindowsTerminal.exe` になるため、中のシェルをほぼ判定できない。前面のウィンドウのプロセス名（`GetWindowThreadProcessId` → `QueryFullProcessImageNameW`）は、メモ帳で `notepad.exe`、Windows Terminal で `windowsterminal.exe`、Git Bash で `mintty.exe` になった。Windows 11 では、スタートメニューの「Windows PowerShell」も既定で Windows Terminal に開くので `windowsterminal.exe` になった（2026-12-01）〔PF-011 実験・確認済み〕
+- 単独のコンソールのウィンドウ（conhost）で `GetWindowThreadProcessId` が返すのは、中で動くプロセス（bash.exe・wsl.exe・ssh.exe・cmd.exe など）の見込み。ConEmu は `conemu64.exe`／`conemu.exe`、PuTTY は `putty.exe` で、PuTTY の貼り付けは Shift+Insert（Ctrl+V は相手に ^V として届く）。fork のターミナルの一覧はこれを前提にしている。外れても改行を消すだけで安全側〔PF-023 公式・仮〕
 - 内蔵 GPU で動いているかの判定方法〔PF-012 公式・未確認〕
 - Windows のクリップボードの履歴（Win+V）に、貼り付けのために置いた文字が残るか〔PF-013 実験・未確認〕
 - 日本語の Windows の MSVC（cl.exe）は、BOM のない UTF-8 のソースを CP932 として読む。transcribe-cpp-sys 0.5.0 の `src/arch/canary/model.cpp` は、行末のコメントの `▁`（U+2581）が次の改行を飲み込み、`C2065: 'sp_space_id'` などで止まる。`/utf-8` を付けると通る。cl.exe は環境変数 `CL` を読むので、ルートの `.cargo/config.toml` の `[env]` に `CL = "/utf-8"` を足した（2026-11-29）〔PF-014 実験・確認済み〕

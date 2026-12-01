@@ -37,8 +37,8 @@ pub fn is_terminal(process: Option<&str>) -> bool {
     process.is_some_and(|p| TERMINALS.contains(&p))
 }
 
-/// The paste method for the target: mintty's paste key where a key combo
-/// would paste, the configured method otherwise.
+/// The paste method for the target: Shift+Insert for the terminals that take
+/// only that, where a key combo would paste; the configured method otherwise.
 pub fn paste_method_for(process: Option<&str>, configured: PasteMethod) -> PasteMethod {
     let combo = matches!(configured, PasteMethod::CtrlV | PasteMethod::CtrlShiftV);
     if combo && process.is_some_and(|p| SHIFT_INSERT_TERMINALS.contains(&p)) {
@@ -57,9 +57,9 @@ pub fn text_for(text: String, process: Option<&str>, paste_method: PasteMethod) 
     }
 }
 
-/// A run of line breaks, with the spaces and tabs around it.
+/// A run of line breaks, with the spaces (full-width too) and tabs around it.
 static LINE_BREAKS: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"(?:[ \t]*(?:\r\n|[\r\n\x0B\x0C\x{85}\x{2028}\x{2029}]))+[ \t]*")
+    Regex::new(r"(?:[ \t\x{3000}]*(?:\r\n|[\r\n\x0B\x0C\x{85}\x{2028}\x{2029}]))+[ \t\x{3000}]*")
         .expect("the line break pattern is valid")
 });
 
@@ -139,6 +139,7 @@ mod tests {
             ("a  \n\n\t b", "a b"),
             ("a\n \nb", "a b"),
             ("a \t\n\t \n b", "a b"),
+            ("a\n\u{3000}\nb", "a b"),
             ("a\u{2028}b\u{2029}c\u{85}d", "a b c d"),
             ("\nfront and back\n", "front and back"),
             ("no break", "no break"),
@@ -191,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn mintty_pastes_with_shift_insert() {
+    fn mintty_and_putty_paste_with_shift_insert() {
         let mintty = Some("mintty.exe");
         assert_eq!(
             paste_method_for(mintty, PasteMethod::CtrlV),
