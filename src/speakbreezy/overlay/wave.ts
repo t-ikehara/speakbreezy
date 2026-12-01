@@ -1,4 +1,5 @@
-// Draws the pill's voice wave on a canvas (mocks/overlay-v5.html).
+// Draws the pill's voice on a canvas: a row of thin bars while recording,
+// settling into a smooth, calm shape once the speech is being read.
 import type { Voice } from "./levels";
 
 export type WaveState = "prep" | "rec" | "stt" | "llm";
@@ -7,8 +8,11 @@ export const WAVE_WIDTH = 120;
 export const WAVE_HEIGHT = 22;
 /** `mic-level` is computed per 512 samples at 16kHz, so it arrives every 32–40ms. */
 const SAMPLE_SECONDS = 0.036;
-const STEP = 2;
-const COUNT = WAVE_WIDTH / STEP + 1;
+/** One bar per sample: 3px apart, so the row holds about 1.5 seconds. */
+const STEP = 3;
+const BAR_WIDTH = 1.6;
+const COUNT = Math.floor(WAVE_WIDTH / STEP) + 1;
+const READ_SECONDS = 1.2;
 
 const PREP = "#5a626e";
 const GRAY = [107, 116, 128];
@@ -20,9 +24,38 @@ const smoothstep = (v: number) => {
   return x * x * (3 - 2 * x);
 };
 
-// Word-like blocks the wave settles into while the text is polished.
+/**
+ * A bar's height, 0 to 1. Speech gets a good height however loud it is (the
+ * voice is compressed), silence stays a dot, and a faint blip only grows a
+ * little, so room noise never throws up a tall bar.
+ */
+export const barHeight = (level: number, texture: number) =>
+  (0.5 + 0.5 * Math.pow(level, 0.5)) *
+  (0.72 + 0.28 * texture) *
+  smoothstep((level - 0.06) / 0.14);
+
+const LINED_HEIGHT = 0.3;
+const WORD_HEIGHT = 0.42;
+
+/**
+ * The bars lined up: every bar that carried voice at one even height, and the
+ * short gaps between syllables (up to two bars) filled, so a phrase reads as
+ * one tidy run; silence stays a dot.
+ */
+export function lineUp(heights: readonly number[]) {
+  const voiced = heights.map((h) => h >= 0.2);
+  for (let i = 1; i < voiced.length - 1; i++) {
+    if (voiced[i]) continue;
+    const before = voiced[i - 1];
+    const after = voiced[i + 1] || (i + 2 < voiced.length && voiced[i + 2]);
+    if (before && after) voiced[i] = true;
+  }
+  return voiced.map((v) => (v ? LINED_HEIGHT : 0));
+}
+
+// Where the word breaks fall when the lined-up bars regroup while polishing.
 const TIDY = (() => {
-  const words = [7, 4, 9, 5, 8, 3, 6, 10, 5];
+  const words = [5, 3, 6, 4, 5, 2, 4, 7, 3];
   const out: number[] = [];
   let word = 0;
   let left = words[0];
@@ -57,34 +90,58 @@ export interface DrawOptions {
   reducedMotion: boolean;
 }
 
+const HOLD_SECONDS = 0.12;
+
+/**
+ * Bar heights over time. Speech has short gaps between syllables and words;
+ * within one, the bar stays up a little lower instead of dropping to a dot,
+ * so talking reads as a continuous row of bars.
+ */
+export function createBarShaper() {
+  let held = 0;
+  let holdLeft = 0;
+  const shape = (voice: Voice, dt: number) => {
+    const h = barHeight(voice.level, voice.texture);
+    if (h >= 0.2) {
+      held = h;
+      holdLeft = HOLD_SECONDS;
+      return h;
+    }
+    holdLeft -= dt;
+    return holdLeft > 0 ? Math.max(h, held * 0.6) : h;
+  };
+  shape.reset = () => {
+    held = 0;
+    holdLeft = 0;
+  };
+  return shape;
+}
+
 export class VoiceWave {
-  private levels = new Array<number>(COUNT).fill(0);
-  private textures = new Array<number>(COUNT).fill(0);
+  private heights = new Array<number>(COUNT).fill(0);
+  private shaper = createBarShaper();
   private sinceSample = 0;
   private interval = SAMPLE_SECONDS;
   private smoothed = 0;
 
   reset() {
-    this.levels.fill(0);
-    this.textures.fill(0);
+    this.heights.fill(0);
+    this.shaper.reset();
     this.sinceSample = 0;
     this.smoothed = 0;
   }
 
   /** `dt`: seconds since the previous sample, to glide at the pace they arrive. */
   push(voice: Voice, dt: number) {
-    this.levels.push(voice.level);
-    this.levels.shift();
-    this.textures.push(voice.texture);
-    this.textures.shift();
+    const h = this.shaper(voice, dt);
+    this.heights.push(h);
+    this.heights.shift();
     this.sinceSample = 0;
     this.interval += (Math.min(0.1, dt) - this.interval) * 0.2;
-    this.smoothed +=
-      (voice.level - this.smoothed) *
-      (voice.level > this.smoothed ? 0.55 : 0.2);
+    this.smoothed += (h - this.smoothed) * (h > this.smoothed ? 0.55 : 0.2);
   }
 
-  /** Advances the glide between samples so 32ms steps don't read as jumps. */
+  /** Advances the glide between samples so the bars move smoothly. */
   tick(dt: number) {
     this.sinceSample += dt;
   }
@@ -94,78 +151,96 @@ export class VoiceWave {
     const maxA = WAVE_HEIGHT / 2 - 1;
     ctx.clearRect(0, 0, WAVE_WIDTH, WAVE_HEIGHT);
 
-    if (o.state === "prep") {
-      const reveal = o.reducedMotion ? 1 : smoothstep(o.stateSeconds / 0.25);
-      const w = (WAVE_WIDTH - 6) * reveal;
-      ctx.fillStyle = PREP;
-      ctx.fillRect(WAVE_WIDTH - 2 - w, mid - 0.6, w, 1.2);
-      return;
-    }
-
     const rgb = o.color.split(",").map(Number);
-    const fill = `rgb(${GRAY.map((g, i) => Math.round(g + (rgb[i] - g) * o.live)).join(",")})`;
-    const shape = (pts: [number, number][]) => {
-      ctx.beginPath();
-      ctx.moveTo(pts[0][0], mid);
-      for (const [x, a] of pts) ctx.lineTo(x, mid - a);
-      for (let i = pts.length - 1; i >= 0; i--)
-        ctx.lineTo(pts[i][0], mid + pts[i][1]);
-      ctx.closePath();
+    const fill =
+      o.state === "prep"
+        ? PREP
+        : `rgb(${GRAY.map((g, i) => Math.round(g + (rgb[i] - g) * o.live)).join(",")})`;
+    const xOf = (i: number, offset: number) =>
+      WAVE_WIDTH - 2 - (COUNT - 1 - i) * STEP - offset;
+
+    const bars = (
+      heightOf: (i: number) => number,
+      offset: number,
+      alpha = 1,
+    ) => {
       ctx.fillStyle = fill;
-      ctx.fill();
+      for (let i = 0; i < COUNT; i++) {
+        const x = xOf(i, offset);
+        if (x < 1) continue;
+        // The oldest bars fade out at the left; the newest keeps its height.
+        // Silence is a faint dot, so it doesn't read as a string between words.
+        const h = heightOf(i);
+        ctx.globalAlpha = alpha * smoothstep(x / 18) * (h > 0.02 ? 1 : 0.45);
+        const half = Math.max(1, h * maxA);
+        ctx.beginPath();
+        ctx.roundRect(
+          x - BAR_WIDTH / 2,
+          mid - half,
+          BAR_WIDTH,
+          half * 2,
+          BAR_WIDTH / 2,
+        );
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     };
 
-    // Reduced motion while recording: nothing flows; a centered hump rises and falls.
-    if (o.reducedMotion && o.state === "rec") {
-      const pts: [number, number][] = [];
-      for (let x = 2; x <= WAVE_WIDTH - 2; x += 2) {
-        const d = (x - WAVE_WIDTH / 2) / (WAVE_WIDTH / 2);
-        const bell = Math.exp(-d * d * 3.2) * (0.75 + 0.25 * Math.cos(x * 0.9));
-        pts.push([
-          x,
-          Math.max(0.6, Math.pow(this.smoothed, 1.1) * maxA * bell),
-        ]);
-      }
-      shape(pts);
+    if (o.state === "prep") {
+      bars(() => 0, 0);
       return;
     }
 
-    const offset =
-      o.state === "rec" && !o.reducedMotion
-        ? Math.min(1, this.sinceSample / this.interval) * STEP
-        : 0;
-
-    // Transcribing: a bright head reads left to right; what it passed thins,
-    // and comes back on the next pass. It moves even when the wave is flat.
-    let head: number | null = null;
-    let restoring = false;
-    if (o.state === "stt" && !o.reducedMotion) {
-      const phase = (o.stateSeconds / 2.4) % 2;
-      head = (phase % 1) * (WAVE_WIDTH + 36) - 18;
-      restoring = phase >= 1;
+    if (o.state === "rec") {
+      if (o.reducedMotion) {
+        // Nothing flows: a centered hump of bars rises and falls with the voice.
+        bars((i) => {
+          const d = (xOf(i, 0) - WAVE_WIDTH / 2) / (WAVE_WIDTH / 2);
+          return (
+            this.smoothed *
+            Math.exp(-d * d * 3.2) *
+            (0.75 + 0.25 * Math.cos(i * 1.7))
+          );
+        }, 0);
+        return;
+      }
+      bars(
+        (i) => this.heights[i],
+        Math.min(1, this.sinceSample / this.interval) * STEP,
+      );
+      return;
     }
-    const slowPulse =
+
+    // Transcribing: a bright head reads the bars once, left to right, and the
+    // bars it passed line up at one even, low height (silence stays a dot).
+    // Then the head keeps gliding along them, so it moves even when nothing
+    // was said. Polishing: the lined-up bars regroup into word-like blocks.
+    let head: number | null = null;
+    let read = 1;
+    if (o.state === "stt" && !o.reducedMotion) {
+      read = Math.min(1, o.stateSeconds / READ_SECONDS);
+      const glide =
+        read < 1 ? read : ((o.stateSeconds - READ_SECONDS) / 1.8) % 1;
+      head = glide * (WAVE_WIDTH + 36) - 18;
+    }
+    const pulse =
       o.state === "llm" || (o.state === "stt" && o.reducedMotion)
         ? 0.74 + 0.26 * Math.sin((o.stateSeconds * Math.PI * 2) / 2.4)
         : 1;
-
-    const pts: [number, number][] = [];
-    for (let i = 0; i < COUNT; i++) {
-      const x = WAVE_WIDTH - 2 - (COUNT - 1 - i) * STEP - offset;
-      if (x < 0) continue;
-      let a = Math.pow(this.levels[i], 1.1) * (0.62 + 0.38 * this.textures[i]);
-      a += (TIDY[i] - a) * o.tidy;
-      if (head !== null) {
-        const passed = smoothstep((head - x) / 18 + 0.5);
-        a *= restoring ? 0.3 + 0.7 * passed : 1 - 0.7 * passed;
-      }
-      // Only the oldest end tapers; the newest sample keeps its full height.
-      pts.push([x, Math.max(0.6, a * maxA) * smoothstep(x / 22)]);
-    }
-    pts.push([WAVE_WIDTH, 0.6]);
-    ctx.globalAlpha = slowPulse;
-    shape(pts);
-    ctx.globalAlpha = 1;
+    const readHead = read < 1 ? head : null;
+    const lined = lineUp(this.heights);
+    bars(
+      (i) => {
+        const passed =
+          readHead === null ? 1 : smoothstep((readHead - xOf(i, 0)) / 12 + 0.5);
+        let h = this.heights[i] + (lined[i] - this.heights[i]) * passed;
+        const word = lined[i] > 0 && TIDY[i] > 0 ? WORD_HEIGHT : 0;
+        h += (word - h) * o.tidy;
+        return h;
+      },
+      0,
+      pulse,
+    );
 
     if (head !== null) {
       const from = Math.max(2, head - 16);

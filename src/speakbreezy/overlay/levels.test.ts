@@ -6,6 +6,7 @@ import {
   toUpstreamLevel,
   type VoiceTracker,
 } from "./levels";
+import { barHeight } from "./wave";
 
 // The visualizer's buckets (sink.rs / visualizer.rs): a 512-point FFT at 16kHz,
 // 400–4000 Hz split on a squared scale, so the low buckets are one or two bins.
@@ -46,23 +47,24 @@ const frame = (roomDb: number, speechDb: number | null) => {
   );
 };
 
-// Events arrive every 32–64 ms.
+// Events arrive every 32–64 ms. What counts is the bar the pill draws:
+// `moving` is how often a visible bar (over a fifth of the height) stands.
 const run = (
   track: VoiceTracker,
   roomDb: number,
   speechDb: number | null,
   seconds: number,
 ) => {
-  const levels: number[] = [];
+  const bars: number[] = [];
   for (let t = 0; t < seconds; ) {
     const dt = 0.032 + random() * 0.032;
     t += dt;
-    levels.push(track(frame(roomDb, speechDb), dt).level);
+    const voice = track(frame(roomDb, speechDb), dt);
+    bars.push(barHeight(voice.level, voice.texture));
   }
   return {
-    max: Math.max(...levels),
-    moving: levels.filter((v) => v > 0.05).length / levels.length,
-    mean: levels.reduce((a, b) => a + b, 0) / levels.length,
+    moving: bars.filter((h) => h > 0.2).length / bars.length,
+    mean: bars.reduce((a, b) => a + b, 0) / bars.length,
   };
 };
 
@@ -117,6 +119,35 @@ const run = (
   assert.ok(
     louder.moving < 0.01,
     `a louder mic's room moved the wave (${louder.moving})`,
+  );
+}
+
+// The mic measured on 2026-12-02: room near -105, speech around -75. A mic
+// opens with chunks of pure zeros, the high buckets for longer; the room is
+// not those, so the first real values don't read as speech.
+{
+  const track = createVoiceTracker();
+  track.begin();
+  const feed = (levels: number[], seconds: number) => {
+    const out: number[] = [];
+    for (let t = 0; t < seconds; t += 0.035)
+      out.push(track(levels, 0.035).level);
+    return out;
+  };
+  feed(new Array(16).fill(0), 0.3);
+  feed(
+    frame(-105, null).map((v, i) => (i < 6 ? v : 0)),
+    0.2,
+  );
+  const opening = run(track, -105, null, 10);
+  assert.ok(
+    opening.moving < 0.01,
+    `the mic's opening moved the wave (${opening.moving})`,
+  );
+  const speech = run(track, -105, -75, 1);
+  assert.ok(
+    speech.mean > 0.4,
+    `the measured mic's speech barely moved the wave (${speech.mean})`,
   );
 }
 

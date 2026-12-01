@@ -1,8 +1,9 @@
 //! The recording pill's side of the backend (mocks/overlay-v5.html).
 
 /// The quietest level the overlay tells apart, in the visualizer's dB.
-/// `src/speakbreezy/overlay/levels.ts` decodes with the same value.
-pub const LEVEL_DB_FLOOR: f32 = -80.0;
+/// `src/speakbreezy/overlay/levels.ts` decodes with the same value. A quiet
+/// mic's speech peaks near -62 here, so -80 cut most of it off.
+pub const LEVEL_DB_FLOOR: f32 = -120.0;
 
 /// Maps a bucket's dB onto 0..1 over [`LEVEL_DB_FLOOR`, 0], linearly.
 ///
@@ -31,8 +32,10 @@ mod tests {
         let speech = encode_level(-32.0);
         let loud = encode_level(-20.0);
         assert!(room < speech && speech < loud && loud < 1.0);
-        assert_eq!(encode_level(-80.0), 0.0);
+        // A quiet mic's speech (measured, 2026-12-02) still lands above zero.
+        assert!(encode_level(-75.0) > 0.0);
         assert_eq!(encode_level(-120.0), 0.0);
+        assert_eq!(encode_level(-150.0), 0.0);
         assert_eq!(encode_level(6.0), 1.0);
     }
 

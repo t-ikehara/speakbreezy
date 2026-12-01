@@ -83,5 +83,6 @@ Windows で日常の開発に使う音声入力アプリ。話した文章を入
 | `bun src/speakbreezy/brand.test.ts` | アプリ名の置き換えのテスト（画面の文に「Handy」が残らないか） |
 | `bun src/speakbreezy/models.test.ts` | 標準のモデルのテスト（おすすめの先頭が標準のモデルか、Rust 側と id が同じか） |
 | `bun src/speakbreezy/overlay/levels.test.ts` | 録音オーバーレイの声の値のテスト（部屋の音で動かない、小声でも動く、Rust 側と下限の値が同じか） |
+| `bun src/speakbreezy/overlay/wave.test.ts` | 録音オーバーレイの縦線のテスト（話すと半分以上、短い切れ目で保つ、文字起こし中にそろう） |
 | `bun src/speakbreezy/overlay/state.test.ts` | 録音オーバーレイの状態の振り分けのテスト（言葉を出すのは通知のときだけ、色は録音中だけ） |
 | `bun scripts/speakbreezy/generate-icons.ts` | ロゴからアプリとトレイのアイコンを作り直す |

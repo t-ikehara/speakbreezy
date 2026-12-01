@@ -2,7 +2,7 @@
 // Rust sends each bucket's dB linearly over [LEVEL_DB_FLOOR, 0]
 // (src-tauri/src/speakbreezy/overlay.rs).
 
-export const LEVEL_DB_FLOOR = -80;
+export const LEVEL_DB_FLOOR = -120;
 
 export const decodeDb = (level: number) => LEVEL_DB_FLOOR * (1 - level);
 
@@ -40,27 +40,32 @@ const approach = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
  */
 export function createVoiceTracker(): VoiceTracker {
   const floor = new Float32Array(BUCKETS);
+  // Starts wide (a one-bin bucket wobbles ~5 dB) and narrows as it learns.
   const wobble = new Float32Array(BUCKETS).fill(3);
   const smooth = new Float32Array(BUCKETS);
-  let elapsed = 0;
-  let fresh = true;
+  // Seconds since each bucket's first real value; negative until then.
+  const age = new Float32Array(BUCKETS).fill(-1);
   let range = MIN_RANGE_DB;
 
   const track = ((levels: ArrayLike<number>, dt: number): Voice => {
     const count = Math.min(BUCKETS, levels.length);
     if (count === 0) return { level: 0, texture: 0 };
-    const settling = elapsed < SETTLE_SECONDS;
-    elapsed += dt;
     const above = new Float32Array(BUCKETS);
     let peak = 0;
     for (let i = 0; i < count; i++) {
+      // A mic opens with chunks of pure zeros, some buckets longer than others;
+      // a bucket's room starts at its first real value.
+      if (levels[i] <= 0.001) continue;
       const db = decodeDb(levels[i]);
-      if (fresh) {
+      if (age[i] < 0) {
+        age[i] = 0;
         floor[i] = db;
         smooth[i] = 0;
       }
+      const settling = age[i] < SETTLE_SECONDS;
+      age[i] += dt;
       const d = db - floor[i];
-      if (d < 6 + 2 * wobble[i]) {
+      if (d < 6 + 2.5 * wobble[i]) {
         // Room noise: follow its mean both ways, and learn how much it wobbles.
         const k = approach(dt, settling ? 0.15 : 1);
         floor[i] += d * k;
@@ -75,7 +80,6 @@ export function createVoiceTracker(): VoiceTracker {
       );
       if (above[i] > peak) peak = above[i];
     }
-    fresh = false;
     range += (peak - range) * approach(dt, peak > range ? 0.04 : 3.5);
     const scale = Math.max(range, MIN_RANGE_DB);
 
@@ -84,7 +88,8 @@ export function createVoiceTracker(): VoiceTracker {
     let high = 0;
     for (let i = 0; i < count; i++) {
       const v = Math.min(1, above[i] / scale);
-      smooth[i] += (v - smooth[i]) * approach(dt, v > smooth[i] ? 0.02 : 0.06);
+      // Quick both ways, so syllables keep crisp edges instead of round lumps.
+      smooth[i] += (v - smooth[i]) * approach(dt, v > smooth[i] ? 0.015 : 0.03);
       sum += smooth[i];
       if (smooth[i] > loudest) loudest = smooth[i];
       if (i >= 8 && smooth[i] > high) high = smooth[i];
@@ -96,8 +101,7 @@ export function createVoiceTracker(): VoiceTracker {
   }) as VoiceTracker;
 
   track.begin = () => {
-    fresh = true;
-    elapsed = 0;
+    age.fill(-1);
   };
   return track;
 }
