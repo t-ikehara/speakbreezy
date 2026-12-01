@@ -16,10 +16,15 @@ pub fn audio_file_name(keep: bool, timestamp: i64) -> Option<String> {
     keep.then(|| format!("handy-{timestamp}.wav"))
 }
 
-/// Whether a transcribed recording goes into history: always when audio
-/// isn't kept, and only once the WAV is safely written when it is.
-pub fn should_save_history(keep: bool, wav_saved: bool) -> bool {
-    !keep || wav_saved
+/// Whether a transcribed recording goes into history. With audio kept, only
+/// once its WAV is safely written (an empty text can then be retried); without
+/// audio, only if there is text, since nothing could be retried or played.
+pub fn should_save_history(keep: bool, wav_saved: bool, has_text: bool) -> bool {
+    if keep {
+        wav_saved
+    } else {
+        has_text
+    }
 }
 
 #[tauri::command]
@@ -51,13 +56,19 @@ mod tests {
 
     #[test]
     fn history_keeps_the_text_without_audio() {
-        assert!(should_save_history(false, false));
+        assert!(should_save_history(false, false, true));
+    }
+
+    #[test]
+    fn an_empty_text_without_audio_leaves_no_entry() {
+        assert!(!should_save_history(false, false, false));
     }
 
     #[test]
     fn kept_audio_must_be_written_before_history_points_at_it() {
-        assert!(should_save_history(true, true));
-        assert!(!should_save_history(true, false));
+        assert!(should_save_history(true, true, true));
+        assert!(should_save_history(true, true, false));
+        assert!(!should_save_history(true, false, true));
     }
 
     #[test]

@@ -878,7 +878,9 @@ impl ShortcutAction for TranscribeAction {
 
                             // Save to history if WAV was saved, or if it isn't kept
                             if crate::speakbreezy::recordings::should_save_history(
-                                keep_audio, wav_saved,
+                                keep_audio,
+                                wav_saved,
+                                !transcription.is_empty(),
                             ) {
                                 if let Err(err) = hm.save_entry(
                                     file_name.unwrap_or_default(),

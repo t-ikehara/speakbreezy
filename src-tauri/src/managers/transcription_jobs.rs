@@ -303,6 +303,14 @@ impl TranscriptionJobManager {
         let tm = Arc::clone(&self.app.state::<Arc<TranscriptionManager>>());
         let entry = tauri::async_runtime::block_on(hm.get_entry_by_id(entry_id))?
             .ok_or_else(|| anyhow!("History entry {} not found", entry_id))?;
+        // SpeakBreezy: an entry kept without audio has nothing to transcribe.
+        if entry.file_name.is_empty() {
+            warn!(
+                "History entry {} has no audio; not transcribing it again",
+                entry_id
+            );
+            return Ok(JobEnd::Cancelled);
+        }
         let samples = read_wav_samples(hm.get_audio_file_path(&entry.file_name))
             .map_err(|e| anyhow!("Failed to load audio: {}", e))?;
         if samples.is_empty() {
