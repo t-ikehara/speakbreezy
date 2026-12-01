@@ -1,0 +1,162 @@
+/* SpeakBreezy's recording pill (mocks/overlay-v5.html). The pill stays dark on
+   any background; colors light up only while the mic is live. */
+.sb-stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding-bottom: 16px; /* room for the shadow inside the window */
+  font-family: "Yu Gothic UI", "Segoe UI", "Meiryo", system-ui, sans-serif;
+}
+.sb-stage.top {
+  align-items: flex-start;
+  padding: 2px 0 0;
+}
+
+.sb-pill {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 160ms ease-out,
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sb-stage.top .sb-pill {
+  transform: translateY(-6px);
+}
+.sb-pill[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+.sb-pill[data-state="copied"],
+.sb-pill[data-state="error"],
+.sb-pill[data-state="warning"] {
+  cursor: pointer;
+}
+
+.sb-body {
+  --sb-ring: 0 0 0 1px rgba(255, 255, 255, 0.13);
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  box-sizing: border-box;
+  max-width: 320px;
+  height: 36px;
+  border-radius: 18px;
+  background: #14171c;
+  box-shadow:
+    var(--sb-ring),
+    0 6px 14px rgba(0, 0, 0, 0.3),
+    0 1px 3px rgba(0, 0, 0, 0.3);
+  transition:
+    width 240ms cubic-bezier(0.3, 0.7, 0.2, 1),
+    box-shadow 160ms;
+}
+.sb-pill[data-state="rec"] .sb-body {
+  --sb-ring: 0 0 0 1px rgba(var(--sb-mode), 0.42);
+}
+.sb-pill[data-state="error"] .sb-body {
+  --sb-ring: 0 0 0 1px rgba(255, 123, 114, 0.6);
+}
+
+.sb-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-inline: 7px 6px;
+  color: #8b939e;
+  transition:
+    color 160ms,
+    opacity 160ms;
+}
+.sb-badge svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.sb-pill[data-state="prep"] .sb-badge {
+  opacity: 0.75;
+}
+.sb-pill[data-state="rec"] .sb-badge {
+  color: rgb(var(--sb-mode));
+}
+.sb-pill[data-state="copied"] .sb-badge,
+.sb-pill[data-state="warning"] .sb-badge {
+  color: #e6eaef;
+}
+.sb-pill[data-state="error"] .sb-badge {
+  color: #ff7b72;
+}
+
+.sb-wave {
+  display: block;
+  flex: none;
+  transition: opacity 100ms;
+}
+.sb-pill[data-state="copied"] .sb-wave,
+.sb-pill[data-state="error"] .sb-wave,
+.sb-pill[data-state="warning"] .sb-wave {
+  opacity: 0;
+}
+
+.sb-message {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 35px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(320px - 49px);
+  white-space: nowrap;
+  color: #f2f4f7;
+  font-size: 12.5px;
+  font-weight: 500;
+  animation: sb-message-in 140ms ease-out 100ms both;
+}
+.sb-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-hint {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #b6bec8;
+}
+.sb-hint kbd {
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid #3a4049;
+  border-radius: 4px;
+  background: #2a2f37;
+  color: #f2f4f7;
+  font:
+    600 11px/15px "Segoe UI",
+    sans-serif;
+  text-align: center;
+}
+.sb-hint kbd:first-child {
+  margin-inline-start: 4px;
+}
+@keyframes sb-message-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.sb-reduced,
+.sb-stage.top .sb-reduced {
+  transform: none;
+  transition: opacity 160ms;
+}
+.sb-reduced .sb-body {
+  transition: box-shadow 160ms;
+}
+.sb-reduced .sb-message {
+  animation: none;
+}

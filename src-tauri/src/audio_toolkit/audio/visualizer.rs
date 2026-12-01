@@ -2,15 +2,9 @@ use rustfft::{num_complex::Complex32, Fft, FftPlanner};
 use std::sync::Arc;
 
 // `db` below is not true dBFS: it's a per-bin average divided by the FFT
-// window size, which lands ~20 dB low for speech. So this window is calibrated
-// against measured mic audio (dictation ~-32 dBFS, room tone ~-48 dBFS) rather
-// than absolute dBFS. The old -55/-8 left speech ~1 px above the overlay's
-// floor, which reads as a frozen waveform (#1694). Not lowered past -68: at
-// -70 a noisy room starts making the idle waveform twitch.
-const DB_MIN: f32 = -68.0;
-const DB_MAX: f32 = -30.0;
-const GAIN: f32 = 1.3;
-const CURVE_POWER: f32 = 0.7;
+// window size, which lands ~20 dB low for speech (dictation ~-32, room tone
+// ~-48). SpeakBreezy sends it unclipped (speakbreezy::overlay::encode_level);
+// upstream's -68..-30 window now lives in the overlay's `toUpstreamLevel`.
 
 pub struct AudioVisualiser {
     fft: Arc<dyn Fft<f32>>,
@@ -138,9 +132,7 @@ impl AudioVisualiser {
                     NOISE_ALPHA * db + (1.0 - NOISE_ALPHA) * self.noise_floor[bucket_idx];
             }
 
-            // Map configurable dB range to 0-1 with gain and curve shaping
-            let normalized = ((db - DB_MIN) / (DB_MAX - DB_MIN)).clamp(0.0, 1.0);
-            buckets[bucket_idx] = (normalized * GAIN).powf(CURVE_POWER).clamp(0.0, 1.0);
+            buckets[bucket_idx] = crate::speakbreezy::overlay::encode_level(db);
         }
 
         // Apply light smoothing to reduce jitter

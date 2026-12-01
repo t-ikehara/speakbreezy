@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>オーバーレイの再生</title>
+<style>
+  body { margin: 0; padding: 20px; background: #0e1013; color: #d5dae1; font: 13px "Yu Gothic UI", "Segoe UI", sans-serif; }
+  p { color: #8b939e; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(4, max-content); gap: 10px 24px; }
+  .cell { display: flex; align-items: center; gap: 10px; }
+  .cell span { width: 44px; color: #8b939e; text-align: right; }
+  .pill { display: flex; align-items: center; height: 36px; padding: 0 11px 0 35px; border-radius: 18px; background: #14171c; box-shadow: 0 0 0 1px rgba(94, 200, 242, .42); }
+  .big { transform: scale(2.5); transform-origin: left center; margin: 30px 0 40px; }
+</style>
+</head>
+<body>
+<p>開発版のログ（mic-level の実際の値）を、実装の levels.ts と wave.ts でそのまま描いたもの。値は mocks/replay-data.json（git に入れない）。</p>
+<div class="big"><div class="pill"><canvas id="live"></canvas></div></div>
+<div class="grid" id="grid"></div>
+<script type="module">
+import { createVoiceTracker } from "/src/speakbreezy/overlay/levels.ts";
+import { VoiceWave, WAVE_WIDTH, WAVE_HEIGHT } from "/src/speakbreezy/overlay/wave.ts";
+
+const frames = await (await fetch("/mocks/replay-data.json")).json();
+const S = 3;
+const setup = (cv) => {
+  cv.width = WAVE_WIDTH * S; cv.height = WAVE_HEIGHT * S;
+  cv.style.width = WAVE_WIDTH + "px"; cv.style.height = WAVE_HEIGHT + "px";
+  const ctx = cv.getContext("2d"); ctx.setTransform(S, 0, 0, S, 0, 0); return ctx;
+};
+const opts = { state: "rec", color: "94, 200, 242", live: 1, tidy: 0, stateSeconds: 1, reducedMotion: false };
+
+// Stills: the wave as it stood at each half second.
+const grid = document.getElementById("grid");
+const end = frames[frames.length - 1][0];
+for (let at = 1000; at <= end; at += 700) {
+  const track = createVoiceTracker(); track.begin();
+  const wave = new VoiceWave();
+  let prev = 0;
+  for (const [t, v] of frames) {
+    if (t > at) break;
+    const dt = Math.max(0.005, (t - prev) / 1000); prev = t;
+    wave.push(track(v, dt), dt);
+  }
+  const cell = document.createElement("div"); cell.className = "cell";
+  cell.innerHTML = `<span>${(at / 1000).toFixed(1)}s</span><div class="pill"><canvas></canvas></div>`;
+  grid.appendChild(cell);
+  wave.draw(setup(cell.querySelector("canvas")), opts);
+}
+
+// After the recording stops at 6.6s: transcribing (reading, then read) and polishing.
+{
+  const track = createVoiceTracker(); track.begin();
+  const wave = new VoiceWave();
+  let prev = 0;
+  for (const [t, v] of frames) {
+    if (t > 6600) break;
+    const dt = Math.max(0.005, (t - prev) / 1000); prev = t;
+    wave.push(track(v, dt), dt);
+  }
+  const shots = [["録音中", { ...opts }], ["読み 0.4s", { ...opts, state: "stt", live: 0, stateSeconds: 0.4 }],
+    ["読み 0.8s", { ...opts, state: "stt", live: 0, stateSeconds: 0.8 }], ["読み終わり", { ...opts, state: "stt", live: 0, stateSeconds: 1.6 }],
+    ["補正中", { ...opts, state: "llm", live: 0, tidy: 1, stateSeconds: 0.6 }]];
+  for (const [label, o] of shots) {
+    const cell = document.createElement("div"); cell.className = "cell";
+    cell.innerHTML = `<span>${label}</span><div class="pill"><canvas></canvas></div>`;
+    grid.appendChild(cell);
+    wave.draw(setup(cell.querySelector("canvas")), o);
+  }
+}
+
+// Live replay, looping.
+const ctx = setup(document.getElementById("live"));
+let track, wave, i, startAt, prevT, last;
+const restart = (now) => { track = createVoiceTracker(); track.begin(); wave = new VoiceWave(); i = 0; startAt = now; prevT = 0; last = now; };
+const loop = (now) => {
+  if (!startAt) restart(now);
+  const el = now - startAt;
+  while (i < frames.length && frames[i][0] <= el) {
+    const [t, v] = frames[i++]; const dt = Math.max(0.005, (t - prevT) / 1000); prevT = t;
+    wave.push(track(v, dt), dt);
+  }
+  wave.tick((now - last) / 1000); last = now;
+  wave.draw(ctx, opts);
+  if (i >= frames.length && el > end + 1500) restart(now);
+  requestAnimationFrame(loop);
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

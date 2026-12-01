@@ -20,8 +20,9 @@ src-tauri/src/catalog/catalog.json
 .DS_Store
 *.log
 
-# SpeakBreezy docs (Japanese, hand-formatted)
+# SpeakBreezy docs and design mocks (Japanese, hand-formatted)
 docs/speakbreezy
+mocks
 
 # SpeakBreezy: third-party crate kept as published, apart from our patch
 src-tauri/vendor
