@@ -15,6 +15,8 @@ import i18n, { syncLanguageFromSettings } from "@/i18n";
 import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
+import { toUpstreamLevel } from "@/speakbreezy/overlay/levels";
+import { SpeakPill } from "@/speakbreezy/overlay/SpeakPill";
 
 type OverlayState =
   | "recording"
@@ -159,7 +161,7 @@ const RecordingOverlay: React.FC = () => {
         // Exponential smoothing across the 16 buckets, then take the first N
         // bars for the shared waveform.
         const smoothed = smoothedLevelsRef.current.map((prev, i) => {
-          const target = newLevels[i] || 0;
+          const target = toUpstreamLevel(newLevels[i] || 0);
           return prev * 0.7 + target * 0.3;
         });
         smoothedLevelsRef.current = smoothed;
@@ -429,31 +431,19 @@ const RecordingOverlay: React.FC = () => {
     );
   }
 
-  // ---- Minimal overlay: exactly one row at a time — waveform (recording), or a
-  // spinner + label (transcribing / processing). Never both. The pill animates its
-  // width between them; the cancel button is in both rows so it stays put.
-  const working = state === "transcribing" || state === "processing";
-  const workLabel =
-    state === "processing" ? t("overlay.processing") : transcribingLabel;
-
+  // SpeakBreezy: the compact overlay is our wordless pill (no cancel button;
+  // Esc cancels). The Live panel above stays upstream's.
   return (
-    <div
-      dir={direction}
-      className={`ov-stage ${position} ov-fade ${isVisible ? "show" : ""}`}
-    >
-      {noticeProbe}
-      <div
-        className={`scard compact ${working && isVisible ? "cworking" : ""} ${noticeClass}`}
-        style={shownNotice ? { width: noticeWidth } : undefined}
-        onClick={dismissNotice}
-      >
-        {shownNotice
-          ? noticeRow
-          : working
-            ? workingRow(workLabel, true)
-            : listeningRow(false, true)}
-      </div>
-    </div>
+    <SpeakPill
+      visible={isVisible}
+      state={state === "notice" || state === "live_notice" ? "notice" : state}
+      captureReady={captureReady}
+      notice={shownNotice}
+      noticeTitle={noticeTitle}
+      position={position}
+      direction={direction}
+      onDismiss={dismissNotice}
+    />
   );
 };
 

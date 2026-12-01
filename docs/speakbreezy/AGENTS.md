@@ -82,4 +82,5 @@ Windows で日常の開発に使う音声入力アプリ。話した文章を入
 | `cargo test` | Rust のテスト（`src-tauri/` で実行） |
 | `bun src/speakbreezy/brand.test.ts` | アプリ名の置き換えのテスト（画面の文に「Handy」が残らないか） |
 | `bun src/speakbreezy/models.test.ts` | 標準のモデルのテスト（おすすめの先頭が標準のモデルか、Rust 側と id が同じか） |
+| `bun src/speakbreezy/overlay/levels.test.ts` | 録音オーバーレイの声の値のテスト（部屋の音で動かない、小声でも動く、Rust 側と下限の値が同じか） |
 | `bun scripts/speakbreezy/generate-icons.ts` | ロゴからアプリとトレイのアイコンを作り直す |

@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpeakBreezy 録音オーバーレイ — 3つの方向</title>
+<style>
+  :root {
+    --page: #0e1013;
+    --panel: #15181d;
+    --line: #2a2f37;
+    --text: #d5dae1;
+    --sub: #8b939e;
+    --accent: #5ec8f2;
+    --tile: #1e1e1e;
+    --tile-line: #2c2c2c;
+    font-family: "Yu Gothic UI", "Segoe UI", "Meiryo", system-ui, sans-serif;
+  }
+  :root[data-bg="light"] { --tile: #f3f3f3; --tile-line: #dcdcdc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font-size: 14px; line-height: 1.7; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 17px; font-weight: 600; margin: 0; }
+  h3 { font-size: 14px; font-weight: 600; margin: 28px 0 10px; }
+  p { margin: 0; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 24px 80px; }
+  .lead { color: var(--sub); max-width: 70ch; }
+
+  /* ---------- 操作の帯 ---------- */
+  .controls {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(14, 16, 19, .96);
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-in { max-width: 1120px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .grp > span { color: var(--sub); font-size: 12px; white-space: nowrap; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button, .btn {
+    font: inherit; font-size: 12.5px; color: var(--text); background: transparent;
+    border: 0; padding: 4px 10px; cursor: pointer; white-space: nowrap;
+  }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button:hover, .btn:hover { background: #1d2127; }
+  .seg button.on { background: #e6eaef; color: #0e1013; }
+  .btn { border: 1px solid var(--line); border-radius: 6px; }
+  .seg button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  #rawview { display: block; }
+  @media (max-width: 900px) { .controls { position: static; } }
+
+  /* ---------- 案の見出し ---------- */
+  .dir { margin-top: 44px; }
+  .dir-head { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 32px; align-items: start; margin-bottom: 14px; }
+  .dir-head .tag { color: var(--sub); font-size: 12px; letter-spacing: .04em; }
+  .dir-head .pc { color: var(--sub); font-size: 13px; }
+  .dir-head .pc b { color: var(--text); font-weight: 600; }
+  @media (max-width: 760px) { .dir-head { grid-template-columns: 1fr; } }
+
+  /* ---------- 背景の絵（エディタと入力欄） ---------- */
+  .scene {
+    --bg: #1e1e1e; --bar: #323233; --side: #252526; --term: #181818; --rule: #2b2b2b;
+    --ink: #c8c8c8; --dim: #6f6f6f; --inp: #3a3a3a; --task: #1b1f26; --kw: #6a9bd0; --str: #c59173;
+    position: relative; height: 330px; border-radius: 8px; overflow: hidden;
+    border: 1px solid var(--line); background: var(--bg);
+    font-family: "Cascadia Mono", "Consolas", "BIZ UDGothic", monospace; font-size: 12px; color: var(--ink);
+  }
+  :root[data-bg="light"] .scene {
+    --bg: #ffffff; --bar: #dddddd; --side: #f3f3f3; --term: #fafafa; --rule: #e2e2e2;
+    --ink: #2b2b2b; --dim: #8a8a8a; --inp: #c9c9c9; --task: #e8ecf2; --kw: #1f55b5; --str: #9c4a1e;
+  }
+  .scene .bar { height: 26px; background: var(--bar); display: flex; align-items: center; padding: 0 12px; font-family: "Segoe UI", "Yu Gothic UI", sans-serif; font-size: 11.5px; color: var(--dim); }
+  .scene .cols { display: flex; height: calc(100% - 26px - 38px); }
+  .scene .side { width: 150px; background: var(--side); padding: 10px 12px; color: var(--dim); line-height: 1.9; }
+  .scene .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .scene .code { flex: 1; padding: 8px 14px; line-height: 1.75; white-space: pre; overflow: hidden; }
+  .scene .code i { font-style: normal; color: var(--kw); }
+  .scene .code u { text-decoration: none; color: var(--str); }
+  .scene .code s { text-decoration: none; color: var(--dim); }
+  .scene .term { background: var(--term); border-top: 1px solid var(--rule); padding: 8px 14px 10px; line-height: 1.7; }
+  .scene .term .d { color: var(--dim); }
+  .scene .inp { border: 1px solid var(--inp); border-radius: 6px; padding: 5px 10px; margin: 6px 0 4px; display: flex; gap: 8px; align-items: center; }
+  .scene .caret { width: 7px; height: 14px; background: var(--ink); opacity: .8; }
+  .scene .task { position: absolute; left: 0; right: 0; bottom: 0; height: 38px; background: var(--task); border-top: 1px solid var(--rule); display: flex; justify-content: center; align-items: center; gap: 12px; }
+  .scene .task b { width: 18px; height: 18px; border-radius: 4px; background: var(--dim); opacity: .45; }
+  .scene .anchor { position: absolute; left: 0; right: 0; bottom: 50px; display: flex; justify-content: center; pointer-events: none; transform-origin: 50% 100%; transition: transform .2s; }
+  :root[data-zoom="2"] .scene .anchor { transform: scale(2); }
+
+  /* ---------- オーバーレイ（ここからが製品の見た目） ---------- */
+  .ov {
+    --mc: #5ec8f2; --md: #3a6fd8; --ink: #06202e;
+    font-family: "Yu Gothic UI", "Segoe UI", "Meiryo", sans-serif;
+    opacity: 0; transform: translateY(8px) scale(.96);
+    transition: opacity .16s ease-out, transform .2s cubic-bezier(.2, .8, .2, 1);
+  }
+  .ov[data-mode="cmd"]   { --mc: #8fe39b; --md: #2f9e5a; --ink: #06260f; }
+  .ov[data-mode="shell"] { --mc: #ffb95c; --md: #e8892a; --ink: #2b1500; }
+  .ov[data-vis="in"] { opacity: 1; transform: none; }
+  .ov[data-vis="out"] { opacity: 0; transform: translateY(4px); }
+  .ov[data-vis="pasted"] { animation: ov-paste .34s cubic-bezier(.4, 0, .8, .4) forwards; }
+  @keyframes ov-paste {
+    0% { opacity: 1; transform: none; }
+    30% { opacity: 1; transform: scale(1.03); }
+    100% { opacity: 0; transform: translateY(10px) scale(.9); }
+  }
+  .ov.frozen, .ov.frozen * { transition: none !important; animation: none !important; }
+
+  .ov-body {
+    --ring: #6e7681; --rw: 1.5px;
+    position: relative; display: flex; align-items: center; overflow: hidden;
+    height: 36px; border-radius: 18px; background: #14171c;
+    box-shadow: 0 0 0 var(--rw) var(--ring), 0 8px 20px rgba(0, 0, 0, .36), 0 2px 4px rgba(0, 0, 0, .3);
+    transition: width .24s cubic-bezier(.3, .7, .2, 1), box-shadow .16s;
+  }
+  .ov-C .ov-body { height: 32px; border-radius: 16px; }
+  .ov[data-state="rec"] .ov-body,
+  .ov[data-state="pasted"] .ov-body,
+  .ov[data-mode="shell"] .ov-body { --ring: var(--mc); }
+  .ov[data-mode="shell"] .ov-body { --rw: 2px; }
+  .ov[data-state="copied"] .ov-body { --ring: #c9d1d9; --rw: 1.5px; }
+  .ov[data-state="error"] .ov-body { --ring: #ff7b72; --rw: 1.5px; animation: ov-shake .3s; }
+  @keyframes ov-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-4px); } 50% { transform: translateX(3px); } 80% { transform: translateX(-2px); } }
+
+  .ov-badge {
+    flex: none; width: 22px; height: 22px; margin: 0 7px 0 9px; border-radius: 7px;
+    display: grid; place-items: center; color: var(--mc);
+    transition: color .16s, opacity .16s, background-color .16s;
+  }
+  .ov-badge svg { grid-area: 1 / 1; width: 16px; height: 16px; display: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ov[data-mode="text"] .i-text, .ov[data-mode="cmd"] .i-cmd, .ov[data-mode="shell"] .i-shell { display: block; }
+  .ov[data-state="copied"] .ov-badge svg, .ov[data-state="error"] .ov-badge svg { display: none; }
+  .ov[data-state="copied"] .ov-badge .i-clip, .ov[data-state="error"] .ov-badge .i-mic { display: block; }
+  .ov[data-state="prep"] .ov-badge { opacity: .45; }
+  .ov[data-state="prep"][data-mode="shell"] .ov-badge { opacity: .75; }
+
+  /* ! シェルだけ、塗りの札にする（押し間違いに気づくため） */
+  .ov-A[data-mode="shell"] .ov-badge, .ov-B[data-mode="shell"] .ov-badge { background: linear-gradient(#ffc56b, #e8892a); color: var(--ink); }
+  .ov[data-mode="shell"][data-vis="in"] .ov-badge { animation: ov-tap .46s ease-out; }
+  @keyframes ov-tap { 0%, 45%, 100% { transform: none; } 22% { transform: scale(1.2); } 70% { transform: scale(1.12); } }
+
+  /* C：ピル全体がメーター。札は色の面の上に乗る */
+  .ov-C .ov-badge { width: 26px; height: 26px; margin: 0 6px 0 3px; border-radius: 13px; position: relative; z-index: 1; }
+  .ov-C[data-state="rec"] .ov-badge { color: var(--ink); }
+  .ov-C .ov-viz { position: absolute; left: 0; top: 0; }
+
+  .ov[data-state="copied"] .ov-badge { color: #e6eaef; background: none; animation: none; }
+  .ov[data-state="error"] .ov-badge { color: #ff7b72; background: none; animation: none; }
+
+  .ov-viz { display: block; flex: none; transition: opacity .1s; }
+  .ov[data-state="copied"] .ov-viz, .ov[data-state="error"] .ov-viz { opacity: 0; }
+  .ov-msg {
+    position: absolute; left: 38px; top: 0; height: 100%; display: none; align-items: center; gap: 5px;
+    white-space: nowrap; color: #f2f4f7; font-size: 12.5px; font-weight: 500; letter-spacing: .01em;
+    opacity: 0; transition: opacity .14s .1s;
+  }
+  .ov-C .ov-msg { left: 35px; }
+  .ov[data-state="copied"] .m-copied, .ov[data-state="error"] .m-error { display: flex; opacity: 1; }
+  .ov-msg .sub { color: #b6bec8; }
+  .ov-msg kbd {
+    font: 600 11px/15px "Segoe UI", sans-serif; color: #f2f4f7; background: #23272e;
+    border: 1px solid #6e7681; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; min-width: 18px; text-align: center;
+  }
+  .ov-msg kbd:first-of-type { margin-left: 6px; }
+
+  /* 動きを減らす */
+  .rm .ov { transform: none !important; transition: opacity .16s; }
+  .rm .ov[data-vis="pasted"] { animation: none; opacity: 0; }
+  .rm .ov-body, .rm .ov-badge { animation: none !important; }
+  .rm .scene .anchor { transition: none; }
+
+  /* ---------- 一覧 ---------- */
+  .gal { overflow-x: auto; margin-top: 8px; }
+  .gal table { border-collapse: separate; border-spacing: 6px; }
+  .gal th { font-weight: 500; font-size: 12px; color: var(--sub); text-align: left; white-space: nowrap; padding: 0 10px 0 0; }
+  .gal thead th { text-align: center; padding-bottom: 2px; }
+  .gal td { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 6px; width: 300px; height: 62px; text-align: center; vertical-align: middle; }
+  .gal td .ov { display: inline-block; vertical-align: middle; }
+  .note { color: var(--sub); font-size: 12.5px; margin-top: 6px; }
+  .big { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .big > div { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 6px; width: 360px; height: 110px; display: grid; place-items: center; }
+  .big .ov { transform: scale(2); }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <div class="controls-in">
+    <div class="grp"><span>状態</span><div class="seg" id="c-state"></div></div>
+    <div class="grp"><span>通しで再生</span>
+      <button class="btn" data-play="pasted">貼って終わる</button>
+      <button class="btn" data-play="copied">コピーで終わる</button>
+      <button class="btn" data-play="error">失敗で終わる</button>
+    </div>
+    <div class="grp"><span>モード</span><div class="seg" id="c-mode"></div></div>
+    <div class="grp"><span>声</span><div class="seg" id="c-voice"></div></div>
+    <div class="grp"><span>背景</span><div class="seg" id="c-bg"></div></div>
+    <div class="grp"><span>大きさ</span><div class="seg" id="c-zoom"></div></div>
+    <div class="grp"><span>動き</span><div class="seg" id="c-rm"></div></div>
+    <div class="grp"><span>mic の生の値（16帯）</span><canvas id="rawview" width="128" height="40" style="width:64px;height:20px"></canvas></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <h1>SpeakBreezy 録音オーバーレイ — 3つの方向</h1>
+  <p class="lead">視界の端で見る道具として作った3案。色が点いている間だけマイクが生きている、という決まりは3案で共通。言葉を出すのは「貼らずにコピーした」と「失敗」のときだけ。上の帯で状態・モード・声・背景を切り替えると、3案が同時に変わる。</p>
+
+  <section class="dir" id="dir-A">
+    <div class="dir-head">
+      <div><div class="tag">案 A</div><h2>風のすじ</h2>
+        <p>声が風になって流れる。3本のすじが口元（左）から右へ流れ、話したところだけ太くうねって運ばれていく。黙ると細い3本の線に戻る。待っている間は、線の上を一筋の風が吹き抜け、補正中は3本が1本にまとまる。</p></div>
+      <p class="pc"><b>強み</b>　ロゴの風を、小さな絵ではなく動きで伝える。ほかの音声入力アプリに似ない。<br><b>弱み</b>　声の大きさを長さや高さで読めないので、反応の分かりやすさは B に一歩ゆずる。</p>
+    </div>
+    <div class="scene"></div>
+  </section>
+
+  <section class="dir" id="dir-B">
+    <div class="dir-head">
+      <div><div class="tag">案 B（おすすめ）</div><h2>声の筆跡</h2>
+        <p>話した声が右端から書き込まれ、左へ流れていく。音節と句の切れ目が細かい縦線のリズムで残るので、「いま入っている」「さっきは黙っていた」が端で見ても分かる。文字起こし中は筆跡が止まり、読み取りが左から右へなぞる。補正中は筆跡が整った行にそろう。</p></div>
+      <p class="pc"><b>強み</b>　声への反応がいちばん細かく、黙っているときとの差が大きい。録音→読む→整える、が1つの絵でつながる。<br><b>弱み</b>　3案でいちばん幅がある（174px）。流れ続けるので、動きの量は A・C より多い。</p>
+    </div>
+    <div class="scene"></div>
+  </section>
+
+  <section class="dir" id="dir-C">
+    <div class="dir-head">
+      <div><div class="tag">案 C</div><h2>満ち引き</h2>
+        <p>いちばん小さい。ピル全体がメーターで、モードの色の面が声の大きさで右へ伸び、黙るとアイコンのところまで引く。細い印が直近の山を少しの間だけ残す。待っている間は、小さな面が左から右へ渡る。</p></div>
+      <p class="pc"><b>強み</b>　色の面の長さは、視界の端でいちばん読みやすい。モードの色も面で見えるので押し間違いに気づきやすい。<br><b>弱み</b>　細かい表情がなく、音量計に見える。面が大きく動くので、長く話すと少しうるさい。</p>
+    </div>
+    <div class="scene"></div>
+  </section>
+
+  <section class="dir">
+    <h2>一覧（止めた絵）</h2>
+    <p class="note">すべて実寸。「貼った」は消える直前の一瞬（輪郭がモードの色に戻り、下へ沈んで消える）。背景は上の帯の「背景」で切り替わる。</p>
+    <div id="gallery"></div>
+    <h3>拡大（2倍）— 録音中・話している</h3>
+    <div class="big" id="big"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ================= 小道具 ================= */
+  const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const easeIO = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, k) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',')})`;
+  function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function rr(ctx, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+
+  const NEUTRAL = hex('#7a828c');
+  const MODES = {
+    text:  { c: hex('#5ec8f2'), d: hex('#3a6fd8') },
+    cmd:   { c: hex('#8fe39b'), d: hex('#2f9e5a') },
+    shell: { c: hex('#ffb95c'), d: hex('#e8892a') },
+  };
+  const css = a => `rgb(${a.join(',')})`;
+  let RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ================= 声のまねごと（モック用。実装では mic から来る） =================
+     0〜1 の値が16本。音節（1秒に6〜7個）、句（1〜3.5秒）、句の間の沈黙を作る。 */
+  function makeVoice(seed) {
+    const r = rng(seed);
+    let t = 0, inPhrase = false, phraseEnd = 0, pauseEnd = 0.15, nextSyl = 0;
+    let syl = { t0: -9, dur: .1, amp: 0, f1: 3, f2: 9 };
+    const out = new Float32Array(16);
+    return (dt, kind) => {
+      t += dt;
+      const gain = kind === 'talk' ? .78 : kind === 'quiet' ? .16 : 0;
+      const noise = kind === 'quiet' ? .03 : .022;
+      if (!inPhrase && t >= pauseEnd) { inPhrase = true; phraseEnd = t + 1 + r() * 2.5; nextSyl = t; }
+      if (inPhrase && t >= phraseEnd) { inPhrase = false; pauseEnd = t + .35 + r() * .9; }
+      if (inPhrase && t >= nextSyl) {
+        syl = { t0: t, dur: .08 + r() * .09, amp: .4 + r() * .6, f1: 1.5 + r() * 3.5, f2: 6 + r() * 6 };
+        nextSyl = t + syl.dur + .03 + r() * .06 + (r() < .1 ? .14 : 0);
+      }
+      const a = t - syl.t0;
+      const env = a < 0 ? 0 : (a < .025 ? a / .025 : Math.exp(-(a - .025) / (syl.dur * .9))) * syl.amp;
+      for (let i = 0; i < 16; i++) {
+        const shape = .35 * Math.exp(-i / 9) + .65 * (Math.exp(-((i - syl.f1) ** 2) / 3) + .6 * Math.exp(-((i - syl.f2) ** 2) / 5));
+        out[i] = clamp(gain * env * shape * (.85 + .3 * r()) + noise * (.5 + r()) * (i < 3 ? 1.4 : 1));
+      }
+      return out;
+    };
+  }
+
+  /* ================= 入力の整え（実装に持っていく部分） =================
+     1. 雑音の下限：帯ごとに、静かなときの平均を追う。声らしい大きさのときは上げない
+     2. 自動の倍率：直近の山を追い（上がるのは速く、下がるのは約3.5秒）、山が1になるように割る
+        下限（0.04）を置いて、無音のときに雑音を持ち上げない
+     3. 上がりは速く（30ms）、下がりはゆっくり（120ms）ならす */
+  function makeProc() {
+    const floor = new Float32Array(16).fill(.03), sm = new Float32Array(16), gated = new Float32Array(16);
+    let ref = .2;
+    const sig = { bands: sm, level: 0, low: 0, mid: 0, high: 0, ref: 0 };
+    return (raw, dt) => {
+      let peak = 0;
+      for (let i = 0; i < 16; i++) {
+        const x = raw[i];
+        if (x < floor[i]) floor[i] += (x - floor[i]) * (1 - Math.exp(-dt / .3));
+        else if (x < floor[i] * 2.5 + .01) floor[i] += (x - floor[i]) * (1 - Math.exp(-dt / .6));
+        const g = Math.max(0, x - floor[i] * 2 - .005);
+        gated[i] = g; if (g > peak) peak = g;
+      }
+      ref += (peak - ref) * (1 - Math.exp(-dt / (peak > ref ? .04 : 3.5)));
+      const R = Math.max(ref, .04) * .9;
+      let mx = 0, sum = 0, g3 = [0, 0, 0];
+      for (let i = 0; i < 16; i++) {
+        const v = Math.pow(Math.min(1, gated[i] / R), .75);
+        sm[i] += (v - sm[i]) * (1 - Math.exp(-dt / (v > sm[i] ? .03 : .12)));
+        const s = sm[i]; if (s > mx) mx = s; sum += s;
+        const g = i < 5 ? 0 : i < 10 ? 1 : 2; if (s > g3[g]) g3[g] = s;
+      }
+      sig.level = Math.min(1, .5 * mx + 1.6 * sum / 16);
+      sig.low = g3[0]; sig.mid = g3[1]; sig.high = g3[2]; sig.ref = ref;
+      return sig;
+    };
+  }
+
+  /* ================= オーバーレイ ================= */
+  const DIRS = {
+    A: { w: 104, h: 22, bodyW: 156, msgLeft: 38 },
+    B: { w: 124, h: 22, bodyW: 174, msgLeft: 38 },
+    C: { w: 132, h: 32, bodyW: 132, msgLeft: 35 },
+  };
+  const ICONS = `
+    <svg class="i-text" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M5 6.5h6M5 9.5h3.5"/></svg>
+    <svg class="i-cmd" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M5 6l2 2-2 2M9.5 10H11"/></svg>
+    <svg class="i-shell" viewBox="0 0 16 16"><path d="M8 2.8v6.2" stroke-width="2.8"/><circle cx="8" cy="12.8" r="1.5" fill="currentColor" stroke="none"/></svg>
+    <svg class="i-clip" viewBox="0 0 16 16"><rect x="3" y="3.5" width="10" height="10.5" rx="2"/><path d="M6 3.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M6 8h4M6 11h2.5"/></svg>
+    <svg class="i-mic" viewBox="0 0 16 16"><rect x="6" y="1.5" width="4" height="7.5" rx="2"/><path d="M3.5 8a4.5 4.5 0 0 0 9 0M8 12.5V14.5M2.5 2.5l11 11"/></svg>`;
+  const SLOT = .055, NB = 33;
+  const TIDY = (() => { const a = []; const words = [4, 3, 5, 2, 4, 6, 3, 4]; let w = 0, left = words[0]; for (let i = 0; i < NB; i++) { if (left === 0) { a.push(0); w++; left = words[w % words.length]; } else { a.push(.36); left--; } } return a; })();
+
+  class Overlay {
+    constructor(dir, frozen) {
+      this.dir = dir; this.frozen = !!frozen; this.cfg = DIRS[dir];
+      this.state = 'idle'; this.mode = 'text';
+      this.t = 0; this.stateT = 0; this.live = 0; this.conv = 0;
+      this.clock = 0; this.hist = [];                        // A
+      this.bars = new Array(NB).fill(0); this.acc = 0; this.slot = 0; // B
+      this.lv = 0; this.peak = 0; this.peakHold = 0;         // C
+      const el = this.el = document.createElement('div');
+      el.className = `ov ov-${dir}` + (frozen ? ' frozen' : '');
+      el.dataset.state = 'idle'; el.dataset.mode = 'text'; el.dataset.vis = 'out';
+      el.innerHTML = `<div class="ov-body" style="width:${this.cfg.bodyW}px">
+          <div class="ov-badge">${ICONS}</div>
+          <canvas class="ov-viz"></canvas>
+          <div class="ov-msg m-copied">コピーしました<kbd>Ctrl</kbd><kbd>V</kbd><span class="sub">で貼れます</span></div>
+          <div class="ov-msg m-error">声を拾えませんでした</div>
+        </div>`;
+      this.body = el.firstElementChild;
+      const cv = this.cv = el.querySelector('canvas');
+      const S = this.S = Math.min(4, Math.max(2, Math.ceil((window.devicePixelRatio || 1) * 2)));
+      cv.width = this.cfg.w * S; cv.height = this.cfg.h * S;
+      cv.style.width = this.cfg.w + 'px'; cv.style.height = this.cfg.h + 'px';
+      this.ctx = cv.getContext('2d');
+    }
+    setMode(m) { this.mode = m; this.el.dataset.mode = m; }
+    setState(s) {
+      const prev = this.state;
+      if (prev === 'rec' && s !== 'rec') { this.bars.push(this.acc); this.bars.shift(); this.acc = 0; this.slot = 0; }
+      if (s === 'rec' && prev !== 'rec' && !this.frozen) { this.bars.fill(0); this.hist.length = 0; this.lv = 0; this.peak = 0; this.acc = 0; this.slot = 0; }
+      this.state = s; this.stateT = 0; this.el.dataset.state = s;
+      this.el.dataset.vis = s === 'idle' ? 'out' : s === 'pasted' && !this.frozen ? 'pasted' : 'in';
+      let w = this.cfg.bodyW;
+      if (s === 'copied' || s === 'error') w = this.cfg.msgLeft + this.el.querySelector(s === 'copied' ? '.m-copied' : '.m-error').offsetWidth + 15;
+      if (s !== 'idle' && s !== 'pasted') this.body.style.width = w + 'px';
+    }
+    feed(sig, dt) {
+      this.clock += dt;
+      this.hist.push({ t: this.clock, v: [.55 * sig.low + .45 * sig.level, .55 * sig.mid + .45 * sig.level, .55 * sig.high + .45 * sig.level] });
+      while (this.hist.length && this.hist[0].t < this.clock - 1) this.hist.shift();
+      this.acc = Math.max(this.acc, sig.level); this.slot += dt;
+      while (this.slot >= SLOT) { this.bars.push(this.acc); this.bars.shift(); this.acc = sig.level * .6; this.slot -= SLOT; }
+      this.lv += (sig.level - this.lv) * (1 - Math.exp(-dt / (sig.level > this.lv ? .05 : .22)));
+      if (this.lv >= this.peak) { this.peak = this.lv; this.peakHold = .45; }
+      else if ((this.peakHold -= dt) < 0) this.peak = Math.max(this.lv, this.peak - dt * .5);
+    }
+    histAt(g, age) {
+      const target = this.clock - age, h = this.hist;
+      for (let i = h.length - 1; i >= 0; i--) if (h[i].t <= target) return h[i].v[g];
+      return 0;
+    }
+    tick(dt, t) {
+      this.t = t; this.stateT += dt;
+      const k = tau => this.frozen ? 1 : 1 - Math.exp(-dt / tau);
+      this.live += ((this.state === 'rec' ? 1 : 0) - this.live) * k(.1);
+      this.conv += ((this.state === 'llm' ? 1 : 0) - this.conv) * k(.16);
+      if (this.state === 'idle' && this.live < .01) return;
+      const c = this.ctx; c.setTransform(this.S, 0, 0, this.S, 0, 0); c.clearRect(0, 0, this.cfg.w, this.cfg.h);
+      c.lineCap = 'round'; c.lineJoin = 'round'; c.globalAlpha = 1;
+      this['draw' + this.dir](c);
+    }
+
+    /* ---- A：風のすじ ---- */
+    drawA(c) {
+      const { w: W, h: H } = this.cfg, m = MODES[this.mode], cy = H / 2, st = this.state, live = this.live, conv = this.conv;
+      const lines = [[-6, 12, 84, 1], [0, 0, 104, 0], [6, 24, 98, 2]];
+      const reveal = st === 'prep' ? clamp(this.stateT / .3) : 1;
+      const ph = RM ? 0 : this.t;
+      lines.forEach(([ly, x0, x1, g], idx) => {
+        const side = idx !== 1;
+        if (side && conv > .97) return;
+        const y0 = cy + ly * (1 - conv), xe = x0 + (x1 - x0) * reveal, pts = [];
+        for (let x = x0; x <= xe + .01; x += 2) {
+          const win = Math.pow(Math.sin(Math.PI * (x - x0) / (x1 - x0)), .7);
+          const lev = live > .01 ? this.histAt(g, RM ? 0 : (x + 6) / 200) : 0;
+          const a = (.6 + lev * (side ? 4.2 : 5.2)) * win * live;
+          pts.push(x, y0 + a * Math.sin(x * .22 - ph * 20 + g * 2.1) + a * .3 * Math.sin(x * .5 - ph * 31 + g), lev * live * win);
+        }
+        if (pts.length < 6) return;
+        // 細い下地の線
+        c.beginPath(); for (let i = 0; i < pts.length; i += 3) i ? c.lineTo(pts[i], pts[i + 1]) : c.moveTo(pts[i], pts[i + 1]);
+        c.strokeStyle = mix(NEUTRAL, m.c, live); c.lineWidth = 1.5;
+        c.globalAlpha = (st === 'prep' ? .5 + .2 * Math.sin(this.t * 6) : lerp(.8, .5, live)) * (side ? 1 - conv : 1);
+        c.stroke();
+        // 声のあるところだけ太る帯
+        if (live > .01) {
+          c.beginPath();
+          for (let i = 0; i < pts.length; i += 3) { const hw = .75 * Math.min(1, pts[i + 2] * 8) + 1.05 * pts[i + 2]; i ? c.lineTo(pts[i], pts[i + 1] - hw) : c.moveTo(pts[i], pts[i + 1] - hw); }
+          for (let i = pts.length - 3; i >= 0; i -= 3) { const hw = .75 * Math.min(1, pts[i + 2] * 8) + 1.05 * pts[i + 2]; c.lineTo(pts[i], pts[i + 1] + hw); }
+          c.closePath(); c.fillStyle = css(m.c); c.globalAlpha = live; c.fill();
+        }
+        // 待っている間：線の上を風が吹き抜ける
+        if ((st === 'stt' || st === 'llm') && live < .5) {
+          const per = st === 'stt' ? 1.15 : 1.6;
+          if (RM) { c.globalAlpha = (.35 + .3 * Math.sin(this.stateT * 2.5)) * (side ? 1 - conv : 1); c.strokeStyle = css(m.c); c.lineWidth = 2; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y0); c.stroke(); return; }
+          const p = (this.stateT / per + idx * .22) % 1, head = x0 - 4 + easeIO(p) * (x1 - x0 + 34), tail = head - 28;
+          const a = Math.max(x0, tail), b = Math.min(x1, head);
+          if (b > a) {
+            const gr = c.createLinearGradient(tail, 0, head, 0);
+            gr.addColorStop(0, `rgba(${m.c.join(',')},0)`); gr.addColorStop(1, `rgba(${m.c.join(',')},1)`);
+            c.globalAlpha = (1 - live) * (side ? 1 - conv : 1); c.strokeStyle = gr; c.lineWidth = 2;
+            c.beginPath(); c.moveTo(a, y0); c.lineTo(b, y0); c.stroke();
+          }
+        }
+      });
+    }
+
+    /* ---- B：声の筆跡 ---- */
+    drawB(c) {
+      const { w: W, h: H } = this.cfg, m = MODES[this.mode], cy = H / 2, st = this.state, live = this.live, conv = this.conv;
+      if (st === 'prep') {
+        c.globalAlpha = .5 + .2 * Math.sin(this.t * 6); c.strokeStyle = css(NEUTRAL); c.lineWidth = 1.5;
+        c.beginPath(); c.moveTo(W - 3 - (W - 12) * clamp(this.stateT / .3), cy); c.lineTo(W - 3, cy); c.stroke(); return;
+      }
+      const wait = st === 'stt' || st === 'llm';
+      const off = st === 'rec' && !RM ? this.slot / SLOT * 4 : 0;
+      const per = st === 'llm' ? 1.9 : 1.3, head = -22 + ((this.stateT / per) % 1) * (W + 44);
+      c.lineWidth = 2;
+      for (let j = 0; j <= NB; j++) {
+        const isLive = j === NB; if (isLive && st !== 'rec') break;
+        let v = isLive ? this.acc : this.bars[j];
+        const x = W - 3 - (NB - 1 - j) * 4 - off;
+        if (x < 1) continue;
+        v = lerp(v, TIDY[j % NB], conv);
+        let scan = 0;
+        if (wait) scan = RM ? .35 + .3 * Math.sin(this.stateT * 2.5) : Math.pow(clamp(1 - Math.abs(x - head) / 20), 1.5);
+        const hgt = (3 + v * (H - 4)) * (1 + .18 * scan * (RM ? 0 : 1));
+        const k = Math.max(live, scan);
+        c.strokeStyle = mix(NEUTRAL, m.c, k);
+        c.globalAlpha = clamp(x / 30) * clamp((W - x) / 4) * (v > .05 ? lerp(.75, 1, k) : lerp(.5, .9, scan));
+        c.beginPath(); c.moveTo(x, cy - hgt / 2 + 1); c.lineTo(x, cy + hgt / 2 - 1); c.stroke();
+      }
+    }
+
+    /* ---- C：満ち引き ---- */
+    drawC(c) {
+      const { w: W, h: H } = this.cfg, m = MODES[this.mode], st = this.state, live = this.live;
+      const pad = 3, h = H - pad * 2, tw = W - pad * 2, cy = H / 2;
+      if (st === 'prep') { c.globalAlpha = .55 + .2 * Math.sin(this.t * 6); c.strokeStyle = css(NEUTRAL); c.lineWidth = 1.5; rr(c, pad + .75, pad + .75, h - 1.5, h - 1.5, h / 2); c.stroke(); return; }
+      if (live < .99) { c.globalAlpha = 1 - live; c.fillStyle = '#2b3038'; rr(c, pad, pad, h, h, h / 2); c.fill(); }
+      if (live > .01) {
+        const lv = this.lv * live, gr = c.createLinearGradient(pad, 0, W - pad, 0);
+        gr.addColorStop(0, css(m.c)); gr.addColorStop(1, css(m.d));
+        c.globalAlpha = live; c.fillStyle = gr; rr(c, pad, pad, h + lv * (tw - h), h, h / 2); c.fill();
+        if (this.peak > this.lv + .07) {
+          const x = pad + h + this.peak * (tw - h) - 3;
+          c.globalAlpha = live * .85; c.strokeStyle = css(m.c); c.lineWidth = 2; c.beginPath(); c.moveTo(x, cy - 5); c.lineTo(x, cy + 5); c.stroke();
+        }
+      }
+      if ((st === 'stt' || st === 'llm') && live < .5) {
+        const seg = 24, x0 = pad + h + 5, x1 = W - pad - 6 - seg, p = (this.stateT / 1.25) % 1;
+        const x = RM ? (x0 + x1) / 2 : lerp(x0, x1, easeIO(p));
+        c.globalAlpha = (1 - live) * (RM ? .5 + .35 * Math.sin(this.stateT * 2.5) : Math.pow(Math.sin(Math.PI * p), .6));
+        c.fillStyle = css(m.c); rr(c, x, cy - 3, seg, 6, 3); c.fill();
+      }
+    }
+  }
+
+  /* ================= ページの組み立て ================= */
+  const SCENE = `
+    <div class="bar">speakbreezy — Visual Studio Code</div>
+    <div class="cols">
+      <div class="side">src-tauri<br>&nbsp;&nbsp;src<br>&nbsp;&nbsp;&nbsp;&nbsp;overlay.rs<br>&nbsp;&nbsp;&nbsp;&nbsp;shortcut.rs<br>src<br>&nbsp;&nbsp;overlay</div>
+      <div class="main">
+        <div class="code"><i>pub fn</i> show_recording_overlay(app: &amp;AppHandle) {
+    <i>let</i> window = app.get_webview_window(<u>"recording_overlay"</u>);
+    <s>// フォーカスは取らない</s>
+    update_overlay_position(app);
+}</div>
+        <div class="term">
+          <div>● overlay.rs を読みました。位置の計算を直します。</div>
+          <div class="d">&nbsp;&nbsp;cargo test … 42 passed</div>
+          <div class="inp"><span class="d">&gt;</span><span class="caret"></span></div>
+          <div class="d">&nbsp;&nbsp;? for shortcuts</div>
+        </div>
+      </div>
+    </div>
+    <div class="task"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+    <div class="anchor"></div>`;
+
+  const liveOv = [];
+  for (const d of ['A', 'B', 'C']) {
+    const scene = document.querySelector(`#dir-${d} .scene`);
+    scene.innerHTML = SCENE;
+    const o = new Overlay(d, false);
+    scene.querySelector('.anchor').appendChild(o.el);
+    liveOv.push(o);
+  }
+
+  const STATES = [['prep', '準備中'], ['rec', '録音中'], ['stt', '文字起こし中'], ['llm', '補正中'], ['pasted', '貼った'], ['copied', 'コピーした'], ['error', '失敗'], ['idle', '消す']];
+  const MODE_L = [['text', 'テキスト'], ['cmd', 'コマンド'], ['shell', '! シェル']];
+  const ui = { state: 'idle', mode: 'text', voice: 'talk', bg: 'dark', zoom: '1', rm: RM ? 'on' : 'off' };
+  let timers = [];
+  const stop = () => { timers.forEach(clearTimeout); timers = []; };
+
+  function seg(id, key, items, onSet) {
+    const box = document.getElementById(id);
+    items.forEach(([v, label]) => {
+      const b = document.createElement('button'); b.textContent = label; b.dataset.v = v;
+      b.onclick = () => { if (key === 'state') stop(); set(key, v); };
+      box.appendChild(b);
+    });
+    seg[key] = { box, onSet };
+  }
+  function set(key, v) {
+    ui[key] = v;
+    seg[key].box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    seg[key].onSet && seg[key].onSet(v);
+  }
+  seg('c-state', 'state', STATES, v => liveOv.forEach(o => o.setState(v)));
+  seg('c-mode', 'mode', MODE_L, v => liveOv.forEach(o => o.setMode(v)));
+  seg('c-voice', 'voice', [['talk', '話している'], ['quiet', '小声（内蔵マイク）'], ['silent', '黙っている']]);
+  seg('c-bg', 'bg', [['dark', '暗い'], ['light', '明るい']], v => document.documentElement.dataset.bg = v);
+  seg('c-zoom', 'zoom', [['1', '実寸'], ['2', '2倍']], v => document.documentElement.dataset.zoom = v);
+  seg('c-rm', 'rm', [['off', '通常'], ['on', '減らす']], v => { RM = v === 'on'; document.documentElement.classList.toggle('rm', RM); });
+
+  function play(end) {
+    stop(); set('state', 'idle');
+    set('voice', end === 'error' ? 'silent' : 'talk');
+    const steps = end === 'error'
+      ? [[250, 'prep'], [600, 'rec'], [3000, 'stt'], [1500, 'error'], [4000, 'idle']]
+      : [[250, 'prep'], [600, 'rec'], [5500, 'stt'], [1500, 'llm'], [1800, end]].concat(end === 'copied' ? [[5000, 'idle']] : []);
+    let at = 0;
+    steps.forEach(([d, s]) => { at += d; timers.push(setTimeout(() => set('state', s), at)); });
+  }
+  document.querySelectorAll('[data-play]').forEach(b => b.onclick = () => play(b.dataset.play));
+
+  /* ---- 一覧（止めた絵） ---- */
+  function frozenOv(dir, mode, row, seed) {
+    const o = new Overlay(dir, true); o.setMode(mode);
+    return { o, finish() {
+      const voice = makeVoice(seed), proc = makeProc();
+      const kind = row === 'rec-silent' ? 'silent' : 'talk';
+      o.state = 'rec';
+      let sig;
+      for (let i = 0; i < 420; i++) { sig = proc(voice(1 / 60, kind), 1 / 60); o.feed(sig, 1 / 60); if (kind === 'talk' && i > 170 && sig.level > .62) break; if (kind === 'silent' && i > 120) break; }
+      const st = row === 'rec-silent' ? 'rec' : row;
+      o.state = 'idle'; o.setState(st);
+      o.tick(0, 1.3);
+      o.stateT = st === 'prep' ? 1 : st === 'llm' ? .95 : .62; o.t = .26;
+      o.tick(0, .26);
+    } };
+  }
+  const ROWS = [['prep', '準備中'], ['rec-silent', '録音中（黙っている）'], ['rec', '録音中（話している）'], ['stt', '文字起こし中'], ['llm', '補正中'], ['pasted', '貼った（消える直前）'], ['copied', '貼らずにコピーした'], ['error', '失敗']];
+  const NAMES = { A: '案 A　風のすじ', B: '案 B　声の筆跡', C: '案 C　満ち引き' };
+  const gal = document.getElementById('gallery'), pending = [];
+  for (const d of ['A', 'B', 'C']) {
+    const h = document.createElement('h3'); h.textContent = NAMES[d]; gal.appendChild(h);
+    const wrap = document.createElement('div'); wrap.className = 'gal';
+    const tb = document.createElement('table');
+    tb.innerHTML = '<thead><tr><th></th>' + MODE_L.map(m => `<th>${m[1]}</th>`).join('') + '</tr></thead>';
+    const body = document.createElement('tbody');
+    ROWS.forEach(([row, label], ri) => {
+      const tr = document.createElement('tr'); tr.innerHTML = `<th>${label}</th>`;
+      MODE_L.forEach(([mode], mi) => { const td = document.createElement('td'); const f = frozenOv(d, mode, row, 11); td.appendChild(f.o.el); pending.push(f); tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+    tb.appendChild(body); wrap.appendChild(tb); gal.appendChild(wrap);
+  }
+  const big = document.getElementById('big');
+  for (const d of ['A', 'B', 'C']) { const cell = document.createElement('div'); const f = frozenOv(d, d === 'C' ? 'shell' : d === 'B' ? 'text' : 'cmd', 'rec', 11); cell.appendChild(f.o.el); big.appendChild(cell); pending.push(f); }
+  pending.forEach(f => f.finish());
+
+  /* ---- 動かす ---- */
+  const voice = makeVoice(20261202), proc = makeProc();
+  const rawCv = document.getElementById('rawview'), rawCtx = rawCv.getContext('2d');
+  let last = performance.now(), T = 0;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+    const raw = voice(dt, ui.voice), sig = proc(raw, dt);
+    for (const o of liveOv) { if (o.state === 'rec') o.feed(sig, dt); o.tick(dt, T); }
+    rawCtx.clearRect(0, 0, 128, 40); rawCtx.fillStyle = '#8b939e';
+    for (let i = 0; i < 16; i++) { const hh = Math.max(1, raw[i] * 40); rawCtx.fillRect(i * 8, 40 - hh, 5, hh); }
+    requestAnimationFrame(frame);
+  }
+  ['mode', 'voice', 'bg', 'zoom', 'rm'].forEach(k => set(k, ui[k]));
+  set('state', 'rec');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

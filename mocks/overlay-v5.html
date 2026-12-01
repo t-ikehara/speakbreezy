@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>録音オーバーレイ 5案目</title>
+<style>
+  :root {
+    --page: #0e1013; --line: #2a2f37; --text: #d5dae1; --sub: #8b939e; --accent: #5ec8f2;
+    --tile: #1e1e1e; --tile-line: #2c2c2c;
+    font-family: "Yu Gothic UI", "Segoe UI", "Meiryo", system-ui, sans-serif;
+  }
+  :root[data-bg="light"] { --tile: #f3f3f3; --tile-line: #dcdcdc; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font-size: 14px; line-height: 1.7; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  h2 { font-size: 16px; font-weight: 600; margin: 36px 0 8px; }
+  p { margin: 0; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 24px 24px 80px; }
+  .lead { color: var(--sub); max-width: 72ch; }
+
+  .controls { position: sticky; top: 0; z-index: 20; background: rgba(14, 16, 19, .96); border-bottom: 1px solid var(--line); }
+  .controls-in { max-width: 1040px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .grp > span { color: var(--sub); font-size: 12px; white-space: nowrap; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button, .btn { font: inherit; font-size: 12.5px; color: var(--text); background: transparent; border: 0; padding: 4px 10px; cursor: pointer; white-space: nowrap; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button:hover, .btn:hover { background: #1d2127; }
+  .seg button.on { background: #e6eaef; color: #0e1013; }
+  .btn { border: 1px solid var(--line); border-radius: 6px; }
+  .seg button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  @media (max-width: 900px) { .controls { position: static; } }
+
+  /* 背景の絵 */
+  .scene {
+    --bg: #1e1e1e; --bar: #323233; --side: #252526; --term: #181818; --rule: #2b2b2b;
+    --ink: #c8c8c8; --dim: #6f6f6f; --inp: #3a3a3a; --task: #1b1f26; --kw: #6a9bd0; --str: #c59173;
+    position: relative; height: 330px; border-radius: 8px; overflow: hidden; margin-top: 18px;
+    border: 1px solid var(--line); background: var(--bg);
+    font-family: "Cascadia Mono", "Consolas", "BIZ UDGothic", monospace; font-size: 12px; color: var(--ink);
+  }
+  :root[data-bg="light"] .scene {
+    --bg: #ffffff; --bar: #dddddd; --side: #f3f3f3; --term: #fafafa; --rule: #e2e2e2;
+    --ink: #2b2b2b; --dim: #8a8a8a; --inp: #c9c9c9; --task: #e8ecf2; --kw: #1f55b5; --str: #9c4a1e;
+  }
+  .scene .bar { height: 26px; background: var(--bar); display: flex; align-items: center; padding: 0 12px; font-family: "Segoe UI", "Yu Gothic UI", sans-serif; font-size: 11.5px; color: var(--dim); }
+  .scene .cols { display: flex; height: calc(100% - 26px - 38px); }
+  .scene .side { width: 150px; background: var(--side); padding: 10px 12px; color: var(--dim); line-height: 1.9; }
+  .scene .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .scene .code { flex: 1; padding: 8px 14px; line-height: 1.75; white-space: pre; overflow: hidden; }
+  .scene .code i { font-style: normal; color: var(--kw); }
+  .scene .code u { text-decoration: none; color: var(--str); }
+  .scene .code s { text-decoration: none; color: var(--dim); }
+  .scene .term { background: var(--term); border-top: 1px solid var(--rule); padding: 8px 14px 10px; line-height: 1.7; }
+  .scene .term .d { color: var(--dim); }
+  .scene .inp { border: 1px solid var(--inp); border-radius: 6px; padding: 5px 10px; margin: 6px 0 4px; display: flex; gap: 8px; align-items: center; }
+  .scene .caret { width: 7px; height: 14px; background: var(--ink); opacity: .8; }
+  .scene .task { position: absolute; left: 0; right: 0; bottom: 0; height: 38px; background: var(--task); border-top: 1px solid var(--rule); display: flex; justify-content: center; align-items: center; gap: 12px; }
+  .scene .task b { width: 18px; height: 18px; border-radius: 4px; background: var(--dim); opacity: .45; }
+  .scene .anchor { position: absolute; left: 0; right: 0; bottom: 50px; display: flex; justify-content: center; pointer-events: none; transform-origin: 50% 100%; transition: transform .2s; }
+  :root[data-zoom="2"] .scene .anchor { transform: scale(2); }
+
+  /* ---------- オーバーレイ（製品の見た目） ---------- */
+  .ov {
+    --mc: 94, 200, 242;
+    font-family: "Yu Gothic UI", "Segoe UI", "Meiryo", sans-serif;
+    opacity: 0; transform: translateY(6px);
+    transition: opacity .16s ease-out, transform .18s cubic-bezier(.2, .8, .2, 1);
+  }
+  .ov[data-mode="cmd"]   { --mc: 143, 227, 155; }
+  .ov[data-mode="shell"] { --mc: 255, 185, 92; }
+  .ov[data-vis="in"] { opacity: 1; transform: none; }
+  .ov[data-vis="out"] { opacity: 0; transform: translateY(4px); }
+  .ov.frozen, .ov.frozen * { transition: none !important; animation: none !important; }
+
+  .ov-body {
+    --ring: 0 0 0 1px rgba(255, 255, 255, .13);
+    position: relative; display: flex; align-items: center; overflow: hidden;
+    height: 36px; border-radius: 18px; background: #14171c;
+    box-shadow: var(--ring), 0 6px 16px rgba(0, 0, 0, .32), 0 1px 3px rgba(0, 0, 0, .3);
+    transition: width .24s cubic-bezier(.3, .7, .2, 1), box-shadow .16s;
+  }
+  :root[data-bg="light"] .ov-body { box-shadow: var(--ring), 0 6px 16px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .2); }
+  .ov[data-state="rec"] .ov-body { --ring: 0 0 0 1px rgba(var(--mc), .42); }
+  .ov[data-state="rec"][data-mode="shell"] .ov-body { --ring: 0 0 0 2px rgba(var(--mc), .85); }
+  .ov[data-state="error"] .ov-body { --ring: 0 0 0 1px rgba(255, 123, 114, .6); }
+
+  .ov-badge {
+    flex: none; width: 22px; height: 22px; margin: 0 6px 0 7px; border-radius: 7px;
+    display: grid; place-items: center; color: #8b939e; background: #242930;
+    transition: color .16s, opacity .16s, background-color .16s;
+  }
+  .ov-badge svg { grid-area: 1 / 1; width: 15px; height: 15px; display: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ov[data-mode="text"] .i-text, .ov[data-mode="cmd"] .i-cmd, .ov[data-mode="shell"] .i-shell { display: block; }
+  .ov[data-state="copied"] .ov-badge svg, .ov[data-state="error"] .ov-badge svg { display: none; }
+  .ov[data-state="copied"] .ov-badge .i-clip, .ov[data-state="error"] .ov-badge .i-x { display: block; }
+  .ov[data-state="prep"] .ov-badge { opacity: .75; }
+  .ov[data-state="rec"] .ov-badge { color: rgb(var(--mc)); background: rgba(var(--mc), .16); }
+  /* 3つとも同じ札。! シェルだけ録音中に塗りつぶす */
+  .ov[data-mode="shell"] .ov-badge { color: #c9d1d9; }
+  .ov[data-mode="shell"][data-state="rec"] .ov-badge { background: rgb(var(--mc)); color: #2b1500; }
+  .ov[data-mode="shell"][data-state="rec"] .ov-badge { animation: ov-tap .32s ease-out; }
+  @keyframes ov-tap { 0%, 100% { transform: none; } 40% { transform: scale(1.14); } }
+  /* 記号だけ：札をやめて記号を大きくする */
+  .glyph-only .ov-badge, .glyph-only .ov[data-state="rec"] .ov-badge { background: none; }
+  .glyph-only .ov-badge svg { width: 18px; height: 18px; }
+  .glyph-only .ov[data-mode="shell"][data-state="rec"] .ov-badge { color: rgb(var(--mc)); }
+  .ov[data-state="copied"] .ov-badge { color: #e6eaef; background: none; animation: none; opacity: 1; }
+  .ov[data-state="error"] .ov-badge { color: #ff7b72; background: none; animation: none; opacity: 1; }
+
+  .ov-viz { display: block; flex: none; transition: opacity .1s; }
+  .ov[data-state="copied"] .ov-viz, .ov[data-state="error"] .ov-viz { opacity: 0; }
+  .ov-msg {
+    position: absolute; left: 35px; top: 0; height: 100%; display: flex; align-items: center; gap: 5px;
+    white-space: nowrap; color: #f2f4f7; font-size: 12.5px; font-weight: 500;
+    visibility: hidden; opacity: 0; transition: opacity .14s .1s, visibility 0s .24s;
+  }
+  .ov[data-state="copied"] .m-copied, .ov[data-state="error"] .m-error { visibility: visible; opacity: 1; transition: opacity .14s .1s, visibility 0s; }
+  .ov-msg .sub { color: #b6bec8; }
+  .ov-msg kbd { font: 600 11px/15px "Segoe UI", sans-serif; color: #f2f4f7; background: #2a2f37; border: 1px solid #3a4049; border-radius: 4px; padding: 0 5px; min-width: 18px; text-align: center; }
+  .ov-msg kbd:first-of-type { margin-left: 6px; }
+
+  .rm .ov { transform: none !important; transition: opacity .16s; }
+  .rm .ov-body { transition: box-shadow .16s; }
+  .rm .ov-badge { animation: none !important; }
+  .rm .scene .anchor { transition: none; }
+
+  /* 一覧 */
+  .gal { overflow-x: auto; margin-top: 8px; }
+  .gal table { border-collapse: separate; border-spacing: 6px; }
+  .gal th { font-weight: 500; font-size: 12px; color: var(--sub); text-align: left; white-space: nowrap; padding: 0 10px 0 0; }
+  .gal thead th { text-align: center; padding-bottom: 2px; }
+  .gal td { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 6px; width: 290px; height: 62px; text-align: center; vertical-align: middle; }
+  .gal td .ov { display: inline-block; vertical-align: middle; }
+  .big { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .big > div { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 6px; width: 400px; height: 110px; display: grid; place-items: center; }
+  .big .ov { transform: scale(2); }
+  .rules { color: var(--sub); font-size: 13px; padding-left: 1.2em; margin: 6px 0 0; }
+  .rules li { margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <div class="controls-in">
+    <div class="grp"><span>状態</span><div class="seg" id="c-state"></div></div>
+    <div class="grp"><span>通しで再生</span>
+      <button class="btn" data-play="pasted">貼って終わる</button>
+      <button class="btn" data-play="copied">コピーで終わる</button>
+      <button class="btn" data-play="error">失敗で終わる</button>
+    </div>
+    <div class="grp"><span>モード</span><div class="seg" id="c-mode"></div></div>
+    <div class="grp"><span>声</span><div class="seg" id="c-voice"></div></div>
+    <div class="grp"><span>背景</span><div class="seg" id="c-bg"></div></div>
+    <div class="grp"><span>大きさ</span><div class="seg" id="c-zoom"></div></div>
+    <div class="grp"><span>動き</span><div class="seg" id="c-rm"></div></div>
+    <div class="grp"><span>アイコン</span><div class="seg" id="c-glyph"></div></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <h1>録音オーバーレイ（5案目）</h1>
+  <p class="lead">3つのモックと批評を合わせた案。ピルは1つのまま、コピーと失敗のときだけ幅を伸ばして文を入れる。色が点いているのはマイクが生きている間だけ。声は上下対称の帯で、右端がいまの声。黙ると平らな線になって動かない。</p>
+  <div class="scene" id="scene"></div>
+
+  <h2>一覧（止めた絵）</h2>
+  <div id="gallery"></div>
+  <h2>拡大（2倍）— 録音中・話している</h2>
+  <div class="big" id="big"></div>
+
+  <h2>決まり</h2>
+  <ul class="rules">
+    <li>準備中：灰色の平らな線と薄いアイコン。録音が始まった瞬間に、アイコン・輪・声の帯がモードの色になる</li>
+    <li>録音中：帯は直近およそ2秒（mic の値が届く 32ms ごとに1つ、2px 刻み）。山は丸めず細かく立てる。細かさは高い帯域の強さから作る（乱数は使わない）。右端がいまの声でそのままの高さ、細めるのは古い左端だけ。帯の色はモードの色1色</li>
+    <li>文字起こし中：帯が止まって灰色になり、中央の明るい短い線が左から右へ読み進む。読まれたところの帯は細くなり、次の回で戻る（約2.4秒で1往復）。黙ったあとで帯が平らでも、明るい線は動く</li>
+    <li>補正中：灰色の帯が、文の行のような高さのそろった塊に整う。ゆっくり明暗する</li>
+    <li>アイコンは札に入れず、記号だけを 18px で出す（利用者が選んだ。札ありは上の切り替えで比べられる）。ふだんは灰色、録音中はモードの色</li>
+    <li>! シェル：録音中は橙の記号と 2px の橙の輪。録音が始まったとき記号が1回だけ小さく弾む</li>
+    <li>貼った：何も出さずに下へ消える。貼らずにコピーした：「貼らずにコピーしました Ctrl V で貼れます」。失敗：× と内容。どちらも約5秒で消え、トレイと設定のフッターに残る</li>
+    <li>失敗だけは、マイクが止まっていても赤（輪と ×）を使う例外</li>
+    <li>入力の整え：dB のまま扱う。帯ごとに部屋の音を追って下限にし（録音の始めの値から始め、上にもゆっくり追う）、下限から何 dB 上かを、直近の山に合わせた倍率で 0〜1 にする。内蔵マイクの小声でも動き、うるさい部屋で黙っていても揺れない。今の Handy の値（-68〜-30dB を 0〜1 にして頭打ち）では話し声が1に張りつくので、実装では Rust から頭打ちしない値を送る</li>
+    <li>動きを減らす設定：出入りの移動と弾み、帯の流れ、文字起こし中の読み進みを止める。録音中は中央の山の形の高さだけが声で変わる。文字起こし中・補正中はゆっくり明暗するだけ</li>
+  </ul>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const sstep = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, k) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',')})`;
+  function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  const GRAY = hex('#6b7480'), PREP = hex('#5a626e'), HEAD = hex('#c3cad3');
+  const MODES = { text: hex('#5ec8f2'), cmd: hex('#8fe39b'), shell: hex('#ffb95c') };
+  let RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* 声のまねごと（モック用）。16帯の dB を返す。部屋の音は -48dB 前後（Handy の visualizer.rs の実測の目安）、
+     話し声は -32dB 前後で山は -24dB。内蔵マイクは全体に低く、うるさい部屋は部屋の音が高い。 */
+  const VOICE = {
+    talk:   { room: -48, speech: -24 },
+    quiet:  { room: -54, speech: -42 },
+    silent: { room: -48, speech: null },
+    noisy:  { room: -38, speech: null },
+  };
+  function makeVoice(seed) {
+    const r = rng(seed);
+    let t = 0, inPhrase = false, phraseEnd = 0, pauseEnd = .15, nextSyl = 0;
+    let syl = { t0: -9, dur: .1, amp: 0, f1: 3, f2: 9 }, base = 0;
+    const out = new Float32Array(16);
+    return (dt, kind) => {
+      t += dt;
+      const v = VOICE[kind];
+      if (!inPhrase && t >= pauseEnd) { inPhrase = true; phraseEnd = t + 1 + r() * 2.5; nextSyl = t; }
+      if (inPhrase && t >= phraseEnd) { inPhrase = false; pauseEnd = t + .35 + r() * .9; }
+      if (inPhrase && t >= nextSyl) {
+        syl = { t0: t, dur: .08 + r() * .09, amp: .4 + r() * .6, f1: 1.5 + r() * 3.5, f2: 6 + r() * 6 };
+        nextSyl = t + syl.dur + .03 + r() * .06 + (r() < .1 ? .14 : 0);
+      }
+      const a = t - syl.t0;
+      base += ((inPhrase ? .3 : 0) - base) * (1 - Math.exp(-dt / .05));
+      const env = Math.max(base * (.8 + .4 * r()), a < 0 ? 0 : (a < .025 ? a / .025 : Math.exp(-(a - .025) / (syl.dur * .9))) * syl.amp);
+      for (let i = 0; i < 16; i++) {
+        const room = v.room - i * .4 + (r() - .5) * 4;
+        let p = Math.pow(10, room / 10);
+        if (v.speech !== null) {
+          const shape = .35 * Math.exp(-i / 9) + .65 * (Math.exp(-((i - syl.f1) ** 2) / 3) + .6 * Math.exp(-((i - syl.f2) ** 2) / 5));
+          const a = env * shape * (.85 + .3 * r());
+          if (a > 1e-4) p += Math.pow(10, (v.speech + 20 * Math.log10(a)) / 10);
+        }
+        out[i] = 10 * Math.log10(p);
+      }
+      return out;
+    };
+  }
+
+  /* 入力の整え（実装に持っていく部分）。dB のまま扱う。
+     下限：帯ごとの部屋の音。最初の値から始め、下へは速く（0.4秒）、上へはゆっくり（声の近くは6秒、ほかは2秒）追う。
+     声：下限から 5dB 上を 0 とし、直近の山（上がり40ms・下がり3.5秒、最小 8dB）で割って 0〜1。
+     ならしは上がり20ms・下がり60ms。細かさ用に、高い帯域（8〜15）の強さの割合も返す。 */
+  function makeProc() {
+    const floor = new Float32Array(16), sm = new Float32Array(16);
+    let init = false, ref = 14;
+    const ex = (dt, tau) => 1 - Math.exp(-dt / tau);
+    return (db, dt) => {
+      if (!init) { floor.set(db); init = true; }
+      let peak = 0, hi = 0, mxAll = 0; const g = new Float32Array(16);
+      for (let i = 0; i < 16; i++) {
+        const x = db[i];
+        if (x < floor[i]) floor[i] += (x - floor[i]) * ex(dt, .4);
+        else floor[i] += (x - floor[i]) * ex(dt, x < floor[i] + 6 ? 2 : 6) * (x < floor[i] + 6 ? 1 : .15);
+        g[i] = Math.max(0, x - floor[i] - 5); if (g[i] > peak) peak = g[i];
+      }
+      ref += (peak - ref) * ex(dt, peak > ref ? .04 : 3.5);
+      const R = Math.max(ref, 8);
+      let sum = 0;
+      for (let i = 0; i < 16; i++) {
+        const v = Math.min(1, g[i] / R);
+        sm[i] += (v - sm[i]) * ex(dt, v > sm[i] ? .02 : .06);
+        sum += sm[i]; if (sm[i] > mxAll) mxAll = sm[i]; if (i >= 8 && sm[i] > hi) hi = sm[i];
+      }
+      return { v: Math.min(1, .75 * mxAll + .4 * sum / 16), tex: mxAll > .02 ? hi / mxAll : 0 };
+    };
+  }
+
+  const EV = .032; // Handy sends mic-level once per 512 samples at 16kHz
+  const W = 120, H = 22, STEP = 2, N = W / STEP + 1, SLOT = EV, BODY_W = 7 + 22 + 6 + W + 11;
+  const TIDY = (() => { const a = []; const words = [7, 4, 9, 5, 8, 3, 6, 10, 5]; let w = 0, left = words[0], gap = 0; for (let i = 0; i < N; i++) { if (gap > 0) { a.push(0); gap--; } else if (left === 0) { a.push(0); gap = 1; w++; left = words[w % words.length]; } else { a.push(.36); left--; } } return a; })();
+  const ICONS = `
+    <svg class="i-text" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.4h6.8M4.6 9.6h4.2"/></svg>
+    <svg class="i-cmd" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.4 6.8 8.4l-2.2 2M8.6 10.6h2.8"/></svg>
+    <svg class="i-shell" viewBox="0 0 16 16"><path d="M8 2.8v6.4" stroke-width="2.8"/><circle cx="8" cy="12.8" r="1.5" fill="currentColor" stroke="none"/></svg>
+    <svg class="i-clip" viewBox="0 0 16 16"><rect x="3" y="3.5" width="10" height="10.5" rx="2"/><path d="M6 3.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M6 8h4M6 11h2.5"/></svg>
+    <svg class="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>`;
+
+  class Overlay {
+    constructor(frozen) {
+      this.frozen = !!frozen; this.state = 'idle'; this.mode = 'text';
+      this.stateT = 0; this.live = 0; this.conv = 0;
+      this.bars = new Array(N).fill(0); this.tex = new Array(N).fill(0); this.acc = 0; this.accTex = 0; this.slot = 0; this.lv = 0;
+      const el = this.el = document.createElement('div');
+      el.className = 'ov' + (frozen ? ' frozen' : '');
+      el.dataset.state = 'idle'; el.dataset.mode = 'text'; el.dataset.vis = 'out';
+      el.innerHTML = `<div class="ov-body" style="width:${BODY_W}px">
+          <div class="ov-badge">${ICONS}</div>
+          <canvas class="ov-viz"></canvas>
+          <div class="ov-msg m-copied">貼らずにコピーしました<kbd>Ctrl</kbd><kbd>V</kbd><span class="sub">で貼れます</span></div>
+          <div class="ov-msg m-error">声を拾えませんでした</div>
+        </div>`;
+      this.body = el.firstElementChild;
+      const cv = el.querySelector('canvas');
+      const S = this.S = Math.min(4, Math.max(2, Math.ceil((window.devicePixelRatio || 1) * 2)));
+      cv.width = W * S; cv.height = H * S; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      this.ctx = cv.getContext('2d');
+    }
+    setMode(m) { this.mode = m; this.el.dataset.mode = m; }
+    setState(s) {
+      const prev = this.state;
+      if (s === 'rec' && prev !== 'rec' && !this.frozen) { this.bars.fill(0); this.acc = 0; this.slot = 0; }
+      if (prev === 'rec' && s !== 'rec') { this.bars.push(this.acc); this.bars.shift(); this.acc = 0; this.slot = 0; }
+      this.state = s; this.stateT = 0; this.el.dataset.state = s;
+      this.el.dataset.vis = s === 'idle' || s === 'pasted' ? 'out' : 'in';
+      if (s === 'copied' || s === 'error') {
+        const m = this.el.querySelector(s === 'copied' ? '.m-copied' : '.m-error');
+        this.body.style.width = (35 + m.offsetWidth + 14) + 'px';
+      } else if (s !== 'idle' && s !== 'pasted') this.body.style.width = BODY_W + 'px';
+    }
+    // One sample per mic-level event (~32ms in Handy); the mock simulates that cadence.
+    feed(sig, dt) {
+      if (sig.v >= this.acc) { this.acc = sig.v; this.accTex = sig.tex; }
+      this.lv += (sig.v - this.lv) * (1 - Math.exp(-dt / (sig.v > this.lv ? .04 : .15)));
+      this.slot += dt;
+      while (this.slot >= SLOT - 1e-6) { this.bars.push(this.acc); this.bars.shift(); this.tex.push(this.accTex); this.tex.shift(); this.acc = 0; this.accTex = 0; this.slot -= SLOT; this.since = 0; }
+    }
+    tick(dt) {
+      this.stateT += dt; this.since = (this.since || 0) + dt;
+      const k = tau => this.frozen ? 1 : 1 - Math.exp(-dt / tau);
+      this.live += ((this.state === 'rec' ? 1 : 0) - this.live) * k(.1);
+      this.conv += ((this.state === 'llm' ? 1 : 0) - this.conv) * k(.35);
+      if (this.state === 'idle' && this.live < .01) return;
+      this.draw();
+    }
+    draw() {
+      const c = this.ctx, st = this.state, live = this.live, conv = this.conv, mid = H / 2, maxA = H / 2 - 1;
+      c.setTransform(this.S, 0, 0, this.S, 0, 0); c.clearRect(0, 0, W, H);
+      if (st === 'copied' || st === 'error') return;
+      if (st === 'prep') {
+        const reveal = this.frozen || RM ? 1 : sstep(this.stateT / .25);
+        c.fillStyle = mix(PREP, PREP, 0); c.fillRect(W - 2 - (W - 6) * reveal, mid - .6, (W - 6) * reveal, 1.2); return;
+      }
+      const col = mix(GRAY, MODES[this.mode], live);
+      const shape = pts => {
+        c.beginPath(); c.moveTo(pts[0][0], mid);
+        for (const [x, a] of pts) c.lineTo(x, mid - a);
+        for (let i = pts.length - 1; i >= 0; i--) c.lineTo(pts[i][0], mid + pts[i][1]);
+        c.closePath(); c.fillStyle = col; c.fill();
+      };
+      // 動きを減らす設定の録音中：流さず、中央の山の形の高さだけを声で変える
+      if (RM && st === 'rec') {
+        const pts = [];
+        for (let x = 2; x <= W - 2; x += 2) {
+          const d = (x - W / 2) / (W / 2), bell = Math.exp(-d * d * 3.2) * (.75 + .25 * Math.cos(x * .9));
+          pts.push([x, Math.max(.6, Math.pow(this.lv, 1.1) * maxA * bell)]);
+        }
+        shape(pts); return;
+      }
+      // Glide between events so the 32ms steps don't read as jumps.
+      const off = st === 'rec' && !RM && !this.frozen ? Math.min(1, this.since / SLOT) * STEP : 0;
+      // 文字起こし中：止まった帯の上を、中央の明るい線が左から右へ読み進む。読まれたところは細くなり、次の回で戻る
+      let read = null;
+      if (st === 'stt' && !RM) {
+        const ph = (this.frozen ? .55 : this.stateT / 2.4) % 2, head = (ph % 1) * (W + 36) - 18;
+        read = { head, back: ph >= 1 };
+      }
+      const slow = (st === 'llm' || (st === 'stt' && RM)) && !this.frozen ? .74 + .26 * Math.sin(this.stateT * Math.PI * 2 / 2.4) : 1;
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const x = W - 2 - (N - 1 - i) * STEP - off;
+        if (x < 0) continue;
+        let a = Math.pow(this.bars[i], 1.1) * (.62 + .38 * this.tex[i]);
+        a = lerp(a, TIDY[i], conv);
+        if (read) {
+          const passed = sstep((read.head - x) / 18 + .5);
+          a *= read.back ? .3 + .7 * passed : 1 - .7 * passed;
+        }
+        pts.push([x, Math.max(.6, a * maxA) * sstep(x / 22)]);
+      }
+      pts.push([W, .6]);
+      c.globalAlpha = slow; shape(pts); c.globalAlpha = 1;
+      if (read) {
+        const g = c.createLinearGradient(read.head - 16, 0, read.head, 0);
+        g.addColorStop(0, `rgba(${HEAD.join(',')},0)`); g.addColorStop(1, `rgba(${HEAD.join(',')},1)`);
+        c.fillStyle = g; c.fillRect(Math.max(2, read.head - 16), mid - .75, Math.max(0, Math.min(W - 2, read.head) - Math.max(2, read.head - 16)), 1.5);
+      }
+    }
+  }
+
+  const scene = document.getElementById('scene');
+  scene.innerHTML = `
+    <div class="bar">speakbreezy — Visual Studio Code</div>
+    <div class="cols">
+      <div class="side">src-tauri<br>&nbsp;&nbsp;src<br>&nbsp;&nbsp;&nbsp;&nbsp;overlay.rs<br>&nbsp;&nbsp;&nbsp;&nbsp;shortcut.rs<br>src<br>&nbsp;&nbsp;overlay</div>
+      <div class="main">
+        <div class="code"><i>pub fn</i> show_recording_overlay(app: &amp;AppHandle) {
+    <i>let</i> window = app.get_webview_window(<u>"recording_overlay"</u>);
+    <s>// フォーカスは取らない</s>
+    update_overlay_position(app);
+}</div>
+        <div class="term">
+          <div>● overlay.rs を読みました。位置の計算を直します。</div>
+          <div class="d">&nbsp;&nbsp;cargo test … 42 passed</div>
+          <div class="inp"><span class="d">&gt;</span><span class="caret"></span></div>
+          <div class="d">&nbsp;&nbsp;? for shortcuts</div>
+        </div>
+      </div>
+    </div>
+    <div class="task"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+    <div class="anchor"></div>`;
+  const liveOv = new Overlay(false);
+  scene.querySelector('.anchor').appendChild(liveOv.el);
+
+  const STATES = [['prep', '準備中'], ['rec', '録音中'], ['stt', '文字起こし中'], ['llm', '補正中'], ['pasted', '貼った'], ['copied', 'コピーした'], ['error', '失敗'], ['idle', '消す']];
+  const MODE_L = [['text', 'テキスト'], ['cmd', 'コマンド'], ['shell', '! シェル']];
+  const ui = { state: 'idle', mode: 'text', voice: 'talk', bg: 'dark', zoom: '1', rm: RM ? 'on' : 'off', glyph: 'bare' };
+  let timers = [];
+  const stop = () => { timers.forEach(clearTimeout); timers = []; };
+  const segs = {};
+  function seg(id, key, items, onSet) {
+    const box = document.getElementById(id);
+    items.forEach(([v, label]) => {
+      const b = document.createElement('button'); b.textContent = label; b.dataset.v = v;
+      b.onclick = () => { if (key === 'state') stop(); set(key, v); };
+      box.appendChild(b);
+    });
+    segs[key] = { box, onSet };
+  }
+  function set(key, v) {
+    ui[key] = v;
+    segs[key].box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    segs[key].onSet && segs[key].onSet(v);
+  }
+  seg('c-state', 'state', STATES, v => liveOv.setState(v));
+  seg('c-mode', 'mode', MODE_L, v => liveOv.setMode(v));
+  seg('c-voice', 'voice', [['talk', '話している'], ['quiet', '小声（内蔵マイク）'], ['silent', '黙っている'], ['noisy', 'うるさい部屋で黙っている']]);
+  seg('c-bg', 'bg', [['dark', '暗い'], ['light', '明るい']], v => document.documentElement.dataset.bg = v);
+  seg('c-zoom', 'zoom', [['1', '実寸'], ['2', '2倍']], v => document.documentElement.dataset.zoom = v);
+  seg('c-rm', 'rm', [['off', '通常'], ['on', '減らす']], v => { RM = v === 'on'; document.documentElement.classList.toggle('rm', RM); });
+  seg('c-glyph', 'glyph', [['tile', '札あり'], ['bare', '記号だけ']], v => document.documentElement.classList.toggle('glyph-only', v === 'bare'));
+
+  function play(end) {
+    stop(); set('state', 'idle');
+    set('voice', end === 'error' ? 'silent' : 'talk');
+    const steps = end === 'error'
+      ? [[250, 'prep'], [400, 'rec'], [3000, 'stt'], [1500, 'error'], [5000, 'idle']]
+      : [[250, 'prep'], [400, 'rec'], [5500, 'stt'], [1500, 'llm'], [1800, end]].concat(end === 'copied' ? [[5000, 'idle']] : []);
+    let at = 0;
+    steps.forEach(([d, s]) => { at += d; timers.push(setTimeout(() => set('state', s), at)); });
+  }
+  document.querySelectorAll('[data-play]').forEach(b => b.onclick = () => play(b.dataset.play));
+
+  /* 一覧 */
+  function frozenOv(mode, row, seed) {
+    const o = new Overlay(true); o.setMode(mode);
+    return { o, finish() {
+      const voice = makeVoice(seed), proc = makeProc();
+      const kind = { 'rec-silent': 'silent', 'rec-noisy': 'noisy', 'stt-silent': 'silent', 'rec-quiet': 'quiet' }[row] || 'talk';
+      o.state = 'rec';
+      for (let i = 0; i < 260; i++) { const sig = proc(voice(EV, kind), EV); o.feed(sig, EV); if (kind !== 'silent' && kind !== 'noisy' && i > 110 && o.bars.slice(-45).filter(b => b > .15).length > 38) break; if ((kind === 'silent' || kind === 'noisy') && i > 120) break; }
+      const st = row.startsWith('rec') ? 'rec' : row.startsWith('stt') ? 'stt' : row;
+      o.state = 'idle'; o.setState(st); o.tick(0);
+    } };
+  }
+  const ROWS = [['prep', '準備中'], ['rec-silent', '録音中（黙っている）'], ['rec-noisy', '録音中（うるさい部屋で黙る）'], ['rec-quiet', '録音中（内蔵マイクの小声）'], ['rec', '録音中（話している）'], ['stt', '文字起こし中'], ['stt-silent', '文字起こし中（黙って止めた）'], ['llm', '補正中'], ['copied', '貼らずにコピーした'], ['error', '失敗']];
+  const gal = document.getElementById('gallery'), pending = [];
+  const wrap = document.createElement('div'); wrap.className = 'gal';
+  const tb = document.createElement('table');
+  tb.innerHTML = '<thead><tr><th></th>' + MODE_L.map(m => `<th>${m[1]}</th>`).join('') + '</tr></thead>';
+  const tbody = document.createElement('tbody');
+  ROWS.forEach(([row, label]) => {
+    const tr = document.createElement('tr'); tr.innerHTML = `<th>${label}</th>`;
+    MODE_L.forEach(([mode]) => { const td = document.createElement('td'); const f = frozenOv(mode, row, 11); td.appendChild(f.o.el); pending.push(f); tr.appendChild(td); });
+    tbody.appendChild(tr);
+  });
+  tb.appendChild(tbody); wrap.appendChild(tb); gal.appendChild(wrap);
+  const big = document.getElementById('big');
+  for (const m of ['text', 'shell']) { const cell = document.createElement('div'); const f = frozenOv(m, 'rec', 11); cell.appendChild(f.o.el); big.appendChild(cell); pending.push(f); }
+  pending.forEach(f => f.finish());
+
+  /* 動かす */
+  const voice = makeVoice(20261202), proc = makeProc();
+  let last = performance.now(), evAcc = 0;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    evAcc += dt;
+    while (evAcc >= EV) { evAcc -= EV; const sig = proc(voice(EV, ui.voice), EV); if (liveOv.state === 'rec') liveOv.feed(sig, EV); }
+    liveOv.tick(dt);
+    requestAnimationFrame(frame);
+  }
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', e => set('rm', e.matches ? 'on' : 'off'));
+  ['mode', 'voice', 'bg', 'zoom', 'rm', 'glyph'].forEach(k => set(k, ui[k]));
+  set('state', 'rec');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

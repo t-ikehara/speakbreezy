@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>録音オーバーレイ モック</title>
+<style>
+  /* Mock v4 of SpeakBreezy's recording overlay: wordless pill (mode glyph +
+     voice wave). Words only when the user has to act. Brand: sky #5EC8F2 to
+     blue #3A6FD8 (the logo); the gradient is kept for the wave only. */
+  :root {
+    --page: #f3f5f8;
+    --ink: #17202b;
+    --ink-2: #4c5866;
+    --line: #d9dee5;
+    --ov-bg: #161b22;
+    --ov-ink: #eef2f6;
+    --ov-ink-2: #a3aebb;
+    --m-text-a: #5ec8f2;
+    --m-text-b: #3a6fd8;
+    /* Command: a clear green, far from the sky blue */
+    --m-cmd-a: #8fe39b;
+    --m-cmd-b: #2f9e5a;
+    /* Shell-run: amber, because it executes */
+    --m-bang-a: #ffc56b;
+    --m-bang-b: #e8892a;
+    /* Working: a light neutral that still reads on dark editors */
+    --work: #9aa7b6;
+    --err: #ff8080;
+    --font: "Yu Gothic UI", "Segoe UI", "Hiragino Sans", system-ui, sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --ease: cubic-bezier(.22, 1, .36, 1);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.6; padding: 24px 16px 48px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--ink-2); margin: 0 0 20px; max-width: 780px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 14px 26px; margin-bottom: 20px; align-items: flex-end; }
+  .ctl label { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 4px; }
+  .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: transparent; padding: 6px 11px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; border-right: 1px solid var(--line); }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+  .dir { margin-bottom: 24px; }
+  .dir-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 6px; }
+  .dir-head b { font-size: 15px; }
+  .dir-head span { color: var(--ink-2); font-size: 13px; }
+
+  .desk { position: relative; height: 220px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #e9edf2; }
+  .desk.dark { background: #0f1318; border-color: #222a33; }
+  .desk .app { position: absolute; inset: 14px 16px; border-radius: 6px; background: #fbfcfd; border: 1px solid var(--line); }
+  .desk.dark .app { background: #1e1e1e; border-color: #2b2b2b; }
+  .desk .app .prompt { position: absolute; left: 12px; right: 12px; bottom: 10px; height: 26px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; color: var(--ink-2); padding: 3px 8px; }
+  .desk.dark .app .prompt { border-color: #3a3a3a; color: #8a8a8a; }
+  .stage { position: absolute; left: 0; right: 0; bottom: 60px; display: flex; flex-direction: column; align-items: center; z-index: 1; pointer-events: none; }
+
+  /* ---------- Overlay ---------- */
+  .pill {
+    --a: var(--m-text-a); --b: var(--m-text-b);
+    position: relative; height: 36px; padding: 0 14px 0 8px; border-radius: 18px;
+    display: flex; align-items: center; gap: 10px; color: var(--ov-ink); font-size: 12px; line-height: 1;
+    background: var(--ov-bg); box-shadow: 0 8px 22px rgba(0,0,0,.30);
+  }
+  /* 1px ring, single color: the mode while listening, a light neutral otherwise */
+  .pill::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 55%, transparent);
+  }
+  .pill.working::before, .pill.arming::before { box-shadow: inset 0 0 0 1px rgba(255,255,255,.34); }
+  .pill.bang { box-shadow: 0 8px 22px rgba(0,0,0,.30), 0 0 0 2px color-mix(in srgb, var(--m-bang-b) 45%, transparent); }
+
+  .glyph { width: 22px; height: 22px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: var(--a); color: #0f141a; }
+  .glyph svg { width: 14px; height: 14px; }
+  .glyph svg * { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .glyph svg .dot { fill: currentColor; stroke: none; }
+  .pill.working .glyph, .pill.arming .glyph { background: #3d4855; color: #d3dbe4; }
+  .wave { display: block; flex-shrink: 0; }
+
+  /* Notice / result card: one card for "copied" (what to do + the text) and the optional "pasted" check */
+  .card {
+    width: 340px; max-width: calc(100vw - 64px); border-radius: 12px; padding: 9px 14px 10px; color: var(--ov-ink); font-size: 13px; line-height: 1.55;
+    background: var(--ov-bg); box-shadow: 0 8px 22px rgba(0,0,0,.30), inset 0 0 0 1px rgba(255,255,255,.22);
+    animation: show 260ms var(--ease);
+  }
+  .card .head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12px; }
+  .card .head svg { width: 14px; height: 14px; flex-shrink: 0; }
+  .card .head svg * { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .card .body { display: flex; gap: 8px; align-items: baseline; }
+  .card .body svg { width: 13px; height: 13px; flex-shrink: 0; color: var(--ov-ink-2); position: relative; top: 2px; }
+  .card .body svg * { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .card .text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: #d9e0e8; }
+  .card .head + .text, .card .head + .body { margin-top: 5px; }
+  .card .text.mono { font-family: var(--mono); font-size: 12px; }
+  .card.err { box-shadow: 0 8px 22px rgba(0,0,0,.30), inset 0 0 0 1px color-mix(in srgb, var(--err) 60%, transparent); }
+  .card.err .head { color: var(--err); }
+  .card.err .head span { color: var(--ov-ink); }
+  @keyframes show { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Icon sheet */
+  .icons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; background: #0f1318; color: #c9d2dc; border-radius: 10px; padding: 16px; font-size: 12px; }
+  .icol { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .icons .h { color: #8794a3; margin-bottom: 2px; }
+  .iopt { display: flex; align-items: center; gap: 12px; padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .iopt:hover { background: #18202a; }
+  .iopt.sel { border-color: #5ec8f2; background: #142130; }
+  .icons .big .glyph { width: 40px; height: 40px; border-radius: 20px; }
+  .icons .big .glyph svg { width: 26px; height: 26px; }
+  .ilabel { color: #b9c3ce; }
+  @media (max-width: 760px) { .icons { grid-template-columns: 1fr; } }
+
+  .gallery { background: #0f1318; border-radius: 10px; padding: 16px; overflow-x: auto; color: #c9d2dc; font-size: 12px; }
+  .g-row { display: grid; grid-template-columns: 90px repeat(5, minmax(150px, 1fr)); gap: 12px; align-items: center; padding: 8px 0; min-width: 920px; }
+  .g-head { color: #8794a3; padding-top: 0; }
+  .g-mode { color: #8794a3; }
+  .g-cell { display: flex; justify-content: center; }
+  .g-cell .card { width: 100%; animation: none; }
+
+  .note { font-size: 13px; color: var(--ink-2); margin: 28px 0 0; }
+  .note ul { margin: 6px 0 0; padding-left: 18px; }
+  @media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>録音オーバーレイ モック（4案目）</h1>
+  <p class="lead">言葉を使わず、モードの記号と波形だけで状態を見せます。波形は直近の数秒の声が左へ流れていく形で、大きさは直近の声に合わせて自動で倍率を変えます（内蔵マイクでも大きく動く）。黙っている間はまっすぐな線です。言葉が出るのは、あなたが次に何かする必要がある「貼らずにコピー」と「失敗」だけです。</p>
+
+  <div class="controls">
+    <div class="ctl"><label>波形</label>
+      <div class="seg" id="wave">
+        <button data-v="fill">今（塗り）</button>
+        <button data-v="fine" aria-pressed="true">細かい塗り</button>
+        <button data-v="line">細い線</button>
+      </div></div>
+    <div class="ctl"><label>状態</label>
+      <div class="seg" id="state">
+        <button data-v="arming">準備中</button>
+        <button data-v="recording" aria-pressed="true">録音中</button>
+        <button data-v="transcribing">文字起こし中</button>
+        <button data-v="pasted">貼った</button>
+        <button data-v="copied">貼らずにコピー</button>
+        <button data-v="error">失敗</button>
+      </div></div>
+    <div class="ctl"><label>モード</label>
+      <div class="seg" id="mode">
+        <button data-v="text" aria-pressed="true">テキスト</button>
+        <button data-v="cmd">コマンド</button>
+        <button data-v="bang">! シェル</button>
+      </div></div>
+    <div class="ctl"><label>声</label>
+      <div class="seg" id="voice">
+        <button data-v="talk" aria-pressed="true">話している</button>
+        <button data-v="soft">小声（内蔵マイク）</button>
+        <button data-v="quiet">黙っている</button>
+      </div></div>
+    <div class="ctl"><label>背景</label>
+      <div class="seg" id="bg">
+        <button data-v="light">明るい</button>
+        <button data-v="dark" aria-pressed="true">暗い</button>
+      </div></div>
+    <div class="ctl"><label>貼ったあとに文を見せる</label>
+      <div class="seg" id="result">
+        <button data-v="on">見せる</button>
+        <button data-v="off" aria-pressed="true">見せない</button>
+      </div></div>
+  </div>
+
+  <section class="dir">
+    <div class="desk dark" data-desk><div class="app"><div class="prompt">&gt; Claude Code の入力欄</div></div><div class="stage" id="stage"></div></div>
+  </section>
+
+  <section class="dir">
+    <div class="dir-head"><b>アイコンの案</b><span>モードごとに押して選ぶと、上の見本と下の一覧に入る。左が実際の大きさ、右が拡大</span></div>
+    <div class="icons" id="icons"></div>
+  </section>
+
+  <section class="dir">
+    <div class="dir-head"><b>一覧</b><span>すべての状態とモード（波形は止めた見本。アイコンは上で選んだ案）</span></div>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+  <div class="note">
+    <b>決まり</b>
+    <ul>
+      <li>モードは色と記号の形で出す：テキスト＝ロゴの空色、コマンド＝緑、! シェル＝橙（実行される側なので、ピルの外側にも橙の輪を付ける）。白黒でも記号で見分けられる。</li>
+      <li>録音中は縁と記号がモードの色、波形はモードの色のグラデーション。文字起こし中・補正中は明るい灰色になり、録音した波形の上を光がゆっくり流れる。</li>
+      <li>準備中は灰色のまっすぐな線のまま。録音が始まった瞬間にモードの色が点く。</li>
+      <li>「貼らずにコピー」は1枚のカードに、すること（Ctrl+V）と、クリップボードにある文をまとめる。コマンドの文は等幅の書体。</li>
+      <li>「失敗」は、何が起きたかを通知の見出しで出す（声を拾えなかった、モデルの読み込みに失敗した、など）。記号は「×」で、! シェルの「!」と分ける。</li>
+      <li>「貼った」ときの文のカードは、標準では出さない（文はもう入力欄にある）。設定で出せるようにするかは別に決める。</li>
+      <li>オフライン（LLM 補正をせずに貼った）は、もう貼れているので Ctrl+V は出さず、「補正なしで貼りました」の別の通知にする（Phase 2）。</li>
+      <li>Esc の案内は出さない（文字起こし中の Esc は効かず、前面のアプリに届くため）。</li>
+      <li>録音中から文字起こし中までは、ピルの幅が変わらない。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+  const S = { wave: "fine", icon: { text: "winlines", cmd: "window", bang: "excl" }, state: "recording", mode: "text", voice: "talk", bg: "dark", result: "off" };
+  const MODE = {
+    text: { name: "テキスト", a: "var(--m-text-a)", b: "var(--m-text-b)" },
+    cmd:  { name: "コマンド", a: "var(--m-cmd-a)",  b: "var(--m-cmd-b)" },
+    bang: { name: "! シェル", a: "var(--m-bang-a)", b: "var(--m-bang-b)" },
+  };
+  // Icons on a 16 grid, stroke-only (stroke width set in CSS). The breeze
+  // lines follow the logo: the top line curls up, the longer bottom one down.
+  const ICONS = {
+    text: {
+      winbreeze: ["ウィンドウと風の線（コマンドと同じ枠）", '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.4 6.4h4.4a1.4 1.4 0 1 0-1.4-1.4"/><path d="M4.4 9.6h5.8a1.4 1.4 0 1 1-1.4 1.4"/>'],
+      winlines:  ["ウィンドウと文の行", '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.4h6.8"/><path d="M4.6 9.6h4.2"/>'],
+      winkagi:   ["ウィンドウと「」", '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M6.6 5.4H4.8v3.2"/><path d="M9.4 10.6h1.8V7.4"/>'],
+      winkana:   ["ウィンドウと「あ」", '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><text class="dot" x="8" y="11.3" text-anchor="middle" font-size="8" font-weight="700" font-family="Yu Gothic UI, Meiryo, sans-serif">あ</text>'],
+      wincursor: ["ウィンドウと文字カーソル", '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 8h4"/><path d="M11 5.6v4.8"/>'],
+      logo:      ["吹き出しと風の線2本（ロゴそのもの）", '<g style="stroke-width:1.5"><path d="M5 2H11A3.5 3.5 0 0 1 14.5 5.5V8A3.5 3.5 0 0 1 11 11.5H7L3.3 14L4.3 11.4A3.5 3.5 0 0 1 1.5 8V5.5A3.5 3.5 0 0 1 5 2Z"/><path d="M4 5.9H9.2A1.2 1.2 0 1 0 8 4.7"/><path d="M4 8H11A1.2 1.2 0 1 1 9.8 9.2"/></g>'],
+      gust:      ["風の流れ（3本が巻く）", '<path d="M2 5h5.2a1.7 1.7 0 1 0-1.7-1.7"/><path d="M2 8.6h9.6a2 2 0 1 1-2 2"/><path d="M2 12.2h4.4"/>'],
+      breeze:  ["風の線2本（ロゴ）", '<path d="M2 6.2h7.8a2 2 0 1 0-2-2"/><path d="M2 10.2h10.2a2 2 0 1 1-2 2"/>'],
+      lines:   ["文の3行", '<path d="M2.5 4h11"/><path d="M2.5 8h9"/><path d="M2.5 12h5.5a1.8 1.8 0 1 0-1.8-1.8"/>'],
+      bubble:  ["線の吹き出し", '<path d="M5 2.2h6a3.3 3.3 0 0 1 3.3 3.3v2.4a3.3 3.3 0 0 1-3.3 3.3H7.3l-3.6 2.5.9-2.6A3.3 3.3 0 0 1 1.7 7.9V5.5A3.3 3.3 0 0 1 5 2.2Z"/><path d="M4.6 7h5.2"/>'],
+      kagi:    ["「」かぎ括弧", '<path d="M6.5 2.5H3.5v6"/><path d="M9.5 13.5h3v-6"/>'],
+      kana:    ["「あ」", '<text class="dot" x="8" y="12.6" text-anchor="middle" font-size="12.5" font-weight="700" font-family="Yu Gothic UI, Meiryo, sans-serif">あ</text>'],
+      feather: ["羽根", '<path d="M13.5 2.5C8 3 4.5 7 3.5 12.5"/><path d="M13.5 2.5c-.5 4.5-3.5 7.5-8 8"/><path d="M2.5 13.5l2-2"/>'],
+      cursor:  ["文字カーソルと風", '<path d="M5 3.2h2.4M5 12.8h2.4M6.2 3.2v9.6"/><path d="M9 8h3.2a1.6 1.6 0 1 0-1.6-1.6"/>'],
+      chat:    ["今の吹き出し（塗り）", '<path class="dot" d="M3 3.5h10a1.5 1.5 0 0 1 1.5 1.5v4.5A1.5 1.5 0 0 1 13 11H7.5L4.5 13.5l.5-2.5H3A1.5 1.5 0 0 1 1.5 9.5V5A1.5 1.5 0 0 1 3 3.5Z"/>'],
+    },
+    cmd: {
+      chevline: ["› と1本の線（1行）", '<path d="M2.5 4.5 6 8l-3.5 3.5"/><path d="M8.5 8h5"/>'],
+      chevbig:  ["大きな ›", '<path d="M5 3l5.5 5L5 13"/>'],
+      chevcur:  ["› とカーソル", '<path d="M2.5 4.5 6 8l-3.5 3.5"/><path d="M10.5 4v8"/>'],
+      dollar:   ["$（プロンプト）", '<path d="M11 4.6c-.6-1-1.7-1.6-3-1.6-1.7 0-3 .9-3 2.3 0 3.1 6 1.7 6 4.9 0 1.4-1.3 2.4-3 2.4-1.4 0-2.6-.7-3.1-1.8"/><path d="M8 1.5v13"/>'],
+      window:   ["ウィンドウと ›", '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.4 6.8 8.4l-2.2 2"/><path d="M8.6 10.6h2.8"/>'],
+      slash:    ["/（コマンドの印）", '<path d="M10.5 2.5 5.5 13.5"/>'],
+      braces:   ["{ }", '<path d="M5.5 2.5c-1.5 0-2 .6-2 1.8v1.5c0 1-.6 1.8-1.5 2.2.9.4 1.5 1.2 1.5 2.2v1.5c0 1.2.5 1.8 2 1.8"/><path d="M10.5 2.5c1.5 0 2 .6 2 1.8v1.5c0 1 .6 1.8 1.5 2.2-.9.4-1.5 1.2-1.5 2.2v1.5c0 1.2-.5 1.8-2 1.8"/>'],
+      prompt:   ["今の >_", '<path d="M3 4.5l3.5 3.5L3 11.5"/><path d="M8.5 12h4.5"/>'],
+    },
+    bang: {
+      exclline: ["! と1本の線（1行）", '<path d="M4 3.2v6"/><circle class="dot" cx="4" cy="12.6" r="1.3"/><path d="M8.5 8h5"/>'],
+      excl:     ["太い !", '<path d="M8 2.5v7"/><circle class="dot" cx="8" cy="12.8" r="1.5"/>'],
+      exclchev: ["!›（! とプロンプト）", '<path d="M3.5 3.2v6"/><circle class="dot" cx="3.5" cy="12.6" r="1.3"/><path d="M8 4.5l3.5 3.5L8 11.5"/>'],
+      bolt:     ["稲妻（すぐ実行）", '<path d="M9.2 1.8 3.8 9.2h4l-1 5 5.4-7.4h-4l1-5Z"/>'],
+      exclbox:  ["四角で囲んだ !", '<rect x="2.3" y="2.3" width="11.4" height="11.4" rx="2.4"/><path d="M8 4.8v4"/><circle class="dot" cx="8" cy="11.2" r="1.1"/>'],
+    },
+  };
+  const ICON_CLIP = '<svg viewBox="0 0 16 16"><rect x="4" y="2.8" width="8" height="11" rx="1.6"/><path d="M6.3 2.8h3.4v1.8H6.3z"/></svg>';
+  const ICON_OK = '<svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  const ICON_X = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+  const SAMPLE = {
+    text: "ヘッダーの画像のずれを直して、スマホの表示も確認してください。",
+    cmd: "git switch develop && git pull --ff-only",
+    bang: "! git status",
+  };
+
+  const glyphSVG = mode => `<svg viewBox="0 0 16 16">${ICONS[mode][S.icon[mode]][1]}</svg>`;
+
+  // Speech-like input; the wave scales to the recent loudest sound, and anything
+  // under the room-noise floor is drawn flat.
+  // 80 samples every 28ms (~2.2s). "fill" draws every other one (the coarse
+  // look), "fine" and "line" draw all of them.
+  const HIST = 80, PUSH_MS = 28;
+  let hist = new Array(HIST).fill(0), peak = 0.1, lastPush = 0;
+  function rawLevel(t) {
+    if (S.voice === "quiet") return 0.008 + Math.random() * 0.01;
+    const phrase = (Math.sin(t / 1300) + 1) / 2;
+    const pause = Math.sin(t / 2700) > 0.75 ? 0.04 : 1;
+    const syll = Math.max(0, Math.sin(t / 95) * Math.sin(t / 61));
+    const v = (0.25 + 0.75 * phrase) * (0.35 + 0.9 * syll) * pause + Math.random() * 0.04;
+    return Math.min(1, v) * (S.voice === "soft" ? 0.18 : 1); // built-in mics come in quiet
+  }
+  const NOISE_FLOOR = 0.03;
+
+  function seg(id) {
+    document.querySelectorAll(`#${id} button`).forEach(b => b.addEventListener("click", () => {
+      document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", "false"));
+      b.setAttribute("aria-pressed", "true");
+      S[id] = b.dataset.v;
+      if (id === "bg") document.querySelectorAll("[data-desk]").forEach(d => d.classList.toggle("dark", S.bg === "dark"));
+      if (id === "state" && S.state === "arming") hist.fill(0);
+      if (id === "wave") renderGallery();
+      lastKey = "";
+    }));
+  }
+  ["wave", "state", "mode", "voice", "bg", "result"].forEach(seg);
+
+  const isWorking = st => st.state === "transcribing" || st.state === "processing";
+
+  // Smooth mirrored envelope (or a single wavy line), tapered at both ends;
+  // newest on the right.
+  function waveSVG(w, h, t, id, st, data) {
+    if (S.wave === "fill") data = data.filter((_, i) => i % 2 === 1);
+    const line = S.wave === "line";
+    const n = data.length, mid = h / 2, maxA = h / 2 - 1.5, taperN = line ? 10 : 6;
+    const pts = data.map((v, i) => {
+      const taper = Math.min(1, i / taperN, (n - 1 - i) / taperN);
+      return [(i / (n - 1)) * w, Math.max(0.7, v * maxA * taper)];
+    });
+    const curve = (arr, sign) => {
+      let d = "";
+      for (let i = 1; i < arr.length; i++) {
+        const [x0, a0] = arr[i - 1], [x1, a1] = arr[i];
+        const cx = (x0 + x1) / 2;
+        d += ` Q${x0.toFixed(1)} ${(mid + sign * a0).toFixed(1)} ${cx.toFixed(1)} ${(mid + sign * (a0 + a1) / 2).toFixed(1)}`;
+      }
+      const [xl, al] = arr[arr.length - 1];
+      return d + ` L${xl.toFixed(1)} ${(mid + sign * al).toFixed(1)}`;
+    };
+    const m = MODE[st.mode];
+    const working = isWorking(st);
+    const fill = st.state === "arming" ? "#4a5664" : working ? "var(--work)" : `url(#g${id})`;
+    if (line) {
+      // One stroke that swings up and down with each sample, like a voice trace.
+      let d = `M0 ${mid}`;
+      const ys = pts.map(([x, a], i) => [x, mid + (i % 2 ? 1 : -1) * (a > 0.8 ? a : 0)]);
+      for (let i = 1; i < ys.length; i++) {
+        const [x0, y0] = ys[i - 1], [x1, y1] = ys[i];
+        d += ` Q${x0.toFixed(1)} ${y0.toFixed(1)} ${((x0 + x1) / 2).toFixed(1)} ${((y0 + y1) / 2).toFixed(1)}`;
+      }
+      let sweepL = "";
+      if (working) {
+        const x = t === null ? w * 0.55 : ((t / 14) % (w + 60)) - 30;
+        sweepL = `<path d="${d}" fill="none" stroke="url(#s${id})" stroke-width="2" stroke-linecap="round"/>`;
+        sweepL = `<g clip-path="url(#r${id})">${sweepL}</g><clipPath id="r${id}"><rect x="${x.toFixed(1)}" y="0" width="30" height="${h}"/></clipPath>`;
+      }
+      return `<svg class="wave" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+        <defs>
+          <linearGradient id="g${id}" x1="0" x2="1"><stop offset="0" stop-color="${m.a}"/><stop offset="1" stop-color="${m.b}"/></linearGradient>
+          <linearGradient id="s${id}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        </defs>
+        <path d="${d}" fill="none" stroke="${fill}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>${sweepL}
+      </svg>`;
+    }
+    const top = `M0 ${mid}` + curve(pts, -1);
+    const bot = curve([...pts].reverse(), 1);
+    const d = `${top}${bot} Z`;
+    let sweep = "";
+    if (working) {
+      const x = t === null ? w * 0.55 : ((t / 14) % (w + 60)) - 30;
+      sweep = `<rect x="${x.toFixed(1)}" y="0" width="30" height="${h}" fill="url(#s${id})" clip-path="url(#c${id})"/>`;
+    }
+    return `<svg class="wave" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
+      <defs>
+        <linearGradient id="g${id}" x1="0" x2="1"><stop offset="0" stop-color="${m.a}"/><stop offset="1" stop-color="${m.b}"/></linearGradient>
+        <linearGradient id="s${id}" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <clipPath id="c${id}"><path d="${d}"/></clipPath>
+      </defs>
+      <path d="${d}" fill="${fill}"/>${sweep}
+    </svg>`;
+  }
+
+  function pill(t, st, id, data) {
+    const m = MODE[st.mode];
+    const cls = [st.state === "recording" ? "" : isWorking(st) ? "working" : "arming", st.mode === "bang" ? "bang" : ""].join(" ");
+    return `<div class="pill ${cls}" style="--a:${m.a};--b:${m.b}"><span class="glyph">${glyphSVG(st.mode)}</span>${waveSVG(104, 22, t, id, st, data)}</div>`;
+  }
+
+  // Cards: "copied" = what to do + the text on the clipboard; "error" = what went wrong;
+  // "pasted" = the text, only when turned on.
+  function card(st, anim = true) {
+    const mono = st.mode === "text" ? "" : " mono";
+    if (st.state === "copied") {
+      return `<div class="card"><div class="head">${ICON_CLIP}<span>貼らずにコピーしました　Ctrl+V で貼れます</span></div><div class="text${mono}">${SAMPLE[st.mode]}</div></div>`;
+    }
+    if (st.state === "error") {
+      return `<div class="card err"><div class="head">${ICON_X}<span>声を拾えませんでした</span></div></div>`;
+    }
+    if (st.state === "pasted" && st.result === "on") {
+      return `<div class="card"><div class="body">${ICON_OK}<div class="text${mono}">${SAMPLE[st.mode]}</div></div></div>`;
+    }
+    return "";
+  }
+
+  let lastKey = "";
+  function render(t) {
+    const stage = document.getElementById("stage");
+    if (["copied", "error", "pasted"].includes(S.state)) {
+      const key = S.state + S.mode + S.result;
+      if (key !== lastKey) stage.innerHTML = card(S);
+      lastKey = key;
+    } else {
+      stage.innerHTML = pill(t, S, "live", hist);
+      lastKey = "";
+    }
+  }
+
+  // Icon picker: one column per mode; click an option to use it in the live
+  // pill and the gallery.
+  function renderIcons() {
+    let html = "";
+    ["text", "cmd", "bang"].forEach(mode => {
+      const m = MODE[mode];
+      html += `<div class="icol"><div class="h">${m.name}</div>`;
+      Object.entries(ICONS[mode]).forEach(([key, [label, svg]]) => {
+        const sel = key === S.icon[mode] ? " sel" : "";
+        html += `<button class="iopt${sel}" data-mode="${mode}" data-key="${key}">
+          <span class="glyph" style="background:${m.a}"><svg viewBox="0 0 16 16">${svg}</svg></span>
+          <span class="big"><span class="glyph" style="background:${m.a}"><svg viewBox="0 0 16 16">${svg}</svg></span></span>
+          <span class="ilabel">${label}</span></button>`;
+      });
+      html += "</div>";
+    });
+    const el = document.getElementById("icons");
+    el.innerHTML = html;
+    el.querySelectorAll(".iopt").forEach(b => b.addEventListener("click", () => {
+      S.icon[b.dataset.mode] = b.dataset.key;
+      renderIcons(); renderGallery(); lastKey = "";
+    }));
+  }
+
+  // Gallery: every state for every mode, frozen on a sample utterance.
+  const SAMPLE_WAVE = Array.from({ length: HIST }, (_, i) => {
+    const k = i / (HIST - 1);
+    const env = Math.min(1, k * 2.2) * (0.55 + 0.45 * Math.sin(k * 7.3));
+    return Math.max(0, env * (0.45 + 0.55 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6))));
+  });
+  function renderGallery() {
+    const states = [["arming", "準備中"], ["recording", "録音中"], ["transcribing", "文字起こし中"], ["copied", "貼らずにコピー"], ["error", "失敗"]];
+    let html = '<div class="g-row g-head"><span></span>' + states.map(([, l]) => `<span>${l}</span>`).join("") + "</div>";
+    Object.entries(MODE).forEach(([mk, m]) => {
+      html += `<div class="g-row"><span class="g-mode">${m.name}</span>` + states.map(([sk]) => {
+        const st = { state: sk, mode: mk, result: "on" };
+        if (sk === "copied" || sk === "error") return `<span class="g-cell">${card(st)}</span>`;
+        const data = sk === "arming" ? new Array(HIST).fill(0) : SAMPLE_WAVE;
+        return `<span class="g-cell">${pill(null, st, `g${mk}${sk}`, data)}</span>`;
+      }).join("") + "</div>";
+    });
+    document.getElementById("gallery").innerHTML = html;
+  }
+
+  function tick(now) {
+    if (S.state === "recording" && now - lastPush > PUSH_MS) {
+      const raw = rawLevel(now);
+      peak = Math.max(raw, peak * 0.995, 0.08);      // automatic gain, slowly relaxing
+      const v = raw < NOISE_FLOOR ? 0 : Math.min(1, raw / peak);
+      hist.push(v); hist.shift(); lastPush = now;
+    }
+    render(now);
+    requestAnimationFrame(tick);
+  }
+  renderIcons();
+  renderGallery();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>

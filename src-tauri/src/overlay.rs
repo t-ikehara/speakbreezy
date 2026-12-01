@@ -44,12 +44,11 @@ tauri_panel! {
 // On Windows these sizes are additionally multiplied by the accessibility text
 // scale (see windows_text_scale_factor), which WebView2 applies as a zoom.
 //
-// Compact overlay (Minimal / transcribing / processing): the 40h pill animates
-// width from 172 (--ov-rest-w) to 216 (--ov-work-w) and expands from center, so
-// the window must fit the widest state plus a little slack. The longest notice
-// titles need nearly all of it.
-const OVERLAY_WIDTH: f64 = 266.0;
-const OVERLAY_HEIGHT: f64 = 50.0;
+// Compact overlay (Minimal / transcribing / processing): SpeakBreezy's 36h pill
+// (src/speakbreezy/overlay/SpeakPill.css) grows to at most 320 wide for a
+// notice, plus room for its shadow.
+const OVERLAY_WIDTH: f64 = 360.0;
+const OVERLAY_HEIGHT: f64 = 72.0;
 
 // Actual is 394x118, just a little extra
 const OVERLAY_STREAM_WIDTH: f64 = 400.0;
@@ -629,6 +628,8 @@ fn show_overlay_state_on_main(app_handle: &AppHandle, state: &str) {
             );
         }
 
+        let _ = overlay_window
+            .set_ignore_cursor_events(crate::speakbreezy::overlay::passes_clicks(state));
         let _ = overlay_window.emit("show-overlay", state);
     }
 }
@@ -929,7 +930,7 @@ mod tests {
                 OVERLAY_HEIGHT,
                 OverlayPosition::Bottom,
             ),
-            (3641, 2025, 399, 75)
+            (3570, 1992, 540, 108)
         );
         assert_eq!(
             windows_overlay_bounds(
@@ -941,7 +942,7 @@ mod tests {
                 OVERLAY_HEIGHT,
                 OverlayPosition::Top,
             ),
-            (3641, 6, 399, 75)
+            (3570, 6, 540, 108)
         );
     }
 
