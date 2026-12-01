@@ -24,18 +24,21 @@ const smoothstep = (v: number) => {
   return x * x * (3 - 2 * x);
 };
 
+/** The tallest a bar gets, as a share of the wave's height. */
+export const MAX_BAR = 0.7;
+
 /**
- * A bar's height, 0 to 1. Speech gets a good height however loud it is (the
- * voice is compressed), silence stays a dot, and a faint blip only grows a
- * little, so room noise never throws up a tall bar.
+ * A bar's height, 0 to MAX_BAR. Lightly compressed (power 0.7, as VoiceInk
+ * does), so a voice's rise and fall still shows, and nudged by how much the
+ * sound just changed, so neighbouring bars differ. Silence stays a dot.
  */
 export const barHeight = (level: number, texture: number) =>
-  (0.5 + 0.5 * Math.pow(level, 0.5)) *
-  (0.85 + 0.15 * texture) *
-  smoothstep((level - 0.06) / 0.14);
+  Math.pow(level, 0.7) * MAX_BAR * (0.7 + 0.3 * texture);
 
-const LINED_HEIGHT = 0.3;
-const WORD_HEIGHT = 0.42;
+/** A bar at least this tall carried voice. */
+const VOICED = 0.08;
+const LINED_HEIGHT = 0.25;
+const WORD_HEIGHT = 0.35;
 
 /**
  * The bars lined up: every bar that carried voice at one even height, and the
@@ -43,7 +46,7 @@ const WORD_HEIGHT = 0.42;
  * one tidy run; silence stays a dot.
  */
 export function lineUp(heights: readonly number[]) {
-  const voiced = heights.map((h) => h >= 0.2);
+  const voiced = heights.map((h) => h >= VOICED);
   for (let i = 1; i < voiced.length - 1; i++) {
     if (voiced[i]) continue;
     const before = voiced[i - 1];
@@ -90,36 +93,8 @@ export interface DrawOptions {
   reducedMotion: boolean;
 }
 
-const HOLD_SECONDS = 0.12;
-
-/**
- * Bar heights over time. Speech has short gaps between syllables and words;
- * within one, the bar stays up a little lower instead of dropping to a dot,
- * so talking reads as a continuous row of bars.
- */
-export function createBarShaper() {
-  let held = 0;
-  let holdLeft = 0;
-  const shape = (voice: Voice, dt: number) => {
-    const h = barHeight(voice.level, voice.texture);
-    if (h >= 0.2) {
-      held = h;
-      holdLeft = HOLD_SECONDS;
-      return h;
-    }
-    holdLeft -= dt;
-    return holdLeft > 0 ? Math.max(h, held * 0.8) : h;
-  };
-  shape.reset = () => {
-    held = 0;
-    holdLeft = 0;
-  };
-  return shape;
-}
-
 export class VoiceWave {
   private heights = new Array<number>(COUNT).fill(0);
-  private shaper = createBarShaper();
   private sinceSample = 0;
   private interval = SAMPLE_SECONDS;
   private smoothed = 0;
@@ -127,7 +102,6 @@ export class VoiceWave {
 
   reset() {
     this.heights.fill(0);
-    this.shaper.reset();
     this.sinceSample = 0;
     this.offset = 0;
     this.smoothed = 0;
@@ -135,7 +109,7 @@ export class VoiceWave {
 
   /** `dt`: seconds since the previous sample, to glide at the pace they arrive. */
   push(voice: Voice, dt: number) {
-    const h = this.shaper(voice, dt);
+    const h = barHeight(voice.level, voice.texture);
     this.heights.push(h);
     this.heights.shift();
     this.sinceSample = 0;

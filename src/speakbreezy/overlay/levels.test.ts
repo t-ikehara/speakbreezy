@@ -6,7 +6,7 @@ import {
   toUpstreamLevel,
   type VoiceTracker,
 } from "./levels";
-import { createBarShaper } from "./wave";
+import { barHeight } from "./wave";
 
 // The visualizer's buckets (sink.rs / visualizer.rs): a 512-point FFT at 16kHz,
 // 400–4000 Hz split on a squared scale, so the low buckets are one or two bins.
@@ -77,7 +77,6 @@ const run = (
   speechPeakDb: number | null,
   seconds: number,
 ) => {
-  const shape = createBarShaper();
   const voice = speechPeakDb === null ? null : syllables(speechPeakDb);
   const bars: number[] = [];
   for (let t = 0; t < seconds; ) {
@@ -85,13 +84,11 @@ const run = (
     t += dt;
     const speech = voice ? voice(dt) : null;
     const v = track(frame(roomDb, speech), dt);
-    bars.push(shape(v, dt));
+    bars.push(barHeight(v.level, v.texture));
   }
   return {
-    /** How often a visible bar (over a fifth of the height) stands. */
-    moving: bars.filter((h) => h > 0.2).length / bars.length,
-    /** How often a bar stands at half the height or more. */
-    tall: bars.filter((h) => h >= 0.5).length / bars.length,
+    /** How often a visible bar (over a tenth of the height) stands. */
+    moving: bars.filter((h) => h > 0.1).length / bars.length,
   };
 };
 const zeros = new Array(16).fill(0);
@@ -121,7 +118,7 @@ for (const s of SEEDS) {
   }
 
   // Talking on and on, quietly (12 dB over the room) or loud (30 dB): it
-  // stays tall second after second, and never learns the voice as the room.
+  // keeps showing second after second, and never learns the voice as the room.
   for (const [roomDb, peakDb] of [
     [-105, -90],
     [-105, -75],
@@ -134,16 +131,16 @@ for (const s of SEEDS) {
     for (let second = 0; second < 6; second++) {
       const talk = run(track, roomDb, peakDb, 1);
       assert.ok(
-        talk.tall > 0.5,
-        `seed ${s}: ${peakDb} over ${roomDb}, second ${second}: ${talk.tall}`,
+        talk.moving > 0.4,
+        `seed ${s}: ${peakDb} over ${roomDb}, second ${second}: ${talk.moving}`,
       );
     }
     // Speak and pause, again and again.
     for (let round = 0; round < 5; round++) {
       const talk = run(track, roomDb, peakDb, 1.5);
       assert.ok(
-        talk.tall > 0.5,
-        `seed ${s}: ${peakDb} over ${roomDb}, round ${round}: ${talk.tall}`,
+        talk.moving > 0.4,
+        `seed ${s}: ${peakDb} over ${roomDb}, round ${round}: ${talk.moving}`,
       );
       run(track, roomDb, null, 0.4);
     }
@@ -166,14 +163,14 @@ for (const s of SEEDS) {
     run(track, -105, null, 0.6);
     const second = run(track, -105, -80, 2);
     assert.ok(
-      second.tall > 0.5,
-      `seed ${s}: after the first pause ${second.tall}`,
+      second.moving > 0.4,
+      `seed ${s}: after the first pause ${second.moving}`,
     );
     // The next recording starts from the room it knows: the first words show.
     track.begin();
     opening(track, -105);
     const first = run(track, -105, -80, 2);
-    assert.ok(first.tall > 0.5, `seed ${s}: first words ${first.tall}`);
+    assert.ok(first.moving > 0.4, `seed ${s}: first words ${first.moving}`);
   }
 
   // A mic that ramps up from far below the room: flat once it settles.
