@@ -1,4 +1,4 @@
-// Turns the `mic-level` buckets into the pill's voice level (mocks/overlay-v5.html).
+// Turns the `mic-level` buckets into the pill's voice level.
 // Rust sends each bucket's dB linearly over [LEVEL_DB_FLOOR, 0]
 // (src-tauri/src/speakbreezy/overlay.rs).
 
@@ -15,7 +15,7 @@ export const toUpstreamLevel = (level: number) => {
 export interface Voice {
   /** 0 (room noise or silence) to 1 (the loudest of the last few seconds). */
   level: number;
-  /** How much of it is in the high buckets, 0 to 1; gives the wave its grain. */
+  /** How much the sound just changed, 0 to 1; gives neighbouring bars variety. */
   texture: number;
 }
 
@@ -25,83 +25,94 @@ export interface VoiceTracker {
   begin(): void;
 }
 
-const BUCKETS = 16;
-const MIN_GATE_DB = 4;
+/** How far above the room a sound must be to count as voice. */
+const MARGIN_DB = 5;
 const MIN_RANGE_DB = 8;
-// The first half second learns the room fast.
-const SETTLE_SECONDS = 0.5;
+/** The room is the quietest moment of this window; speech always has gaps. */
+const ROOM_WINDOW_SECONDS = 4;
+/** A mic ramps up as it opens; these first moments don't show the room. */
+const WARM_UP_SECONDS = 0.2;
+const ROOM_RISE_SECONDS = 8;
+/** A window whose sound swings less than this holds no speech. */
+const STEADY_DB = 4;
 
 const approach = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
 
 /**
- * Tracks each bucket's room noise (its mean and how much it wobbles) and the
- * recent speech range, so a quiet built-in mic still moves the wave while a
- * noisy room, or a low bucket that is a single FFT bin, stays flat.
+ * Finds voice in the buckets. It works on all buckets together: one bucket can
+ * be a single FFT bin and wobble by several dB, but their sum barely does. The
+ * room is the quietest the sound has been in the last few seconds, so speech
+ * never raises it. A recording starts from the last one's room, so talking
+ * from the first moment shows; a changed mic's room takes over within the window.
  */
 export function createVoiceTracker(): VoiceTracker {
-  const floor = new Float32Array(BUCKETS);
-  // Starts wide (a one-bin bucket wobbles ~5 dB) and narrows as it learns.
-  const wobble = new Float32Array(BUCKETS).fill(3);
-  const smooth = new Float32Array(BUCKETS);
-  // Seconds since each bucket's first real value; negative until then.
-  const age = new Float32Array(BUCKETS).fill(-1);
+  let room: { t: number; db: number }[] = [];
+  let lastRoom: number | null = null;
+  let held: number | null = null;
+  let clock = 0;
+  let warm = 0;
+  let slow: number | null = null;
+  let fast: number | null = null;
+  let previous = 0;
+  let smooth = 0;
   let range = MIN_RANGE_DB;
 
   const track = ((levels: ArrayLike<number>, dt: number): Voice => {
-    const count = Math.min(BUCKETS, levels.length);
-    if (count === 0) return { level: 0, texture: 0 };
-    const above = new Float32Array(BUCKETS);
-    let peak = 0;
-    for (let i = 0; i < count; i++) {
-      // A mic opens with chunks of pure zeros, some buckets longer than others;
-      // a bucket's room starts at its first real value.
-      if (levels[i] <= 0.001) continue;
-      const db = decodeDb(levels[i]);
-      if (age[i] < 0) {
-        age[i] = 0;
-        floor[i] = db;
-        smooth[i] = 0;
-      }
-      const settling = age[i] < SETTLE_SECONDS;
-      age[i] += dt;
-      const d = db - floor[i];
-      if (d < 6 + 2.5 * wobble[i]) {
-        // Room noise: follow its mean both ways, and learn how much it wobbles.
-        const k = approach(dt, settling ? 0.15 : 1);
-        floor[i] += d * k;
-        wobble[i] += (Math.abs(d) - wobble[i]) * k;
-      } else {
-        // Sounds like speech: creep up only, in case the room got louder.
-        floor[i] += d * approach(dt, 30);
-      }
-      above[i] = Math.max(
-        0,
-        db - floor[i] - Math.max(MIN_GATE_DB, 2.5 * wobble[i]),
-      );
-      if (above[i] > peak) peak = above[i];
+    clock += dt;
+    if (levels.length === 0) return { level: 0, texture: 0 };
+    // A mic opens with chunks of pure zeros, some buckets longer than others;
+    // until every bucket carries sound, the room can't be read.
+    let power = 0;
+    for (let i = 0; i < levels.length; i++) {
+      if (levels[i] <= 0.001) return { level: 0, texture: 0 };
+      power += 10 ** (decodeDb(levels[i]) / 10);
     }
-    range += (peak - range) * approach(dt, peak > range ? 0.04 : 3.5);
-    const scale = Math.max(range, MIN_RANGE_DB);
+    const db = 10 * Math.log10(power);
+    warm += dt;
+    if (warm <= WARM_UP_SECONDS) return { level: 0, texture: 0 };
 
-    let sum = 0;
-    let loudest = 0;
-    let high = 0;
-    for (let i = 0; i < count; i++) {
-      const v = Math.min(1, above[i] / scale);
-      // Quick both ways, so syllables keep crisp edges instead of round lumps.
-      smooth[i] += (v - smooth[i]) * approach(dt, v > smooth[i] ? 0.015 : 0.03);
-      sum += smooth[i];
-      if (smooth[i] > loudest) loudest = smooth[i];
-      if (i >= 8 && smooth[i] > high) high = smooth[i];
+    slow = slow === null ? db : slow + (db - slow) * approach(dt, 0.05);
+    fast =
+      fast === null
+        ? db
+        : fast + (db - fast) * approach(dt, db > fast ? 0.01 : 0.03);
+    room.push({ t: clock, db: slow });
+    room = room.filter((r) => r.t > clock - ROOM_WINDOW_SECONDS);
+    let quietest = Infinity;
+    let loudest = -Infinity;
+    for (const r of room) {
+      if (r.db < quietest) quietest = r.db;
+      if (r.db > loudest) loudest = r.db;
     }
-    return {
-      level: Math.min(1, 0.5 * loudest + (0.8 * sum) / count),
-      texture: loudest > 0.02 ? high / loudest : 0,
-    };
+    // Down at once. Up slowly while the window holds speech (it swings), so a
+    // long stretch of talk without a pause doesn't become the room; quickly
+    // once the window is steady, which only a louder room is.
+    const steady = loudest - quietest < STEADY_DB;
+    held =
+      held === null || quietest < held
+        ? quietest
+        : held +
+          (quietest - held) * approach(dt, steady ? 0.5 : ROOM_RISE_SECONDS);
+    const floor = held;
+    lastRoom = floor;
+
+    const above = Math.max(0, fast - floor - MARGIN_DB);
+    range += (above - range) * approach(dt, above > range ? 0.04 : 3.5);
+    const v = Math.min(1, above / Math.max(range, MIN_RANGE_DB));
+    // Quick both ways, so syllables keep crisp edges instead of round lumps.
+    smooth += (v - smooth) * approach(dt, v > smooth ? 0.015 : 0.03);
+    const texture = Math.min(1, Math.abs(fast - previous) / 6);
+    previous = fast;
+    return { level: smooth, texture: smooth > 0.02 ? texture : 0 };
   }) as VoiceTracker;
 
   track.begin = () => {
-    age.fill(-1);
+    room = lastRoom === null ? [] : [{ t: clock, db: lastRoom }];
+    held = lastRoom;
+    warm = 0;
+    slow = null;
+    fast = null;
+    smooth = 0;
   };
   return track;
 }

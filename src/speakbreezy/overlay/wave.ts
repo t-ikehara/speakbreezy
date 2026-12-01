@@ -1,5 +1,5 @@
 // Draws the pill's voice on a canvas: a row of thin bars while recording,
-// settling into a smooth, calm shape once the speech is being read.
+// lining up at one even height once the speech is being read.
 import type { Voice } from "./levels";
 
 export type WaveState = "prep" | "rec" | "stt" | "llm";
@@ -31,7 +31,7 @@ const smoothstep = (v: number) => {
  */
 export const barHeight = (level: number, texture: number) =>
   (0.5 + 0.5 * Math.pow(level, 0.5)) *
-  (0.72 + 0.28 * texture) *
+  (0.85 + 0.15 * texture) *
   smoothstep((level - 0.06) / 0.14);
 
 const LINED_HEIGHT = 0.3;
@@ -108,7 +108,7 @@ export function createBarShaper() {
       return h;
     }
     holdLeft -= dt;
-    return holdLeft > 0 ? Math.max(h, held * 0.6) : h;
+    return holdLeft > 0 ? Math.max(h, held * 0.8) : h;
   };
   shape.reset = () => {
     held = 0;
@@ -123,11 +123,13 @@ export class VoiceWave {
   private sinceSample = 0;
   private interval = SAMPLE_SECONDS;
   private smoothed = 0;
+  private offset = 0;
 
   reset() {
     this.heights.fill(0);
     this.shaper.reset();
     this.sinceSample = 0;
+    this.offset = 0;
     this.smoothed = 0;
   }
 
@@ -204,12 +206,12 @@ export class VoiceWave {
         }, 0);
         return;
       }
-      bars(
-        (i) => this.heights[i],
-        Math.min(1, this.sinceSample / this.interval) * STEP,
-      );
+      this.offset = Math.min(1, this.sinceSample / this.interval) * STEP;
+      bars((i) => this.heights[i], this.offset);
       return;
     }
+    // After recording, the bars stay where the last glide left them.
+    const offset = this.offset;
 
     // Transcribing: a bright head reads the bars once, left to right, and the
     // bars it passed line up at one even, low height (silence stays a dot).
@@ -232,13 +234,15 @@ export class VoiceWave {
     bars(
       (i) => {
         const passed =
-          readHead === null ? 1 : smoothstep((readHead - xOf(i, 0)) / 12 + 0.5);
+          readHead === null
+            ? 1
+            : smoothstep((readHead - xOf(i, offset)) / 12 + 0.5);
         let h = this.heights[i] + (lined[i] - this.heights[i]) * passed;
         const word = lined[i] > 0 && TIDY[i] > 0 ? WORD_HEIGHT : 0;
         h += (word - h) * o.tidy;
         return h;
       },
-      0,
+      offset,
       pulse,
     );
 

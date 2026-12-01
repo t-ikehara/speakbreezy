@@ -16,7 +16,7 @@ import { noticeDisplay } from "@/lib/notices";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getLanguageDirection } from "@/lib/utils/rtl";
 import { toUpstreamLevel } from "@/speakbreezy/overlay/levels";
-import { SpeakPill } from "@/speakbreezy/overlay/SpeakPill";
+import { beginVoice, SpeakPill } from "@/speakbreezy/overlay/SpeakPill";
 
 type OverlayState =
   | "recording"
@@ -109,6 +109,7 @@ const RecordingOverlay: React.FC = () => {
         // recording-ready while the awaits below are in flight; resetting after
         // them would overwrite that event and leave the overlay stuck arming.
         if (overlayState === "recording" || overlayState === "streaming") {
+          beginVoice();
           setCaptureReady(false);
           smoothedLevelsRef.current = Array(16).fill(0);
           setLevels(Array(WAVE_BARS).fill(0));

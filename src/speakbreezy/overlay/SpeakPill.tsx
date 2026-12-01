@@ -25,9 +25,14 @@ const MAX_WIDTH = 320;
 
 const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
-// Kept for the app's life so the speech range carries over; each recording
-// finds its room noise again (`begin`), in case the mic changed.
+// Kept for the app's life so the room and speech range carry over.
 const trackVoice = createVoiceTracker();
+
+/**
+ * Call as a recording's overlay is asked for, before anything awaits, so the
+ * first levels of the session are already read against a fresh start.
+ */
+export const beginVoice = () => trackVoice.begin();
 
 export interface SpeakPillProps {
   visible: boolean;
@@ -99,7 +104,10 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
   onDismiss,
 }) => {
   const mode: Mode = "text";
-  const pillState = pillStateOf(state, captureReady, notice);
+  // While hiding, keep the face that was shown, so it fades out unchanged.
+  const shownRef = useRef<PillState>("prep");
+  if (visible) shownRef.current = pillStateOf(state, captureReady, notice);
+  const pillState = shownRef.current;
   const hasMessage = showsMessage(pillState);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -114,15 +122,12 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
   );
   const reducedRef = useRef(reducedMotion);
 
-  const startSession = () => {
-    waveRef.current.reset();
-    trackVoice.begin();
-  };
-
   // A session that follows a notice without hiding still starts fresh.
   if (stateRef.current !== pillState) {
     const recording = (s: PillState) => s === "prep" || s === "rec";
-    if (recording(pillState) && !recording(stateRef.current)) startSession();
+    if (recording(pillState) && !recording(stateRef.current)) {
+      waveRef.current.reset();
+    }
     stateRef.current = pillState;
     stateStartRef.current = performance.now();
   }
@@ -131,7 +136,6 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
   useLayoutEffect(() => {
     if (!visible) return;
     waveRef.current.reset();
-    trackVoice.begin();
     stateStartRef.current = performance.now();
   }, [visible]);
 

@@ -6,7 +6,7 @@ import {
   toUpstreamLevel,
   type VoiceTracker,
 } from "./levels";
-import { barHeight } from "./wave";
+import { createBarShaper } from "./wave";
 
 // The visualizer's buckets (sink.rs / visualizer.rs): a 512-point FFT at 16kHz,
 // 400–4000 Hz split on a squared scale, so the low buckets are one or two bins.
@@ -19,7 +19,6 @@ const BINS = Array.from({ length: 16 }, (_, b) => {
 const encode = (db: number) =>
   Math.min(1, Math.max(0, (db - LEVEL_DB_FLOOR) / -LEVEL_DB_FLOOR));
 
-// A steady seed so every run sees the same noise.
 let seed = 7;
 const random = () => {
   seed = (seed * 16807) % 2147483647;
@@ -29,7 +28,7 @@ const random = () => {
 const binPower = (db: number) =>
   -Math.log(1 - random() * 0.999999) * 10 ** (db / 10);
 
-/** One mic-level event: room noise, plus speech if given, per bucket. */
+/** One mic-level event: room noise, plus speech at `speechDb` if given. */
 const frame = (roomDb: number, speechDb: number | null) => {
   const levels = BINS.map((bins, b) => {
     let power = 0;
@@ -47,108 +46,165 @@ const frame = (roomDb: number, speechDb: number | null) => {
   );
 };
 
-// Events arrive every 32–64 ms. What counts is the bar the pill draws:
-// `moving` is how often a visible bar (over a fifth of the height) stands.
-const run = (
-  track: VoiceTracker,
-  roomDb: number,
-  speechDb: number | null,
-  seconds: number,
-) => {
-  const bars: number[] = [];
-  for (let t = 0; t < seconds; ) {
-    const dt = 0.032 + random() * 0.032;
-    t += dt;
-    const voice = track(frame(roomDb, speechDb), dt);
-    bars.push(barHeight(voice.level, voice.texture));
-  }
-  return {
-    moving: bars.filter((h) => h > 0.2).length / bars.length,
-    mean: bars.reduce((a, b) => a + b, 0) / bars.length,
+/**
+ * Speech as it comes: syllables of 0.1–0.2 s, each a peak that fades, with
+ * short gaps between some; `peakDb` is a syllable's loudest moment.
+ */
+const syllables = (peakDb: number) => {
+  let left = 0;
+  let length = 0;
+  let gap = 0;
+  return (dt: number): number | null => {
+    if (left <= 0) {
+      if (gap > 0) {
+        gap -= dt;
+        return null;
+      }
+      length = 0.1 + random() * 0.1;
+      left = length;
+      gap = random() < 0.3 ? 0.05 + random() * 0.05 : 0;
+    }
+    left -= dt;
+    // Fades by up to 12 dB through the syllable.
+    return peakDb - 12 * (1 - left / length);
   };
 };
 
-// Room tone (about -48 dB in the visualizer) stays flat.
-{
-  const track = createVoiceTracker();
-  track.begin();
-  run(track, -48, null, 1);
-  const quiet = run(track, -48, null, 10);
-  assert.ok(quiet.moving < 0.01, `room tone moved the wave (${quiet.moving})`);
-  // Dictation (about -32 dB) fills it.
-  const speech = run(track, -48, -32, 1);
-  assert.ok(speech.mean > 0.5, `speech barely moved the wave (${speech.mean})`);
-  // Back to silence: it settles flat again.
-  run(track, -48, null, 1);
-  const after = run(track, -48, null, 3);
-  assert.ok(after.moving < 0.01, `the wave did not settle (${after.moving})`);
-}
-
-// A noisy room is flat too, once its noise is found.
-{
-  const track = createVoiceTracker();
-  track.begin();
-  run(track, -38, null, 1);
-  const noisy = run(track, -38, null, 10);
-  assert.ok(
-    noisy.moving < 0.01,
-    `a noisy room moved the wave (${noisy.moving})`,
-  );
-}
-
-// A quiet built-in mic still moves it.
-{
-  const track = createVoiceTracker();
-  track.begin();
-  run(track, -56, null, 2);
-  const quiet = run(track, -56, -44, 1);
-  assert.ok(
-    quiet.mean > 0.4,
-    `quiet speech barely moved the wave (${quiet.mean})`,
-  );
-}
-
-// A louder mic in the next recording: the room is found again at once.
-{
-  const track = createVoiceTracker();
-  track.begin();
-  run(track, -62, null, 5);
-  track.begin();
-  run(track, -44, null, 0.5);
-  const louder = run(track, -44, null, 5);
-  assert.ok(
-    louder.moving < 0.01,
-    `a louder mic's room moved the wave (${louder.moving})`,
-  );
-}
-
-// The mic measured on 2026-12-02: room near -105, speech around -75. A mic
-// opens with chunks of pure zeros, the high buckets for longer; the room is
-// not those, so the first real values don't read as speech.
-{
-  const track = createVoiceTracker();
-  track.begin();
-  const feed = (levels: number[], seconds: number) => {
-    const out: number[] = [];
-    for (let t = 0; t < seconds; t += 0.035)
-      out.push(track(levels, 0.035).level);
-    return out;
+/** Bars the pill would draw for `seconds` of room noise, with speech if given. */
+const run = (
+  track: VoiceTracker,
+  roomDb: number,
+  speechPeakDb: number | null,
+  seconds: number,
+) => {
+  const shape = createBarShaper();
+  const voice = speechPeakDb === null ? null : syllables(speechPeakDb);
+  const bars: number[] = [];
+  for (let t = 0; t < seconds; ) {
+    const dt = 0.032 + random() * 0.008;
+    t += dt;
+    const speech = voice ? voice(dt) : null;
+    const v = track(frame(roomDb, speech), dt);
+    bars.push(shape(v, dt));
+  }
+  return {
+    /** How often a visible bar (over a fifth of the height) stands. */
+    moving: bars.filter((h) => h > 0.2).length / bars.length,
+    /** How often a bar stands at half the height or more. */
+    tall: bars.filter((h) => h >= 0.5).length / bars.length,
   };
-  feed(new Array(16).fill(0), 0.3);
-  feed(
-    frame(-105, null).map((v, i) => (i < 6 ? v : 0)),
-    0.2,
-  );
-  const opening = run(track, -105, null, 10);
-  assert.ok(
-    opening.moving < 0.01,
-    `the mic's opening moved the wave (${opening.moving})`,
-  );
-  const speech = run(track, -105, -75, 1);
-  assert.ok(
-    speech.mean > 0.4,
-    `the measured mic's speech barely moved the wave (${speech.mean})`,
-  );
+};
+const zeros = new Array(16).fill(0);
+const opening = (track: VoiceTracker, roomDb: number) => {
+  // A mic opens with pure zeros, then the high buckets come in last.
+  for (let t = 0; t < 0.3; t += 0.035) track(zeros, 0.035);
+  for (let t = 0; t < 0.2; t += 0.035)
+    track(
+      frame(roomDb, null).map((v, i) => (i < 6 ? v : 0)),
+      0.035,
+    );
+};
+
+const SEEDS = [1, 7, 42, 99, 1234];
+for (const s of SEEDS) {
+  seed = s;
+  // Rooms stay flat: a measured quiet mic, a usual room, a noisy room.
+  for (const roomDb of [-105, -48, -38]) {
+    const track = createVoiceTracker();
+    track.begin();
+    opening(track, roomDb);
+    const quiet = run(track, roomDb, null, 10);
+    assert.ok(
+      quiet.moving < 0.01,
+      `seed ${s}: room ${roomDb} moved the wave (${quiet.moving})`,
+    );
+  }
+
+  // Talking on and on, quietly (12 dB over the room) or loud (30 dB): it
+  // stays tall second after second, and never learns the voice as the room.
+  for (const [roomDb, peakDb] of [
+    [-105, -90],
+    [-105, -75],
+    [-56, -44],
+  ]) {
+    const track = createVoiceTracker();
+    track.begin();
+    opening(track, roomDb);
+    run(track, roomDb, null, 1);
+    for (let second = 0; second < 6; second++) {
+      const talk = run(track, roomDb, peakDb, 1);
+      assert.ok(
+        talk.tall > 0.5,
+        `seed ${s}: ${peakDb} over ${roomDb}, second ${second}: ${talk.tall}`,
+      );
+    }
+    // Speak and pause, again and again.
+    for (let round = 0; round < 5; round++) {
+      const talk = run(track, roomDb, peakDb, 1.5);
+      assert.ok(
+        talk.tall > 0.5,
+        `seed ${s}: ${peakDb} over ${roomDb}, round ${round}: ${talk.tall}`,
+      );
+      run(track, roomDb, null, 0.4);
+    }
+    // Then silence: flat again.
+    run(track, roomDb, null, 1);
+    const after = run(track, roomDb, null, 3);
+    assert.ok(
+      after.moving < 0.01,
+      `seed ${s}: did not settle (${after.moving})`,
+    );
+  }
+
+  // Talking from the very first moment of a recording.
+  {
+    const track = createVoiceTracker();
+    // The first recording ever: no room known yet, so the first pause finds it.
+    track.begin();
+    opening(track, -105);
+    run(track, -105, -80, 2);
+    run(track, -105, null, 0.6);
+    const second = run(track, -105, -80, 2);
+    assert.ok(
+      second.tall > 0.5,
+      `seed ${s}: after the first pause ${second.tall}`,
+    );
+    // The next recording starts from the room it knows: the first words show.
+    track.begin();
+    opening(track, -105);
+    const first = run(track, -105, -80, 2);
+    assert.ok(first.tall > 0.5, `seed ${s}: first words ${first.tall}`);
+  }
+
+  // A mic that ramps up from far below the room: flat once it settles.
+  {
+    const track = createVoiceTracker();
+    track.begin();
+    track(frame(-135, null), 0.035);
+    track(frame(-125, null), 0.035);
+    run(track, -105, null, 0.5);
+    const quiet = run(track, -105, null, 8);
+    assert.ok(
+      quiet.moving < 0.01,
+      `seed ${s}: a ramping mic moved (${quiet.moving})`,
+    );
+  }
+
+  // A louder mic in the next recording: its steady room takes over within the window.
+  {
+    const track = createVoiceTracker();
+    track.begin();
+    opening(track, -62);
+    run(track, -62, null, 3);
+    track.begin();
+    opening(track, -44);
+    run(track, -44, null, 5);
+    const louder = run(track, -44, null, 5);
+    assert.ok(
+      louder.moving < 0.01,
+      `seed ${s}: a louder mic moved (${louder.moving})`,
+    );
+  }
 }
 
 // The Live panel keeps upstream's mapping: room tone ~0.77, dictation clipped at 1.

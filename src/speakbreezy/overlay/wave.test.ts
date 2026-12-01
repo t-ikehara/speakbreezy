@@ -5,7 +5,7 @@ import { barHeight, createBarShaper, lineUp } from "./wave";
 assert.equal(barHeight(0, 0), 0);
 assert.equal(barHeight(0.06, 1), 0);
 for (const level of [0.2, 0.5, 1]) {
-  assert.ok(barHeight(level, 0) >= 0.5 * 0.72 * 0.99, `level ${level}`);
+  assert.ok(barHeight(level, 0) >= 0.5, `level ${level}`);
 }
 // A faint blip only grows a little.
 assert.ok(barHeight(0.1, 1) < 0.3);
