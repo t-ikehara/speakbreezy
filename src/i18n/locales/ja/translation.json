@@ -466,6 +466,10 @@
       }
     },
     "advanced": {
+      "keepRecordings": {
+        "label": "録音を保存する",
+        "description": "録音ごとの音声を履歴と一緒に保存します（テストセット用）。オフのときは文字だけを残します。"
+      },
       "groups": {
         "app": "アプリ",
         "output": "出力",

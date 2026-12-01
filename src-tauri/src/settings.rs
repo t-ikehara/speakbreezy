@@ -475,6 +475,10 @@ pub struct AppSettings {
     pub history_limit: usize,
     #[serde(default = "default_recording_retention_period")]
     pub recording_retention_period: RecordingRetentionPeriod,
+    /// SpeakBreezy: write each recording's WAV (for a regression test set).
+    /// Off by default: only the text goes into history (`speakbreezy::recordings`).
+    #[serde(default)]
+    pub keep_recordings: bool,
     #[serde(default)]
     pub paste_method: PasteMethod,
     #[serde(default)]
@@ -695,7 +699,7 @@ fn default_history_limit() -> usize {
 }
 
 fn default_recording_retention_period() -> RecordingRetentionPeriod {
-    RecordingRetentionPeriod::PreserveLimit
+    crate::speakbreezy::recordings::DEFAULT_HISTORY_RETENTION
 }
 
 fn default_audio_feedback_volume() -> f32 {
@@ -1039,6 +1043,7 @@ pub fn get_default_settings() -> AppSettings {
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),
         recording_retention_period: default_recording_retention_period(),
+        keep_recordings: false,
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),
