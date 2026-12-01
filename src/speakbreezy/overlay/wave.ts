@@ -8,9 +8,9 @@ export const WAVE_WIDTH = 120;
 export const WAVE_HEIGHT = 22;
 /** `mic-level` is computed per 512 samples at 16kHz, so it arrives every 32–40ms. */
 const SAMPLE_SECONDS = 0.036;
-/** One bar per sample: 3px apart, so the row holds about 1.5 seconds. */
-const STEP = 3;
-const BAR_WIDTH = 1.6;
+/** One bar per sample: 4px apart, so the row holds about a second. */
+const STEP = 4;
+const BAR_WIDTH = 2;
 const COUNT = Math.floor(WAVE_WIDTH / STEP) + 1;
 const READ_SECONDS = 1.2;
 
@@ -28,15 +28,15 @@ const smoothstep = (v: number) => {
 export const MAX_BAR = 0.7;
 
 /**
- * A bar's height, 0 to MAX_BAR. Lightly compressed (power 0.7, as VoiceInk
- * does), so a voice's rise and fall still shows, and nudged by how much the
- * sound just changed, so neighbouring bars differ. Silence stays a dot.
+ * A bar's height, 0 to MAX_BAR. Not compressed, so quieter syllables stay low
+ * and now and then drop to a dot mid-speech, and scaled by how much the sound
+ * just changed (half to full), so neighbouring bars differ. Silence is a dot.
  */
 export const barHeight = (level: number, texture: number) =>
-  Math.pow(level, 0.7) * MAX_BAR * (0.7 + 0.3 * texture);
+  level * MAX_BAR * (0.5 + 0.5 * texture);
 
 /** A bar at least this tall carried voice. */
-const VOICED = 0.08;
+const VOICED = 0.04;
 const LINED_HEIGHT = 0.25;
 const WORD_HEIGHT = 0.35;
 

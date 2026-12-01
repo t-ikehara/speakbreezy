@@ -117,12 +117,13 @@ for (const s of SEEDS) {
     );
   }
 
-  // Talking on and on, quietly (12 dB over the room) or loud (30 dB): it
-  // keeps showing second after second, and never learns the voice as the room.
-  for (const [roomDb, peakDb] of [
-    [-105, -90],
-    [-105, -75],
-    [-56, -44],
+  // Talking on and on, quietly (12–15 dB over the room) or at a usual level
+  // (30 dB): it keeps showing second after second, and never learns the voice
+  // as the room. Quieter syllables are meant to drop out more often.
+  for (const [roomDb, peakDb, shows] of [
+    [-105, -90, 0.2],
+    [-105, -75, 0.5],
+    [-56, -44, 0.2],
   ]) {
     const track = createVoiceTracker();
     track.begin();
@@ -131,7 +132,7 @@ for (const s of SEEDS) {
     for (let second = 0; second < 6; second++) {
       const talk = run(track, roomDb, peakDb, 1);
       assert.ok(
-        talk.moving > 0.4,
+        talk.moving > shows,
         `seed ${s}: ${peakDb} over ${roomDb}, second ${second}: ${talk.moving}`,
       );
     }
@@ -139,7 +140,7 @@ for (const s of SEEDS) {
     for (let round = 0; round < 5; round++) {
       const talk = run(track, roomDb, peakDb, 1.5);
       assert.ok(
-        talk.moving > 0.4,
+        talk.moving > shows,
         `seed ${s}: ${peakDb} over ${roomDb}, round ${round}: ${talk.moving}`,
       );
       run(track, roomDb, null, 0.4);

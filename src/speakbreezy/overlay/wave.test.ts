@@ -15,10 +15,10 @@ for (let level = 0; level <= 1; level += 0.1) {
 for (let level = 0.1; level < 1; level += 0.1) {
   assert.ok(barHeight(level + 0.1, 0) > barHeight(level, 0), `level ${level}`);
 }
-// Lightly compressed: half the level is well over half the height.
-assert.ok(barHeight(0.5, 1) > 0.55 * MAX_BAR);
-// A changing sound makes a bar taller than a steady one, so neighbours differ.
-assert.ok(barHeight(0.6, 1) > barHeight(0.6, 0) * 1.3);
+// Not compressed: quieter syllables stay low (half the level, half the height).
+assert.ok(Math.abs(barHeight(0.5, 1) - 0.5 * MAX_BAR) < 1e-9);
+// A changing sound makes a bar up to twice as tall, so neighbours differ.
+assert.ok(barHeight(0.6, 1) > barHeight(0.6, 0) * 1.9);
 
 // Lining up: voiced bars at one height, gaps of up to two bars filled,
 // longer silence left as dots.
