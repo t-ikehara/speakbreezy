@@ -5,6 +5,7 @@
 
 pub mod focus;
 pub mod replacements;
+pub mod target;
 
 use std::collections::HashMap;
 

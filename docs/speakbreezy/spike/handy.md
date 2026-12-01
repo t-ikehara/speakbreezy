@@ -59,6 +59,7 @@
 - Whisper でカスタム単語を入れると、`useAuth`・`Authorization`・`GitHub Actions`・`Tailwind CSS` が正しくなった。一方で、悪くなった語もある：`feature/login` が「featureスラッシュログイン」から「feature.com.login」に、`Header.tsx` が「ヘッダーTSX」から「Headder TSX」に変わった〔HD-066 実験・確認済み〕
 - カスタム単語を入れても直らなかった語：`Claude Code`（クロードコード）、`CLAUDE.md`（cloud.md）、`scripts`（スクリプツ）、`format`（フォーマット）、`components`（コンポーネンツ）、`Node 20`（Node20）。`Claude Code` と `CLAUDE.md` はカスタム単語に入れていたのに出なかった。置換ルール（Phase 1・2）で直す対象になる〔HD-067 実験・確認済み〕
 - 日本語のフィラー「えっと」「ええ」は、Handy のフィラー削除（オン）では消えなかった（Fun-ASR の結果に残った）。Whisper は、モデル自身がフィラーを書かなかった。言い直し（T09「明日、いや、明後日に」）は、どの条件でもそのまま残った〔HD-068 実験・確認済み〕
+- モデルの言語が「自動」のまま、Whisper Large v3 Turbo で「テストで話しています」と話すと、「Testo de hanašte jimás.」と書かれたことがある（短い発話。チェコ語などと判定されたとみられる）。言語を日本語に固定すると避けられる見込み（2026-12-01、利用者）〔HD-085 実験・確認済み〕
 - 「使用する言語」で日本語を選ぶと、設定ファイルでは `spoken_languages: ["ja"]` になり、`selected_language` は `auto` のまま。ログでは Whisper に言語を指定せずに渡し（`language=None`）、モデルが ja と判定した〔HD-069 実験・確認済み〕
 - 速さの内訳（ログ。Whisper、カスタム単語あり）〔HD-070 実験・確認済み〕
 

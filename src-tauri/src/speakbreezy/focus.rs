@@ -7,7 +7,8 @@ use std::sync::{Mutex, PoisonError};
 use log::info;
 use tauri::AppHandle;
 
-use crate::clipboard::{self, PasteOutcome};
+use super::target;
+use crate::clipboard::{self, PasteOutcome, PastePlan};
 use crate::settings::PasteMethod;
 
 /// A top-level window, as its handle's value.
@@ -42,17 +43,40 @@ fn guard(
     guarded: bool,
     paste_method: PasteMethod,
     started: Option<WindowId>,
-    now: impl FnOnce() -> Option<WindowId>,
+    now: Option<WindowId>,
 ) -> bool {
     if !guarded || !clipboard::sends_keys(paste_method) {
         return false;
     }
-    let now = now();
     let copy = should_copy_instead(started, now);
     if copy {
         info!("Focus moved since recording started ({started:?} -> {now:?}); copying instead of pasting");
     }
     copy
+}
+
+/// What to do with `text`: copy it if the focus moved, or else paste it in
+/// the form and with the keys the focused window takes (`target`).
+fn plan(
+    guarded: bool,
+    configured: PasteMethod,
+    text: String,
+    started: Option<WindowId>,
+    now: Option<WindowId>,
+    process_of: impl FnOnce(WindowId) -> Option<String>,
+) -> PastePlan {
+    if guard(guarded, configured, started, now) {
+        return PastePlan::CopyInstead(text);
+    }
+    let process = now.and_then(process_of);
+    let paste_method = target::paste_method_for(process.as_deref(), configured);
+    info!(
+        "Pasting into {} with {paste_method:?} (terminal: {})",
+        process.as_deref().unwrap_or("an unknown process"),
+        target::is_terminal(process.as_deref())
+    );
+    let text = target::text_for(text, process.as_deref(), paste_method);
+    PastePlan::Paste { text, paste_method }
 }
 
 /// Pastes `text` if the focus is where the recording started, or else copies
@@ -62,10 +86,17 @@ fn guard(
 pub fn paste_to_target(
     text: String,
     app: AppHandle,
-    target: Option<WindowId>,
+    started: Option<WindowId>,
 ) -> Result<PasteOutcome, String> {
-    clipboard::paste(text, app, |settings| {
-        guard(GUARDED, settings.paste_method, target, foreground_window)
+    clipboard::paste(text, app, |settings, text| {
+        plan(
+            GUARDED,
+            settings.paste_method,
+            text,
+            started,
+            foreground_window(),
+            target::process_name,
+        )
     })
 }
 
@@ -116,17 +147,91 @@ mod tests {
             PasteMethod::ShiftInsert,
             PasteMethod::Direct,
         ] {
-            assert!(guard(true, method, Some(1), || Some(2)), "{method:?}");
-            assert!(!guard(true, method, Some(1), || Some(1)), "{method:?}");
+            assert!(guard(true, method, Some(1), Some(2)), "{method:?}");
+            assert!(!guard(true, method, Some(1), Some(1)), "{method:?}");
         }
     }
 
     #[test]
     fn methods_without_keys_and_other_platforms_paste_as_before() {
         for method in [PasteMethod::None, PasteMethod::ExternalScript] {
-            assert!(!guard(true, method, Some(1), || Some(2)), "{method:?}");
+            assert!(!guard(true, method, Some(1), Some(2)), "{method:?}");
         }
-        assert!(!guard(false, PasteMethod::CtrlV, None, || None));
+        assert!(!guard(false, PasteMethod::CtrlV, None, None));
+    }
+
+    fn process(name: &'static str) -> impl FnOnce(WindowId) -> Option<String> {
+        move |_| Some(name.to_string())
+    }
+
+    #[test]
+    fn a_moved_focus_copies_the_text_as_spoken() {
+        let plan = plan(
+            true,
+            PasteMethod::CtrlV,
+            "a\nb".into(),
+            Some(1),
+            Some(2),
+            process("mintty.exe"),
+        );
+        assert_eq!(plan, PastePlan::CopyInstead("a\nb".into()));
+    }
+
+    #[test]
+    fn mintty_gets_one_line_with_shift_insert() {
+        let plan = plan(
+            true,
+            PasteMethod::CtrlV,
+            "a\nb".into(),
+            Some(1),
+            Some(1),
+            process("mintty.exe"),
+        );
+        assert_eq!(
+            plan,
+            PastePlan::Paste {
+                text: "a b".into(),
+                paste_method: PasteMethod::ShiftInsert
+            }
+        );
+    }
+
+    #[test]
+    fn windows_terminal_gets_one_line_with_the_configured_keys() {
+        let plan = plan(
+            true,
+            PasteMethod::CtrlV,
+            "a\nb".into(),
+            Some(1),
+            Some(1),
+            process("windowsterminal.exe"),
+        );
+        assert_eq!(
+            plan,
+            PastePlan::Paste {
+                text: "a b".into(),
+                paste_method: PasteMethod::CtrlV
+            }
+        );
+    }
+
+    #[test]
+    fn typing_never_presses_return_even_where_focus_is_unknown() {
+        let plan = plan(
+            false,
+            PasteMethod::Direct,
+            "a\nb".into(),
+            None,
+            None,
+            |_| None,
+        );
+        assert_eq!(
+            plan,
+            PastePlan::Paste {
+                text: "a b".into(),
+                paste_method: PasteMethod::Direct
+            }
+        );
     }
 
     #[test]
