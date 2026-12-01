@@ -19,13 +19,19 @@ const TERMINALS: &[&str] = &[
     "cmd.exe",
     "powershell.exe",
     "pwsh.exe",
+    "bash.exe",
+    "wsl.exe",
+    "ssh.exe",
     "mintty.exe",
     "alacritty.exe",
     "wezterm-gui.exe",
+    "conemu64.exe",
+    "conemu.exe",
+    "putty.exe",
 ];
 
 /// Terminals that paste with Shift+Insert instead of Ctrl+V.
-const SHIFT_INSERT_TERMINALS: &[&str] = &["mintty.exe"];
+const SHIFT_INSERT_TERMINALS: &[&str] = &["mintty.exe", "putty.exe"];
 
 pub fn is_terminal(process: Option<&str>) -> bool {
     process.is_some_and(|p| TERMINALS.contains(&p))
@@ -53,7 +59,7 @@ pub fn text_for(text: String, process: Option<&str>, paste_method: PasteMethod) 
 
 /// A run of line breaks, with the spaces and tabs around it.
 static LINE_BREAKS: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"[ \t]*(?:\r\n|[\r\n\x0B\x0C\x{85}\x{2028}\x{2029}])+[ \t]*")
+    Regex::new(r"(?:[ \t]*(?:\r\n|[\r\n\x0B\x0C\x{85}\x{2028}\x{2029}]))+[ \t]*")
         .expect("the line break pattern is valid")
 });
 
@@ -131,6 +137,8 @@ mod tests {
             ("一行目\n二行目", "一行目 二行目"),
             ("a\r\nb\rc", "a b c"),
             ("a  \n\n\t b", "a b"),
+            ("a\n \nb", "a b"),
+            ("a \t\n\t \n b", "a b"),
             ("a\u{2028}b\u{2029}c\u{85}d", "a b c d"),
             ("\nfront and back\n", "front and back"),
             ("no break", "no break"),
@@ -148,6 +156,8 @@ mod tests {
             "mintty.exe",
             "pwsh.exe",
             "conhost.exe",
+            "bash.exe",
+            "putty.exe",
         ] {
             assert_eq!(
                 text_for("a\nb".into(), Some(process), PasteMethod::CtrlV),
@@ -171,8 +181,12 @@ mod tests {
     #[test]
     fn typed_text_never_carries_a_line_break() {
         for process in [Some("notepad.exe"), Some("code.exe"), None] {
-            let typed = text_for("a\nb\r\nc\rd".into(), process, PasteMethod::Direct);
-            assert!(!typed.contains(['\n', '\r']), "{process:?}: {typed:?}");
+            let spoken = "a\nb\r\nc\rd\u{85}e\u{2028}f\u{2029}g\u{b}h\u{c}i";
+            let typed = text_for(spoken.into(), process, PasteMethod::Direct);
+            let breaks = [
+                '\n', '\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{b}', '\u{c}',
+            ];
+            assert!(!typed.contains(breaks), "{process:?}: {typed:?}");
         }
     }
 
@@ -194,6 +208,10 @@ mod tests {
         assert_eq!(
             paste_method_for(mintty, PasteMethod::None),
             PasteMethod::None
+        );
+        assert_eq!(
+            paste_method_for(Some("putty.exe"), PasteMethod::CtrlV),
+            PasteMethod::ShiftInsert
         );
     }
 
