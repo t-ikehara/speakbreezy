@@ -466,6 +466,10 @@
       }
     },
     "advanced": {
+      "keepRecordings": {
+        "label": "Keep Recordings",
+        "description": "Save the audio of each recording with its history entry, to build a test set. Off: only the text is kept. Saved audio is deleted with its entry when history expires; star an entry to keep it."
+      },
       "groups": {
         "app": "앱",
         "output": "출력",

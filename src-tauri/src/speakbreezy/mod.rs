@@ -4,6 +4,7 @@
 //! read at runtime with `app.package_info().name`.
 
 pub mod focus;
+pub mod recordings;
 pub mod replacements;
 pub mod target;
 
