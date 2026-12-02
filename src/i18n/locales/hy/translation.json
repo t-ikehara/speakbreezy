@@ -1149,7 +1149,7 @@
         "experimental": "Still being built. Turn on experimental features under App > Development to try it.",
         "keeps": "Not sent",
         "keepsAudio": "Audio",
-        "keepsFiles": "Code and file contents",
+        "keepsFiles": "Code and file contents (except what you write into the instructions)",
         "keepsTarget": "Text in the target field",
         "failNote": "If correction fails (wrong key, timeout), the uncorrected text is still pasted, so it shows as a warning, not a failure."
       },
