@@ -1,23 +1,31 @@
-//! The user's replacement rules (`user/replacements.csv` in the app data
-//! folder) and Japanese filler removal, applied to a transcription right after
-//! it comes back and before post-processing (docs/speakbreezy/02-architecture.md).
+//! Replacement rules in layers (project, then the user's, then the standard
+//! ones bundled with the app) and Japanese filler removal, applied to a
+//! transcription right after it comes back and before post-processing
+//! (docs/speakbreezy/02-architecture.md, "置換ルールの適用規則").
 
+use std::collections::HashMap;
 use std::fs;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use log::{info, warn};
 use once_cell::sync::Lazy;
 use regex::{Captures, Regex};
-use tauri::AppHandle;
+use tauri::path::BaseDirectory;
+use tauri::{AppHandle, Manager};
 
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::settings::get_settings;
 
 /// Where the user's rules live, under the app data folder.
 const USER_RULES_FILE: &str = "user/replacements.csv";
+
+/// The standard rules bundled with the app, and how the notice names them.
+const STANDARD_RULES_FILE: &str = "resources/speakbreezy/standard/replacements.csv";
+const STANDARD_RULES_LABEL: &str = "standard/replacements.csv";
 
 /// Which dictation mode a rule applies to (the `mode` column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,11 +39,24 @@ impl Mode {
     fn covers(self, mode: Mode) -> bool {
         self == Mode::Both || self == mode
     }
+
+    /// The modes left of `self` once `taken` is someone else's.
+    fn without(self, taken: Mode) -> Option<Mode> {
+        match (self, taken) {
+            (_, Mode::Both) => None,
+            (Mode::Both, Mode::Text) => Some(Mode::Command),
+            (Mode::Both, Mode::Command) => Some(Mode::Text),
+            (mode, taken) if mode == taken => None,
+            (mode, _) => Some(mode),
+        }
+    }
 }
 
 /// One readable row of `replacements.csv`.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Rule {
+    /// `from` as written: a lower layer's rule with the same one loses.
+    key: String,
     pattern: Regex,
     to: String,
     /// `regex` was false: `to` is inserted as written, `$1` and all.
@@ -138,6 +159,7 @@ impl Columns {
             .map(String::from)
             .collect();
         Some(Rule {
+            key: from.to_string(),
             pattern,
             to: to.to_string(),
             literal,
@@ -214,11 +236,39 @@ pub(crate) fn csv_records(content: &str) -> Vec<(usize, Option<Vec<String>>)> {
 }
 
 /// Applies, in order, the rules for `mode`.
-pub fn apply(rules: &[Rule], text: &str, mode: Mode) -> String {
+pub fn apply<'a>(rules: impl IntoIterator<Item = &'a Rule>, text: &str, mode: Mode) -> String {
     rules
-        .iter()
+        .into_iter()
         .filter(|rule| rule.mode.covers(mode))
         .fold(text.to_string(), |text, rule| apply_rule(rule, &text))
+}
+
+/// The rules of every layer, highest first (project, user, standard), in the
+/// order they apply: layer by layer, each in row order. Where a higher layer
+/// has a rule with the same `from`, the higher one wins for the modes it
+/// covers: a lower `both` rule under a higher `command` one is left for
+/// text mode only.
+pub fn merge_layers(layers: &[&[Rule]]) -> Vec<Rule> {
+    let mut merged: Vec<Rule> = Vec::new();
+    for layer in layers {
+        let higher: Vec<(String, Mode)> = merged
+            .iter()
+            .map(|rule| (rule.key.clone(), rule.mode))
+            .collect();
+        for rule in layer.iter() {
+            let left = higher
+                .iter()
+                .filter(|(key, _)| *key == rule.key)
+                .try_fold(rule.mode, |mode, (_, taken)| mode.without(*taken));
+            if let Some(mode) = left {
+                merged.push(Rule {
+                    mode,
+                    ..rule.clone()
+                });
+            }
+        }
+    }
+    merged
 }
 
 fn apply_rule(rule: &Rule, text: &str) -> String {
@@ -309,20 +359,15 @@ pub fn remove_japanese_fillers(text: &str) -> String {
     }
 }
 
-/// What a text-mode dictation pastes: the user's rules, then filler removal
-/// when the Remove Filler Words setting is on.
+/// What a text-mode dictation pastes: the rules of every layer, then filler
+/// removal when the Remove Filler Words setting is on.
 pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let rules = match crate::portable::resolve_app_data(app, USER_RULES_FILE) {
-        Ok(path) => user_rules(app, &path),
-        Err(e) => {
-            warn!("No app data folder for replacement rules: {e}");
-            Arc::default()
-        }
-    };
-    let replaced = apply(&rules, text, Mode::Text);
+    let layers = layer_rules(app);
+    let slices: Vec<&[Rule]> = layers.iter().map(|rules| rules.as_slice()).collect();
+    let replaced = apply(&merge_layers(&slices), text, Mode::Text);
     let filler_removal = get_settings(app).filler_word_removal_enabled;
     finish(replaced, filler_removal)
 }
@@ -344,17 +389,74 @@ fn finish(text: String, filler_removal: bool) -> String {
     }
 }
 
-/// The file the cached rules came from, as it was when read.
-struct Cache {
+/// Set once the missing standard file has been logged.
+static STANDARD_MISSING: AtomicBool = AtomicBool::new(false);
+
+/// A layer's file, as the notice names it.
+struct LayerFile {
+    label: &'static str,
     path: PathBuf,
-    stamp: Option<(Option<SystemTime>, u64)>,
-    rules: Arc<Vec<Rule>>,
 }
 
-static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+/// The layers' files, highest first. The project layer joins in front when a
+/// project can be chosen (03-roadmap.md, Phase 2).
+fn layer_files(app: &AppHandle) -> Vec<LayerFile> {
+    let mut files = Vec::new();
+    match crate::portable::resolve_app_data(app, USER_RULES_FILE) {
+        Ok(path) => files.push(LayerFile {
+            label: USER_RULES_FILE,
+            path,
+        }),
+        Err(e) => warn!("No app data folder for replacement rules: {e}"),
+    }
+    match app
+        .path()
+        .resolve(STANDARD_RULES_FILE, BaseDirectory::Resource)
+    {
+        Ok(path) => {
+            if !path.exists() && !STANDARD_MISSING.swap(true, Ordering::Relaxed) {
+                warn!(
+                    "The bundled standard replacement rules are missing: {}",
+                    path.display()
+                );
+            }
+            files.push(LayerFile {
+                label: STANDARD_RULES_LABEL,
+                path,
+            });
+        }
+        Err(e) => warn!("No resource folder for the standard replacement rules: {e}"),
+    }
+    files
+}
 
-/// The detail of the notice last raised about the file, so a file that keeps
-/// failing to open doesn't pop the same notice on every dictation.
+/// Each layer's rules, highest first. Reading the files reports skipped
+/// lines, or clears that report once none are left.
+fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
+    let mut problems = Vec::new();
+    let rules = layer_files(app)
+        .iter()
+        .map(|file| {
+            let (rules, problem) = file_rules(file);
+            problems.extend(problem);
+            rules
+        })
+        .collect();
+    report(app, (!problems.is_empty()).then(|| problems.join(" / ")));
+    rules
+}
+
+/// A file's rules as they were when read.
+struct Cache {
+    stamp: Option<(Option<SystemTime>, u64)>,
+    rules: Arc<Vec<Rule>>,
+    problem: Option<String>,
+}
+
+static CACHE: Lazy<Mutex<HashMap<PathBuf, Cache>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// The detail of the notice last raised, so a file that keeps failing to
+/// open doesn't pop the same notice on every dictation.
 static REPORTED: Mutex<Option<String>> = Mutex::new(None);
 
 fn report(app: &AppHandle, problem: Option<String>) {
@@ -376,49 +478,46 @@ fn report(app: &AppHandle, problem: Option<String>) {
     *reported = problem;
 }
 
-/// The rules in `path`, read again only when the file changed. Reading it
-/// reports skipped lines, or clears that report once none are left.
-fn user_rules(app: &AppHandle, path: &Path) -> Arc<Vec<Rule>> {
-    let stamp = fs::metadata(path)
+/// The rules in one layer's file, read again only when the file changed, and
+/// what to tell the user about it. A missing file has no rules.
+fn file_rules(file: &LayerFile) -> (Arc<Vec<Rule>>, Option<String>) {
+    let stamp = fs::metadata(&file.path)
         .ok()
         .map(|meta| (meta.modified().ok(), meta.len()));
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(cached) = cache.as_ref() {
-        if cached.path == path && cached.stamp == stamp {
-            return Arc::clone(&cached.rules);
+    if let Some(cached) = cache.get(&file.path) {
+        if cached.stamp == stamp {
+            return (Arc::clone(&cached.rules), cached.problem.clone());
         }
     }
-    let (rules, problem) = match stamp.map(|_| fs::read(path)) {
+    let (rules, problem) = match stamp.map(|_| fs::read(&file.path)) {
         None => (Vec::new(), None),
-        Some(Ok(bytes)) => rules_from_bytes(&file_name(path), bytes),
+        Some(Ok(bytes)) => rules_from_bytes(file.label, bytes),
         Some(Err(e)) => {
             // A file being saved can fail to open: keep the rules read before
             // and try again on the next dictation.
-            report(app, Some(format!("{}: {e}", file_name(path))));
-            return cache
-                .as_ref()
-                .filter(|cached| cached.path == path)
+            let problem = Some(format!("{}: {e}", file.label));
+            let rules = cache
+                .get(&file.path)
                 .map_or_else(Arc::default, |cached| Arc::clone(&cached.rules));
+            return (rules, problem);
         }
     };
     info!(
         "Loaded {} replacement rule(s) from {}",
         rules.len(),
-        path.display()
+        file.path.display()
     );
-    report(app, problem);
     let rules = Arc::new(rules);
-    *cache = Some(Cache {
-        path: path.to_path_buf(),
-        stamp,
-        rules: Arc::clone(&rules),
-    });
-    rules
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    cache.insert(
+        file.path.clone(),
+        Cache {
+            stamp,
+            rules: Arc::clone(&rules),
+            problem: problem.clone(),
+        },
+    );
+    (rules, problem)
 }
 
 /// The rules in a file's bytes, and what to tell the user if any were skipped.
@@ -503,6 +602,144 @@ mod tests {
     fn rules_apply_in_row_order() {
         let rows = "クロードコード,Claude Code,,,,\nClaude,Claude!,,,,\n";
         assert_eq!(text_mode(rows, "クロードコード"), "Claude! Code");
+    }
+
+    #[test]
+    fn a_higher_layer_wins_on_the_same_from() {
+        let project = rules("クロード,Claude P,,,,\n");
+        let user = rules("クロード,Claude U,,,,\nギット,Git,,,,\n");
+        let standard = rules("クロード,Claude S,,,,\nパイソン,Python,,,,\n");
+        let merged = merge_layers(&[&project, &user, &standard]);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(
+            apply(&merged, "クロードとギットとパイソン", Mode::Text),
+            "Claude PとGitとPython"
+        );
+        // Without the project layer, the user's rule wins over the standard one.
+        let merged = merge_layers(&[&user, &standard]);
+        assert_eq!(apply(&merged, "クロード", Mode::Text), "Claude U");
+    }
+
+    #[test]
+    fn the_same_from_is_compared_as_written() {
+        // Spaces count, as they do in the pattern; kana and kanji are distinct.
+        let user = rules("\" クロード \",Claude U,,,,\n");
+        let standard = rules("クロード,Claude S,,,,\nくろーど,Claude K,,,,\n");
+        let merged = merge_layers(&[&user, &standard]);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(apply(&merged, "クロード", Mode::Text), "Claude S");
+    }
+
+    #[test]
+    fn layers_apply_project_then_user_then_standard() {
+        let project = rules("a,b,,,,\n");
+        let user = rules("b,c,,,,\n");
+        let standard = rules("c,d,,,,\n");
+        // Each layer sees the text the one above it left.
+        assert_eq!(
+            apply(
+                &merge_layers(&[&project, &user, &standard]),
+                "a",
+                Mode::Text
+            ),
+            "d"
+        );
+        assert_eq!(
+            apply(
+                &merge_layers(&[&standard, &user, &project]),
+                "a",
+                Mode::Text
+            ),
+            "b"
+        );
+    }
+
+    #[test]
+    fn rows_in_one_layer_keep_their_order_and_duplicates() {
+        let user = rules("x,y,,,,\nx,z,,,,\ny,w,,,,\n");
+        let merged = merge_layers(&[&user]);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(apply(&merged, "x", Mode::Text), "w");
+    }
+
+    #[test]
+    fn mode_and_except_work_across_layers() {
+        let user = rules("ギット,Git,,command,,\n");
+        let standard = rules("ギット,ギット!,,both,,\nサーバー,Server,,,テストサーバー,\n");
+        let merged = merge_layers(&[&user, &standard]);
+        // The user's command-only rule takes command mode; text mode keeps
+        // the standard one.
+        assert_eq!(apply(&merged, "ギット", Mode::Text), "ギット!");
+        assert_eq!(apply(&merged, "ギット", Mode::Command), "Git");
+        assert_eq!(
+            apply(&merged, "テストサーバーとサーバー", Mode::Text),
+            "テストサーバーとServer"
+        );
+    }
+
+    #[test]
+    fn a_higher_rule_takes_only_its_own_modes() {
+        let both = rules("x,B,,both,,\n");
+        let text = rules("x,T,,text,,\n");
+        let command = rules("x,C,,command,,\n");
+        // A text rule above a both rule: the lower one is left for command mode.
+        let merged = merge_layers(&[&text, &both]);
+        assert_eq!(apply(&merged, "x", Mode::Text), "T");
+        assert_eq!(apply(&merged, "x", Mode::Command), "B");
+        // Text and command above it take every mode.
+        let merged = merge_layers(&[&text, &command, &both]);
+        assert_eq!(merged.len(), 2);
+        // A both rule above takes everything below it.
+        let merged = merge_layers(&[&both, &text, &command]);
+        assert_eq!(merged.len(), 1);
+        // A lower rule for another mode stays as it is.
+        let merged = merge_layers(&[&command, &text]);
+        assert_eq!(apply(&merged, "x", Mode::Text), "T");
+    }
+
+    /// A rules file in a folder that goes away with the returned guard.
+    fn temp_file() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("replacements.csv");
+        (dir, path)
+    }
+
+    #[test]
+    fn a_missing_file_has_no_rules_and_nothing_to_report() {
+        let (_dir, path) = temp_file();
+        let file = LayerFile {
+            label: "user/replacements.csv",
+            path,
+        };
+        let (rules, problem) = file_rules(&file);
+        assert!(rules.is_empty());
+        assert!(problem.is_none());
+    }
+
+    #[test]
+    fn a_changed_file_is_read_again() {
+        let (_dir, path) = temp_file();
+        let file = LayerFile {
+            label: "user/replacements.csv",
+            path: path.clone(),
+        };
+        fs::write(&path, format!("{HEADER}a,b,,,,\n")).unwrap();
+        assert_eq!(file_rules(&file).0.len(), 1);
+        fs::write(&path, format!("{HEADER}a,b,,,,\nc,d,,,,\n")).unwrap();
+        assert_eq!(file_rules(&file).0.len(), 2);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_reported_with_its_layer() {
+        let (_dir, path) = temp_file();
+        let file = LayerFile {
+            label: "standard/replacements.csv",
+            path: path.clone(),
+        };
+        fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
+        let (rules, problem) = file_rules(&file);
+        assert!(rules.is_empty());
+        assert!(problem.unwrap().starts_with("standard/replacements.csv: "));
     }
 
     #[test]
