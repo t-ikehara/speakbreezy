@@ -93,6 +93,7 @@ fn read_recording(path: &Path) -> Result<Vec<f32>, String> {
 
 struct Row {
     id: String,
+    expected: String,
     text: Option<String>,
     error: Option<String>,
     exact: usize,
@@ -146,6 +147,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
         let wav = audio_dir.join(format!("{}.wav", case.id));
         let mut row = Row {
             id: case.id.clone(),
+            expected: case.text.clone(),
             text: None,
             error: None,
             exact: 0,
@@ -192,6 +194,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
             .map(|r| {
                 serde_json::json!({
                     "id": r.id,
+                    "expected": r.expected,
                     "text": r.text,
                     "error": r.error,
                     "exact": r.exact,

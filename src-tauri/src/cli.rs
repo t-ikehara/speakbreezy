@@ -73,6 +73,6 @@ pub struct CliArgs {
 
     /// SpeakBreezy: the recordings for --regress (<id>.wav). Default: the
     /// CSV's folder + audio/int.
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", requires = "regress")]
     pub audio_dir: Option<PathBuf>,
 }
