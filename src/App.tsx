@@ -17,7 +17,10 @@ import SecureInputWarning from "./components/SecureInputWarning";
 // SpeakBreezy: our first-run setup (mocks/settings-v3.html).
 import { SetupFlow as OnboardingFlow } from "./speakbreezy/onboarding/SetupFlow";
 import { useSetupStore } from "./speakbreezy/onboarding/setupStore";
-import { useSwitchToStandard } from "./speakbreezy/onboarding/setupModels";
+import {
+  clearSetupPlan,
+  useSetupPlan,
+} from "./speakbreezy/onboarding/setupModels";
 import ModelMigration from "./components/onboarding/ModelMigration";
 import {
   ReplaceModel,
@@ -62,8 +65,8 @@ function App() {
   const [currentSection, setCurrentSection] = useState<SettingsPage>("home");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
   const { settings, updateSetting } = useSettings();
-  // The small model from setup gives way to the standard one when it lands.
-  useSwitchToStandard();
+  // Setup's model downloads carry on, and switch models, for as long as the app runs.
+  useSetupPlan();
   const direction = getLanguageDirection(i18n.language);
   const refreshAudioDevices = useSettingsStore(
     (state) => state.refreshAudioDevices,
@@ -225,6 +228,7 @@ function App() {
   const runOnboarding = () => {
     clearOnboardingProgress();
     useSetupStore.getState().clear();
+    clearSetupPlan();
     setOnboardingStep("flow");
   };
 

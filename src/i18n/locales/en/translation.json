@@ -1125,7 +1125,7 @@
       },
       "model": {
         "languages": "Languages you speak",
-        "shared": "Model files are shared with Handy. Deleting one here deletes it from Handy too.",
+        "shared": "Model files are shared with {{upstream}}. Deleting one here deletes it from {{upstream}} too.",
         "more": "GPU, time before unloading, language handling"
       },
       "rules": {
@@ -1198,7 +1198,8 @@
         "smallReady": "Small model ready",
         "standard": "Standard {{done}} / {{total}} MB",
         "ready": "{{name}} is ready",
-        "stopped": "The model download stopped"
+        "stopped": "The model download stopped. You can retry on the Model screen",
+        "using": "Using {{name}}"
       },
       "mic": {
         "title": "Choose your microphone",
@@ -1219,9 +1220,11 @@
       },
       "model": {
         "title": "Try it first with a small model",
+        "haveTitle": "A model is already here",
+        "haveSub": "{{name}} will be used. You can pick other models later in Settings, Language and model.",
+        "oneTitle": "Getting the model",
+        "oneSub": "The model that turns speech into text is downloading to this PC.",
         "sub": "The model that turns speech into text is downloading to this PC. The standard one is large, so you can try with a small one first. When the standard one is ready, the app switches to it.",
-        "stoppedTitle": "The model download stopped",
-        "stoppedSub": "Retry to start the download again.",
         "failedTitle": "Couldn't download",
         "failedBody": "Check that you're connected to the internet.",
         "retry": "Retry",
@@ -1237,6 +1240,7 @@
       },
       "key": {
         "title": "Your key to speak is",
+        "titleAfter": "",
         "sub": "Hold it to record while you hold. Tap it to record until you press it again.",
         "later": "You can change it later in Settings, Keys and modes."
       },
@@ -1260,7 +1264,7 @@
         "sub": "The app lives in the tray at the bottom right. Windows hides new icons under \"^\", so keep it where you can see it, to notice the recording dot and warnings.",
         "picture": "Dragging the icon from under \"^\" onto the taskbar",
         "step1": "Open \"^\" on the taskbar",
-        "step2": "Drag the SpeakBreezy icon onto the taskbar",
+        "step2": "Drag the Handy icon onto the taskbar",
         "windows": "You can also do it in Windows Settings",
         "windowsPath": "Personalization > Taskbar > Other system tray icons",
         "atLogin": "Start when you sign in",

@@ -1,12 +1,12 @@
 // First-run setup (mocks/settings-v3.html): microphone, model, key, try it,
-// and pinning the tray icon. Models download from the first screen on, and
-// the line at the bottom always shows how far they've got.
+// and pinning the tray icon. When no model is usable, models download from
+// the first screen on, and the line at the bottom shows how far they've got.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { commands, type ChineseScript } from "@/bindings";
 import { useOsType } from "@/hooks/useOsType";
 import { useSettings } from "@/hooks/useSettings";
-import { formatKeyCombination } from "@/lib/utils/keyboard";
+import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import {
   isChinese,
   suggestedLanguages,
@@ -19,7 +19,11 @@ import { MicrophoneSelector, ShortcutInput } from "@/components/settings";
 import { Permissions } from "@/components/onboarding/screens/Permissions";
 import { usePermissions } from "@/components/onboarding/usePermissions";
 import { useTryEngine } from "@/components/onboarding/useTryEngine";
-import type { OnboardingStep } from "@/components/onboarding/onboardingStore";
+import {
+  clearOnboardingProgress,
+  useOnboardingStore,
+  type OnboardingStep,
+} from "@/components/onboarding/onboardingStore";
 import { BrandMark } from "../BrandMark";
 import { Icon, KeyCap, Mark, ModeChip } from "../settings/marks";
 import { Band, Pledge, Pledges, Row, Section } from "../settings/parts";
@@ -34,6 +38,8 @@ interface SetupFlowProps {
   /** Called after the last screen, to show Settings. */
   onComplete: () => void;
 }
+
+type Models = ReturnType<typeof useSetupModels>;
 
 // The backend's chinese_script values, as upstream's Welcome saves them.
 const SCRIPT_SETTING: Record<ChineseScriptChoice, ChineseScript> = {
@@ -50,6 +56,12 @@ const FROM_UPSTREAM: Record<OnboardingStep, SetupStep> = {
   try: "try",
   done: "taskbar",
 };
+
+/** In a preview, setting rows can be seen but not used. */
+const Inert: React.FC<{ on: boolean; children: React.ReactNode }> = ({
+  on,
+  children,
+}) => (on ? <div {...{ inert: "" }}>{children}</div> : <>{children}</>);
 
 /* ---------- the frame every screen shares ---------- */
 
@@ -126,31 +138,40 @@ const Bar: React.FC<{ done: number; total: number; wide?: boolean }> = ({
   );
 };
 
-/** The line at the bottom: what's downloading behind the screens. */
-const Background: React.FC<{ models: ReturnType<typeof useSetupModels> }> = ({
-  models,
-}) => {
+const Line: React.FC<{ mark: "ok" | "busy" | "fail"; children: string }> = ({
+  mark,
+  children,
+}) => (
+  <p className="flex items-center gap-2 text-text">
+    <Mark kind={mark} />
+    {children}
+  </p>
+);
+
+/** The line at the bottom: the model in use, or the downloads behind the screens. */
+const Background: React.FC<{ models: Models }> = ({ models }) => {
   const { t } = useTranslation();
   const { standard, small } = models;
+  if (models.mode === "have" && models.haveName) {
+    return (
+      <Line mark="ok">
+        {t("speakbreezy.setup.bg.using", { name: models.haveName })}
+      </Line>
+    );
+  }
   if (!standard) return null;
   if (standard.state === "ready") {
     return (
-      <p className="flex items-center gap-2 text-text">
-        <Mark kind="ok" />
+      <Line mark="ok">
         {t("speakbreezy.setup.bg.ready", { name: standard.name })}
-      </p>
+      </Line>
     );
   }
-  if (standard.state === "failed" && small?.state !== "ready") {
-    return (
-      <p className="flex items-center gap-2 text-text">
-        <Mark kind="fail" />
-        {t("speakbreezy.setup.bg.stopped")}
-      </p>
-    );
+  if (standard.state === "failed") {
+    return <Line mark="fail">{t("speakbreezy.setup.bg.stopped")}</Line>;
   }
   const smallLine =
-    small && small.state === "downloading"
+    small?.state === "downloading"
       ? t("speakbreezy.setup.bg.small", {
           done: small.doneMb,
           total: small.totalMb,
@@ -173,12 +194,40 @@ const Background: React.FC<{ models: ReturnType<typeof useSetupModels> }> = ({
   );
 };
 
+const NextButton: React.FC<{
+  onClick: () => void;
+  disabled?: boolean;
+  label?: string;
+}> = ({ onClick, disabled, label }) => {
+  const { t } = useTranslation();
+  return (
+    <Button
+      variant="primary"
+      className="min-w-22"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {label ?? t("speakbreezy.setup.next")}
+    </Button>
+  );
+};
+
+const BackButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
+  const { t } = useTranslation();
+  return (
+    <Button variant="outline" onClick={onClick}>
+      {t("speakbreezy.setup.back")}
+    </Button>
+  );
+};
+
 /* ---------- screens ---------- */
 
 const MicScreen: React.FC<{
-  models: ReturnType<typeof useSetupModels>;
+  models: Models;
+  preview: boolean;
   onNext: () => void;
-}> = ({ models, onNext }) => {
+}> = ({ models, preview, onNext }) => {
   const { t } = useTranslation();
   const { audioDevices, refreshAudioDevices } = useSettings();
   const osType = useOsType();
@@ -186,7 +235,9 @@ const MicScreen: React.FC<{
   const [denied, setDenied] = useState(false);
   useEffect(() => {
     refreshAudioDevices().finally(() => setListed(true));
-    if (osType === "windows") {
+    if (osType !== "windows") return;
+    // Checked again on return from Windows Settings.
+    const check = () =>
       commands
         .getWindowsMicrophonePermissionStatus()
         .then((s) =>
@@ -197,7 +248,9 @@ const MicScreen: React.FC<{
           ),
         )
         .catch(console.error);
-    }
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
   }, [osType]);
   const noMic =
     listed && audioDevices.filter((d) => d.index !== "default").length === 0;
@@ -215,14 +268,7 @@ const MicScreen: React.FC<{
               {t("speakbreezy.setup.later")}
             </Button>
           )}
-          <Button
-            variant="primary"
-            className="min-w-22"
-            disabled={blocked}
-            onClick={onNext}
-          >
-            {t("speakbreezy.setup.next")}
-          </Button>
+          <NextButton disabled={blocked} onClick={onNext} />
         </>
       }
     >
@@ -256,9 +302,11 @@ const MicScreen: React.FC<{
           <p>{t("speakbreezy.setup.mic.noMicBody")}</p>
         </Band>
       )}
-      <Section>
-        <MicrophoneSelector descriptionMode="inline" grouped />
-      </Section>
+      <Inert on={preview}>
+        <Section>
+          <MicrophoneSelector descriptionMode="inline" grouped />
+        </Section>
+      </Inert>
       <Section title={t("speakbreezy.setup.mic.first")}>
         <Pledges>
           <Pledge detail={t("speakbreezy.setup.mic.localDetail")}>
@@ -320,52 +368,54 @@ const ModelRow: React.FC<{
 };
 
 const ModelScreen: React.FC<{
-  models: ReturnType<typeof useSetupModels>;
+  models: Models;
   onBack: () => void;
   onNext: () => void;
 }> = ({ models, onBack, onNext }) => {
   const { t } = useTranslation();
   const { standard, small } = models;
-  const stopped =
-    standard?.state === "failed" && (!small || small.state === "failed");
+  const have = models.mode === "have";
+  const failed = [standard, small].some((m) => m?.state === "failed");
+  const title = have
+    ? t("speakbreezy.setup.model.haveTitle")
+    : small
+      ? t("speakbreezy.setup.model.title")
+      : t("speakbreezy.setup.model.oneTitle");
+  const sub = have
+    ? t("speakbreezy.setup.model.haveSub", { name: models.haveName })
+    : small
+      ? t("speakbreezy.setup.model.sub")
+      : t("speakbreezy.setup.model.oneSub");
   return (
     <Screen
       step="model"
-      title={
-        stopped
-          ? t("speakbreezy.setup.model.stoppedTitle")
-          : t("speakbreezy.setup.model.title")
-      }
-      sub={
-        stopped
-          ? t("speakbreezy.setup.model.stoppedSub")
-          : t("speakbreezy.setup.model.sub")
-      }
+      title={title}
+      sub={sub}
       below={
-        <p className="flex items-center gap-2">
-          <Icon name="chevronRight" size={12} />
-          {models.usable
-            ? t("speakbreezy.setup.model.canTry")
-            : t("speakbreezy.setup.model.noWait")}
-        </p>
+        have ? (
+          <Background models={models} />
+        ) : (
+          <p className="flex items-center gap-2">
+            <Icon name="chevronRight" size={12} />
+            {models.usable
+              ? t("speakbreezy.setup.model.canTry")
+              : t("speakbreezy.setup.model.noWait")}
+          </p>
+        )
       }
       actions={
         <>
-          <Button variant="outline" onClick={onBack}>
-            {t("speakbreezy.setup.back")}
-          </Button>
-          <Button variant="primary" className="min-w-22" onClick={onNext}>
-            {t("speakbreezy.setup.next")}
-          </Button>
+          <BackButton onClick={onBack} />
+          <NextButton onClick={onNext} />
         </>
       }
     >
-      {stopped && (
+      {failed && (
         <Band
           mark="fail"
           title={t("speakbreezy.setup.model.failedTitle")}
           action={
-            <Button variant="outline" onClick={models.start}>
+            <Button variant="outline" onClick={models.retry}>
               {t("speakbreezy.setup.model.retry")}
             </Button>
           }
@@ -373,18 +423,23 @@ const ModelScreen: React.FC<{
           <p>{t("speakbreezy.setup.model.failedBody")}</p>
         </Band>
       )}
-      <Section>
-        {small && (
-          <ModelRow model={small} tag={t("speakbreezy.setup.model.smallTag")} />
-        )}
-        {standard && (
-          <ModelRow
-            model={standard}
-            tag={t("speakbreezy.setup.model.standardTag")}
-            note={t("speakbreezy.setup.model.standardNote")}
-          />
-        )}
-      </Section>
+      {!have && (
+        <Section>
+          {small && (
+            <ModelRow
+              model={small}
+              tag={t("speakbreezy.setup.model.smallTag")}
+            />
+          )}
+          {standard && (
+            <ModelRow
+              model={standard}
+              tag={t("speakbreezy.setup.model.standardTag")}
+              note={t("speakbreezy.setup.model.standardNote")}
+            />
+          )}
+        </Section>
+      )}
       <p className="mx-0.5 mt-2 text-sb-caption text-ink-2">
         {t("speakbreezy.setup.model.others")}
       </p>
@@ -393,14 +448,20 @@ const ModelScreen: React.FC<{
 };
 
 const KeyScreen: React.FC<{
-  models: ReturnType<typeof useSetupModels>;
+  models: Models;
+  preview: boolean;
   onBack: () => void;
   onNext: () => void;
-}> = ({ models, onBack, onNext }) => {
+}> = ({ models, preview, onBack, onNext }) => {
   const { t } = useTranslation();
   const { getSetting } = useSettings();
   const osType = useOsType();
   const binding = getSetting("bindings")?.transcribe?.current_binding ?? "";
+  // Changing the key needs the shortcut handler running (upstream's Demo did this).
+  useEffect(() => {
+    if (preview) return;
+    commands.initializeShortcuts().catch(console.error);
+  }, [preview]);
   return (
     <Screen
       step="key"
@@ -408,28 +469,27 @@ const KeyScreen: React.FC<{
         <span className="inline-flex flex-wrap items-center gap-2">
           {t("speakbreezy.setup.key.title")}
           <KeyCap>{formatKeyCombination(binding, osType)}</KeyCap>
+          {t("speakbreezy.setup.key.titleAfter")}
         </span>
       }
       sub={t("speakbreezy.setup.key.sub")}
       below={<Background models={models} />}
       actions={
         <>
-          <Button variant="outline" onClick={onBack}>
-            {t("speakbreezy.setup.back")}
-          </Button>
-          <Button variant="primary" className="min-w-22" onClick={onNext}>
-            {t("speakbreezy.setup.next")}
-          </Button>
+          <BackButton onClick={onBack} />
+          <NextButton onClick={onNext} />
         </>
       }
     >
-      <Section>
-        <ShortcutInput
-          shortcutId="transcribe"
-          descriptionMode="inline"
-          grouped
-        />
-      </Section>
+      <Inert on={preview}>
+        <Section>
+          <ShortcutInput
+            shortcutId="transcribe"
+            descriptionMode="inline"
+            grouped
+          />
+        </Section>
+      </Inert>
       <p className="mx-0.5 mt-2 text-sb-caption text-ink-2">
         {t("speakbreezy.setup.key.later")}
       </p>
@@ -437,16 +497,10 @@ const KeyScreen: React.FC<{
   );
 };
 
-const TryScreen: React.FC<{
-  models: ReturnType<typeof useSetupModels>;
-  onBack: () => void;
-  onNext: () => void;
-}> = ({ models, onBack, onNext }) => {
+/** The box to speak into; mounted once a model is usable, so it takes focus then. */
+const TryBox: React.FC<{ os: OSType }> = ({ os }) => {
   const { t } = useTranslation();
-  const osType = useOsType();
-  const engine = useTryEngine({ os: osType });
-  const key = formatKeyCombination(engine.shortcut, osType);
-  const ready = models.usable;
+  const engine = useTryEngine({ os });
   const status =
     engine.phase === "listening"
       ? t("speakbreezy.setup.try.listening")
@@ -459,13 +513,38 @@ const TryScreen: React.FC<{
             : engine.result.kind === "nothingTyped"
               ? t("speakbreezy.setup.try.outside")
               : null;
+  return (
+    <div className="rounded-ctl border border-line-strong border-b-2 bg-ctl focus-within:border-b-accent">
+      <p className="flex items-center gap-2.5 px-3.5 pt-3 text-sb-caption text-ink-2">
+        <ModeChip mode="text" />
+        {status ?? t("speakbreezy.setup.try.hint")}
+      </p>
+      <textarea
+        ref={engine.field}
+        aria-label={t("speakbreezy.setup.try.field")}
+        className="block min-h-24 w-full resize-none bg-transparent px-3.5 pt-1.5 pb-3 focus:outline-none"
+      />
+    </div>
+  );
+};
+
+const TryScreen: React.FC<{
+  models: Models;
+  onBack: () => void;
+  onNext: () => void;
+}> = ({ models, onBack, onNext }) => {
+  const { t } = useTranslation();
+  const { getSetting } = useSettings();
+  const osType = useOsType();
+  const binding = getSetting("bindings")?.transcribe?.current_binding ?? "";
+  const ready = models.usable;
   const small = models.small;
   return (
     <Screen
       step="try"
       title={
         <span className="inline-flex flex-wrap items-center gap-2">
-          <KeyCap>{key}</KeyCap>
+          <KeyCap>{formatKeyCombination(binding, osType)}</KeyCap>
           {t("speakbreezy.setup.try.title")}
         </span>
       }
@@ -475,13 +554,9 @@ const TryScreen: React.FC<{
       below={<Background models={models} />}
       actions={
         <>
-          <Button variant="outline" onClick={onBack}>
-            {t("speakbreezy.setup.back")}
-          </Button>
+          <BackButton onClick={onBack} />
           {ready ? (
-            <Button variant="primary" className="min-w-22" onClick={onNext}>
-              {t("speakbreezy.setup.next")}
-            </Button>
+            <NextButton onClick={onNext} />
           ) : (
             <Button variant="outline" onClick={onNext}>
               {t("speakbreezy.setup.try.skip")}
@@ -497,17 +572,7 @@ const TryScreen: React.FC<{
       )}
       <div className={ready ? "" : "mt-3"}>
         {ready ? (
-          <div className="rounded-ctl border border-line-strong border-b-2 bg-ctl focus-within:border-b-accent">
-            <p className="flex items-center gap-2.5 px-3.5 pt-3 text-sb-caption text-ink-2">
-              <ModeChip mode="text" />
-              {status ?? t("speakbreezy.setup.try.hint")}
-            </p>
-            <textarea
-              ref={engine.field}
-              aria-label={t("speakbreezy.setup.try.field")}
-              className="block min-h-24 w-full resize-none bg-transparent px-3.5 pt-1.5 pb-3 focus:outline-none"
-            />
-          </div>
+          <TryBox os={osType} />
         ) : (
           <div className="flex min-h-24 items-center justify-center rounded-ctl border border-dashed border-line-strong text-ink-3">
             {t("speakbreezy.setup.try.notYet")}
@@ -561,13 +626,15 @@ const TaskbarPicture: React.FC = () => {
 };
 
 const TaskbarScreen: React.FC<{
-  models: ReturnType<typeof useSetupModels>;
+  models: Models;
   atLogin: boolean;
   onAtLogin: (on: boolean) => void;
   onBack: () => void;
   onDone: () => void;
 }> = ({ models, atLogin, onAtLogin, onBack, onDone }) => {
   const { t } = useTranslation();
+  const { getSetting } = useSettings();
+  const llmOn = getSetting("post_process_enabled") ?? false;
   return (
     <Screen
       step="taskbar"
@@ -576,12 +643,8 @@ const TaskbarScreen: React.FC<{
       below={<Background models={models} />}
       actions={
         <>
-          <Button variant="outline" onClick={onBack}>
-            {t("speakbreezy.setup.back")}
-          </Button>
-          <Button variant="primary" className="min-w-22" onClick={onDone}>
-            {t("speakbreezy.setup.done")}
-          </Button>
+          <BackButton onClick={onBack} />
+          <NextButton onClick={onDone} label={t("speakbreezy.setup.done")} />
         </>
       }
     >
@@ -607,10 +670,12 @@ const TaskbarScreen: React.FC<{
             />
           }
         />
-        <Row
-          title={t("speakbreezy.setup.taskbar.llm")}
-          description={t("speakbreezy.setup.taskbar.llmDetail")}
-        />
+        {!llmOn && (
+          <Row
+            title={t("speakbreezy.setup.taskbar.llm")}
+            description={t("speakbreezy.setup.taskbar.llmDetail")}
+          />
+        )}
       </Section>
     </Screen>
   );
@@ -626,15 +691,21 @@ export const SetupFlow: React.FC<SetupFlowProps> = ({
 }) => {
   const store = useSetupStore();
   const { settings, updateSetting } = useSettings();
+  const osType = useOsType();
   const permissions = usePermissions(preview);
   const models = useSetupModels(preview);
 
-  // Before first paint so a preview never shows the saved step.
+  // Before first paint so a preview never shows the saved step. Upstream's
+  // store carries the preview flag that useTryEngine reads.
   useLayoutEffect(() => {
     store.reset(preview);
+    useOnboardingStore.getState().reset(preview);
     if (preview && previewStep) store.set({ step: FROM_UPSTREAM[previewStep] });
     return () => {
-      if (preview) store.reset(false);
+      if (preview) {
+        store.reset(false);
+        useOnboardingStore.getState().reset(false);
+      }
     };
     // Once per mount.
   }, []);
@@ -651,8 +722,14 @@ export const SetupFlow: React.FC<SetupFlowProps> = ({
 
   if (!permissions.checked) return null;
 
-  // macOS asks for permissions before anything else; Windows has none to ask.
-  if (store.step === "mic" && permissions.needed && !store.permissionsDone) {
+  // macOS asks for its permissions first. On Windows the microphone screen
+  // handles a denied microphone itself.
+  if (
+    osType === "macos" &&
+    store.step === "mic" &&
+    permissions.needed &&
+    !store.permissionsDone
+  ) {
     return (
       <Permissions
         permissions={permissions}
@@ -684,16 +761,27 @@ export const SetupFlow: React.FC<SetupFlowProps> = ({
       await commands.completeOnboarding();
     }
     onComplete();
-    if (!preview) store.clear();
+    if (!preview) {
+      store.clear();
+      // Try it's lessons, kept by upstream's store.
+      clearOnboardingProgress();
+    }
   };
 
   switch (store.step) {
     case "mic":
-      return <MicScreen models={models} onNext={next} />;
+      return <MicScreen models={models} preview={preview} onNext={next} />;
     case "model":
       return <ModelScreen models={models} onBack={back} onNext={next} />;
     case "key":
-      return <KeyScreen models={models} onBack={back} onNext={next} />;
+      return (
+        <KeyScreen
+          models={models}
+          preview={preview}
+          onBack={back}
+          onNext={next}
+        />
+      );
     case "try":
       return <TryScreen models={models} onBack={back} onNext={next} />;
     case "taskbar":

@@ -60,6 +60,7 @@ import { KeyboardDiagnostic } from "@/components/settings/debug/KeyboardDiagnost
 import { PasteDelay } from "@/components/settings/debug/PasteDelay";
 import { ReliablePasteToggle } from "@/components/settings/debug/ReliablePaste";
 import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
+import { UPSTREAM_NAME } from "@/speakbreezy/brand";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
 import {
   Band,
@@ -397,7 +398,9 @@ export const ModelPage: React.FC = () => {
       <div className="mt-5 flex h-[560px] min-h-0 flex-col">
         <ModelsSettings />
       </div>
-      <Note>{t("speakbreezy.settings.model.shared")}</Note>
+      <Note>
+        {t("speakbreezy.settings.model.shared", { upstream: UPSTREAM_NAME })}
+      </Note>
       <Section title={t("speakbreezy.settings.more")}>
         <Details
           title={t("speakbreezy.settings.rarely")}
