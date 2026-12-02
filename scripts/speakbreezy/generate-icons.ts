@@ -1,100 +1,173 @@
-// Regenerates the app icons and tray icons from the logo drawn below.
+// Regenerates the app icons and tray icons from the logo, "a breath"
+// (mocks/logo-b.html, 04-decisions 2026-12-02): one thick stroke rising to
+// the upper right, starting heavy and ending light.
 // Run: bun scripts/speakbreezy/generate-icons.ts
 //
 // The tray PNGs overwrite upstream's files under the same names, so tray.rs
-// needs no changes. The shapes match src/speakbreezy/BrandMark.tsx.
-import { mkdirSync, copyFileSync, rmSync, writeFileSync } from "node:fs";
+// needs no changes. Recording and transcribing get the idle picture: the
+// recording pill shows those states, not the tray.
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { markPath, type MarkSpec } from "../../src/speakbreezy/logoPath";
 
-const BUBBLE =
-  "M20 8H44A14 14 0 0 1 58 22V32A14 14 0 0 1 44 46H28L13 56L17 45.5A14 14 0 0 1 6 32V22A14 14 0 0 1 20 8Z";
-const BREEZE = ["M15 23H37A5 5 0 1 0 32 18", "M15 31H45A5 5 0 1 1 40 36"];
-const GRADIENT = `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5EC8F2"/><stop offset="1" stop-color="#3A6FD8"/></linearGradient>`;
+/** The app icon per size: the mark's box, its weights, the plate's corner. */
+const APP: Record<number, MarkSpec & { r: number }> = {
+  16: { box: [2, 4, 14, 12], wL: 3.5, wR: 2, r: 3 },
+  24: { box: [3, 7, 21, 17], wL: 4.5, wR: 2.5, r: 5 },
+  32: { box: [4, 9, 28, 23], wL: 6, wR: 3.5, r: 7 },
+  48: { box: [6, 14, 42, 34], wL: 9, wR: 5, r: 10 },
+  256: { box: [32, 72, 224, 184], wL: 48, wR: 28, r: 56 },
+};
+const PLATE = "#6C5C7F";
 
-const breezeCuts = BREEZE.map(
-  (d) =>
-    `<path d="${d}" fill="none" stroke="#000" stroke-width="4.5" stroke-linecap="round"/>`,
-).join("");
+/** The tray mark at 64px: the 32px drawing doubled (Windows scales it down). */
+const TRAY: MarkSpec = { box: [4, 16, 60, 48], wL: 16, wR: 8 };
+const TRAY_SIZE = 64;
 
-// The bubble with the breeze lines cut out; `badge` also cuts room for a "!".
-const bubbleMask = (badge: boolean) =>
-  `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">` +
-  `<path d="${BUBBLE}" fill="#fff"/>${breezeCuts}` +
-  (badge ? `<circle cx="50" cy="50" r="14" fill="#000"/>` : "") +
-  `</mask>`;
-
-const badgeMark = (fill: string) =>
-  `<mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">` +
-  `<circle cx="50" cy="50" r="11" fill="#fff"/>` +
-  `<rect x="48.4" y="42.5" width="3.2" height="9" rx="1.6" fill="#000"/>` +
-  `<circle cx="50" cy="55.3" r="1.9" fill="#000"/></mask>` +
-  `<rect width="64" height="64" mask="url(#b)" fill="${fill}"/>`;
-
-const svg = (body: string, size = 64) =>
+const svg = (size: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${body}</svg>\n`;
 
-const trayIcon = (fill: string, badgeFill?: string) =>
-  svg(
-    `<defs>${GRADIENT}${bubbleMask(!!badgeFill)}</defs>` +
-      `<rect width="64" height="64" mask="url(#m)" fill="${fill}"/>` +
-      (badgeFill ? badgeMark(badgeFill) : ""),
+const appIcon = (size: number) => {
+  const spec =
+    APP[size] ??
+    (() => {
+      const k = size / 32;
+      const a = APP[32];
+      return {
+        box: a.box.map((v) => v * k) as MarkSpec["box"],
+        wL: a.wL * k,
+        wR: a.wR * k,
+        r: a.r * k,
+      };
+    })();
+  return svg(
+    size,
+    `<rect width="${size}" height="${size}" rx="${spec.r}" fill="${PLATE}"/>` +
+      `<path d="${markPath(spec)}" fill="#FFFFFF"/>`,
   );
+};
 
-const appIcon = svg(
-  `<defs>${GRADIENT.replace('id="g"', 'id="bg"')}${bubbleMask(false)}</defs>` +
-    `<rect x="48" y="48" width="928" height="928" rx="200" fill="url(#bg)"/>` +
-    `<g transform="translate(176 176) scale(10.5)">` +
-    `<rect width="64" height="64" mask="url(#m)" fill="#fff"/></g>`,
-  1024,
-);
+/** The warning triangle in the bottom-right 7/16, cut out of the mark first. */
+const warningBadge = (s: number, dark: boolean) => {
+  const k = s / 16;
+  const n = (v: number) => Math.round(v * k * 2) / 2;
+  const tri = `M${n(12.5)} ${n(9)}L${n(16)} ${n(15.5)}L${n(9)} ${n(15.5)}Z`;
+  const yellow = dark ? "#FFC83D" : "#E8A600";
+  return {
+    cut: `<path d="${tri}" stroke="#000" stroke-width="${2 * k}" stroke-linejoin="round"/>`,
+    draw:
+      `<path d="${tri}" fill="${yellow}" stroke="${yellow}" stroke-width="${0.8 * k}" stroke-linejoin="round"/>` +
+      `<rect x="${n(12)}" y="${n(11)}" width="${n(1)}" height="${n(2.5)}" fill="#1B1B1B"/>` +
+      `<rect x="${n(12)}" y="${n(14)}" width="${n(1)}" height="${n(1)}" fill="#1B1B1B"/>`,
+  };
+};
+
+/** `dark` is the taskbar: a white mark on a dark one, black on a light one. */
+const trayIcon = (fill: string, warning: false | "dark" | "light") => {
+  const s = TRAY_SIZE;
+  const d = markPath(TRAY);
+  if (!warning) return svg(s, `<path d="${d}" fill="${fill}"/>`);
+  const b = warningBadge(s, warning === "dark");
+  return svg(
+    s,
+    `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${s}" height="${s}">` +
+      `<rect width="${s}" height="${s}" fill="#fff"/>${b.cut}</mask>` +
+      `<path d="${d}" fill="${fill}" mask="url(#m)"/>${b.draw}`,
+  );
+};
 
 const root = join(import.meta.dir, "..", "..");
 const sourceDir = join(root, "src-tauri", "icons", "source");
+const icons = join(root, "src-tauri", "icons");
 const resources = join(root, "src-tauri", "resources");
 mkdirSync(sourceDir, { recursive: true });
-
-const sources: Record<string, string> = {
-  "app-icon.svg": appIcon,
-  // Dark taskbar: white. Light taskbar: black. Colored: the logo's blue.
-  "tray_idle.svg": trayIcon("#fff"),
-  "tray_idle_dark.svg": trayIcon("#000"),
-  "tray_idle_warning.svg": trayIcon("#fff", "#fff"),
-  "tray_idle_warning_dark.svg": trayIcon("#000", "#000"),
-  "handy.svg": trayIcon("url(#g)"),
-  "handy_warning.svg": trayIcon("url(#g)", "#F59E0B"),
-};
-for (const [name, content] of Object.entries(sources)) {
-  writeFileSync(join(sourceDir, name), content);
-}
 
 const tauri = (args: string[]) => {
   const result = Bun.spawnSync(
     [process.execPath, "run", "tauri", "icon", ...args],
-    {
-      cwd: root,
-      stdout: "inherit",
-      stderr: "inherit",
-    },
+    { cwd: root, stdout: "inherit", stderr: "inherit" },
   );
   if (result.exitCode !== 0) {
     throw new Error(`tauri icon ${args.join(" ")} failed`);
   }
 };
 
-tauri([
-  join(sourceDir, "app-icon.svg"),
-  "-o",
-  join(root, "src-tauri", "icons"),
-]);
-
-const work = join(tmpdir(), "speakbreezy-tray-icons");
-for (const name of Object.keys(sources).filter((n) => n !== "app-icon.svg")) {
+/** Rasterizes an SVG file to one PNG of the given size. */
+const work = join(tmpdir(), "speakbreezy-icons");
+const rasterize = (source: string, size: number): Buffer => {
   rmSync(work, { recursive: true, force: true });
-  tauri([join(sourceDir, name), "-o", work, "-p", "64"]);
-  copyFileSync(
-    join(work, "64x64.png"),
+  tauri([source, "-o", work, "-p", String(size)]);
+  const png = readFileSync(join(work, `${size}x${size}.png`));
+  rmSync(work, { recursive: true, force: true });
+  return png;
+};
+
+// Every platform's icon from the 1024px drawing.
+const appSource = join(sourceDir, "app-icon.svg");
+writeFileSync(appSource, appIcon(1024));
+tauri([appSource, "-o", icons]);
+
+// Windows' .ico again, from the drawing made for each size, so 16 to 48
+// keep their own weights instead of a scaled-down 1024.
+const icoSizes = [16, 24, 32, 48, 256];
+const pngs = icoSizes.map((size) => {
+  const file = join(sourceDir, `app-icon-${size}.svg`);
+  writeFileSync(file, appIcon(size));
+  return rasterize(file, size);
+});
+const header = Buffer.alloc(6 + 16 * pngs.length);
+header.writeUInt16LE(0, 0);
+header.writeUInt16LE(1, 2);
+header.writeUInt16LE(pngs.length, 4);
+let offset = header.length;
+pngs.forEach((png, i) => {
+  const size = icoSizes[i];
+  const at = 6 + 16 * i;
+  header.writeUInt8(size >= 256 ? 0 : size, at);
+  header.writeUInt8(size >= 256 ? 0 : size, at + 1);
+  header.writeUInt8(0, at + 2);
+  header.writeUInt8(0, at + 3);
+  header.writeUInt16LE(1, at + 4);
+  header.writeUInt16LE(32, at + 6);
+  header.writeUInt32LE(png.length, at + 8);
+  header.writeUInt32LE(offset, at + 12);
+  offset += png.length;
+});
+writeFileSync(join(icons, "icon.ico"), Buffer.concat([header, ...pngs]));
+
+// Tray: white on a dark taskbar, black on a light one, the plate's color on
+// Linux's "colored" theme.
+const tray: Record<string, string> = {
+  "tray_idle.svg": trayIcon("#FFFFFF", false),
+  "tray_idle_dark.svg": trayIcon("#1B1B1B", false),
+  "tray_idle_warning.svg": trayIcon("#FFFFFF", "dark"),
+  "tray_idle_warning_dark.svg": trayIcon("#1B1B1B", "light"),
+  "handy.svg": trayIcon(PLATE, false),
+  "handy_warning.svg": trayIcon(PLATE, "light"),
+};
+const sameAsIdle: Record<string, string> = {
+  "tray_recording.png": "tray_idle.png",
+  "tray_transcribing.png": "tray_idle.png",
+  "tray_recording_dark.png": "tray_idle_dark.png",
+  "tray_transcribing_dark.png": "tray_idle_dark.png",
+  "recording.png": "handy.png",
+  "transcribing.png": "handy.png",
+};
+for (const [name, content] of Object.entries(tray)) {
+  const file = join(sourceDir, name);
+  writeFileSync(file, content);
+  writeFileSync(
     join(resources, name.replace(".svg", ".png")),
+    rasterize(file, TRAY_SIZE),
   );
 }
-rmSync(work, { recursive: true, force: true });
+for (const [name, from] of Object.entries(sameAsIdle)) {
+  copyFileSync(join(resources, from), join(resources, name));
+}
