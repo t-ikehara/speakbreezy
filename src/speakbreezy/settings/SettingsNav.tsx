@@ -40,7 +40,7 @@ export const SettingsNav: React.FC<{
 
   const item = ([p, icon]: [SettingsPage, IconName]) => {
     const on = p === page;
-    const marked = status.page === p && status.mark !== "ok";
+    const mark = status.pageMarks[p];
     return (
       <button
         key={p}
@@ -59,11 +59,8 @@ export const SettingsNav: React.FC<{
             ? t("sidebar.debug")
             : t(`speakbreezy.settings.nav.${p}`)}
         </span>
-        {marked && (
-          <Mark
-            kind={status.mark}
-            label={t(`speakbreezy.settings.mark.${status.mark}`)}
-          />
+        {mark && (
+          <Mark kind={mark} label={t(`speakbreezy.settings.mark.${mark}`)} />
         )}
       </button>
     );
@@ -93,7 +90,7 @@ export const StatusLine: React.FC<{
   const status = useStatus();
   const text = useStatusText(status);
   const binding = getSetting("bindings")?.transcribe?.current_binding ?? "";
-  const model = status.download?.name ?? status.modelName;
+  const model = status.modelName ?? status.download?.name;
   return (
     <div
       role="status"

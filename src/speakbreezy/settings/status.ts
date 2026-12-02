@@ -1,16 +1,20 @@
 // The app's state as the settings window shows it: one value for the home
-// title, the line above each page, the nav marks and the tray menu
-// (mocks/settings-v3.html). Built from the model store and the active notices.
+// title and the line above each page, and a mark for each page with
+// something to fix (mocks/settings-v3.html). Built from the model store and
+// the active notices.
 import { useTranslation } from "react-i18next";
 import type { NoticeCode } from "@/bindings";
+import { BYTES_PER_MB } from "@/lib/utils/format";
 import { useModelStore } from "@/stores/modelStore";
 import { useNoticeStore } from "@/stores/noticeStore";
 import type { MarkKind } from "./marks";
 import type { SettingsPage } from "./pages";
 
 export type StatusKind =
+  | "checking"
   | "ok"
   | "noModel"
+  | "modelFailed"
   | "downloadingUsable"
   | "downloadingUnusable"
   | "noMic"
@@ -23,14 +27,17 @@ export interface Status {
   mark: MarkKind;
   /** Where the fix is, when there is one. */
   page?: SettingsPage;
+  /** A mark for every page with something on it, not only the main one. */
+  pageMarks: Partial<Record<SettingsPage, MarkKind>>;
   /** The model in use, or null when none is. */
   modelName: string | null;
   /** The download in progress, if any. */
   download?: { name: string; downloadedMb: number; totalMb: number };
 }
 
-/** Failures first, then a download that blocks use, then warnings. */
+/** Notices that set the state, failures before warnings. */
 const NOTICE_STATUS: [NoticeCode, StatusKind][] = [
+  ["ModelLoadFailed", "modelFailed"],
   ["NoMicrophone", "noMic"],
   ["MicPermissionDenied", "micDenied"],
   ["PostProcessFailed", "llmFailed"],
@@ -38,8 +45,10 @@ const NOTICE_STATUS: [NoticeCode, StatusKind][] = [
 ];
 
 const MARK: Record<StatusKind, MarkKind> = {
+  checking: "busy",
   ok: "ok",
   noModel: "fail",
+  modelFailed: "fail",
   downloadingUsable: "busy",
   downloadingUnusable: "busy",
   noMic: "fail",
@@ -50,6 +59,7 @@ const MARK: Record<StatusKind, MarkKind> = {
 
 const PAGE: Partial<Record<StatusKind, SettingsPage>> = {
   noModel: "model",
+  modelFailed: "model",
   downloadingUnusable: "model",
   noMic: "mic",
   micDenied: "mic",
@@ -57,9 +67,10 @@ const PAGE: Partial<Record<StatusKind, SettingsPage>> = {
   rulesSkipped: "rules",
 };
 
-const toMb = (bytes: number) => Math.round(bytes / 1_000_000);
+const toMb = (bytes: number) => Math.round(bytes / BYTES_PER_MB);
 
 export const useStatus = (): Status => {
+  const initialized = useModelStore((s) => s.initialized);
   const models = useModelStore((s) => s.models);
   const current = useModelStore((s) => s.currentModel);
   const downloading = useModelStore((s) => s.downloadingModels);
@@ -79,18 +90,32 @@ export const useStatus = (): Status => {
     : undefined;
 
   const codes = new Set(notices.map((n) => n.code));
-  const fromNotice = NOTICE_STATUS.find(([code]) => codes.has(code))?.[1];
+  const fromNotices = NOTICE_STATUS.filter(([code]) => codes.has(code)).map(
+    ([, kind]) => kind,
+  );
 
-  const kind: StatusKind = !model
-    ? download
-      ? "downloadingUnusable"
-      : "noModel"
-    : (fromNotice ?? (download ? "downloadingUsable" : "ok"));
+  const kind: StatusKind = !initialized
+    ? "checking"
+    : !model
+      ? download
+        ? "downloadingUnusable"
+        : "noModel"
+      : (fromNotices[0] ?? (download ? "downloadingUsable" : "ok"));
+
+  const pageMarks: Status["pageMarks"] = {};
+  const markPage = (k: StatusKind) => {
+    const page = PAGE[k];
+    if (page && !pageMarks[page]) pageMarks[page] = MARK[k];
+  };
+  markPage(kind);
+  fromNotices.forEach(markPage);
+  if (download && !pageMarks.model) pageMarks.model = "busy";
 
   return {
     kind,
     mark: MARK[kind],
     page: PAGE[kind],
+    pageMarks,
     modelName: model?.name ?? null,
     download,
   };

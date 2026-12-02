@@ -73,6 +73,13 @@ function App() {
     settingsScrollRef.current?.scrollTo({ top: 0 });
   }, [currentSection]);
 
+  // The Debug page goes when debug mode is turned off while it shows.
+  useEffect(() => {
+    if (currentSection === "debug" && !settings?.debug_mode) {
+      setCurrentSection("home");
+    }
+  }, [currentSection, settings?.debug_mode]);
+
   useEffect(() => {
     checkOnboardingStatus();
   }, []);

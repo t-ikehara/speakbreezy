@@ -14,7 +14,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { markPath, type MarkSpec } from "../../src/speakbreezy/logoPath";
 
 /** The app icon per size: the mark's box, its weights, the plate's corner. */
@@ -100,7 +99,8 @@ const tauri = (args: string[]) => {
 };
 
 /** Rasterizes an SVG file to one PNG of the given size. */
-const work = join(tmpdir(), "speakbreezy-icons");
+// Inside the repo (git-ignored build output), not the OS temp folder.
+const work = join(root, "src-tauri", "target", "speakbreezy-icons");
 const rasterize = (source: string, size: number): Buffer => {
   rmSync(work, { recursive: true, force: true });
   tauri([source, "-o", work, "-p", String(size)]);

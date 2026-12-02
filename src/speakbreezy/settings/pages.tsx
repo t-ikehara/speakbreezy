@@ -49,6 +49,7 @@ import { AirPodsMode } from "@/components/settings/AirPodsMode";
 import { AccelerationSelector } from "@/components/settings/AccelerationSelector";
 import { LanguageDetection } from "@/components/settings/LanguageDetection";
 import { PasteMethodSetting } from "@/components/settings/PasteMethod";
+import { ClipboardHandlingSetting } from "@/components/settings/ClipboardHandling";
 import { AppendTrailingSpace } from "@/components/settings/AppendTrailingSpace";
 import { TypingToolSetting } from "@/components/settings/TypingTool";
 import { ShowTrayIcon } from "@/components/settings/ShowTrayIcon";
@@ -250,7 +251,7 @@ export const HomePage: React.FC<GoTo> = ({ onPage }) => {
 export const HistoryPage: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Page>
+    <Page title={t("speakbreezy.settings.nav.history")}>
       <HistorySettings />
       <div className="mt-5">
         <Section title={t("speakbreezy.settings.history.keep")}>
@@ -453,6 +454,7 @@ export const LlmPage: React.FC = () => {
   const { t } = useTranslation();
   const { getSetting } = useSettings();
   const enabled = getSetting("post_process_enabled") ?? false;
+  const experimental = useExperimental();
   const list = (items: string[], kind: "yes" | "no") => (
     <ul className="mt-1.5">
       {items.map((item) => (
@@ -467,7 +469,17 @@ export const LlmPage: React.FC = () => {
     <Page title={t("speakbreezy.settings.nav.llm")}>
       <NoticeBand code="PostProcessFailed" />
       <Section>
-        <PostProcessingToggle {...row} />
+        {/* Behind the experimental switch, as upstream, until the LLM task is done. */}
+        {experimental || enabled ? (
+          <PostProcessingToggle {...row} />
+        ) : (
+          <Row
+            off
+            title={t("speakbreezy.settings.llm.toggle")}
+            description={t("speakbreezy.settings.llm.experimental")}
+            right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
+          />
+        )}
         <div className="grid grid-cols-2 divide-x divide-line">
           <div className="px-3.5 py-3">
             <p className="font-semibold">
@@ -476,7 +488,7 @@ export const LlmPage: React.FC = () => {
             {list(
               [
                 t("speakbreezy.settings.llm.sendsText"),
-                t("speakbreezy.settings.llm.sendsWords"),
+                t("speakbreezy.settings.llm.sendsPrompt"),
               ],
               "yes",
             )}
@@ -513,6 +525,7 @@ export const PastePage: React.FC<GoTo> = ({ onPage }) => {
       <Section title={t("speakbreezy.settings.paste.how")}>
         <PasteMethodSetting {...row} />
         <AppendTrailingSpace {...row} />
+        <ClipboardHandlingSetting {...row} />
       </Section>
       <Note>{t("speakbreezy.settings.paste.scriptNote")}</Note>
       <Section
