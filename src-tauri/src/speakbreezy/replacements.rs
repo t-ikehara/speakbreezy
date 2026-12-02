@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::ops::Range;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
@@ -38,12 +39,23 @@ impl Mode {
     fn covers(self, mode: Mode) -> bool {
         self == Mode::Both || self == mode
     }
+
+    /// The modes left of `self` once `taken` is someone else's.
+    fn without(self, taken: Mode) -> Option<Mode> {
+        match (self, taken) {
+            (_, Mode::Both) => None,
+            (Mode::Both, Mode::Text) => Some(Mode::Command),
+            (Mode::Both, Mode::Command) => Some(Mode::Text),
+            (mode, taken) if mode == taken => None,
+            (mode, _) => Some(mode),
+        }
+    }
 }
 
 /// One readable row of `replacements.csv`.
 #[derive(Debug, Clone)]
 pub struct Rule {
-    /// `from` as written (trimmed): a lower layer's rule with the same one loses.
+    /// `from` as written: a lower layer's rule with the same one loses.
     key: String,
     pattern: Regex,
     to: String,
@@ -147,7 +159,7 @@ impl Columns {
             .map(String::from)
             .collect();
         Some(Rule {
-            key: from.trim().to_string(),
+            key: from.to_string(),
             pattern,
             to: to.to_string(),
             literal,
@@ -232,18 +244,29 @@ pub fn apply<'a>(rules: impl IntoIterator<Item = &'a Rule>, text: &str, mode: Mo
 }
 
 /// The rules of every layer, highest first (project, user, standard), in the
-/// order they apply: layer by layer, each in row order. A rule whose `from`
-/// a higher layer also has is left out, so the higher one wins.
-pub fn merge_layers<'a>(layers: &[&'a [Rule]]) -> Vec<&'a Rule> {
-    let mut merged: Vec<&Rule> = Vec::new();
+/// order they apply: layer by layer, each in row order. Where a higher layer
+/// has a rule with the same `from`, the higher one wins for the modes it
+/// covers: a lower `both` rule under a higher `command` one is left for
+/// text mode only.
+pub fn merge_layers(layers: &[&[Rule]]) -> Vec<Rule> {
+    let mut merged: Vec<Rule> = Vec::new();
     for layer in layers {
-        let higher: std::collections::HashSet<&str> =
-            merged.iter().map(|rule| rule.key.as_str()).collect();
-        merged.extend(
-            layer
+        let higher: Vec<(String, Mode)> = merged
+            .iter()
+            .map(|rule| (rule.key.clone(), rule.mode))
+            .collect();
+        for rule in layer.iter() {
+            let left = higher
                 .iter()
-                .filter(|rule| !higher.contains(rule.key.as_str())),
-        );
+                .filter(|(key, _)| *key == rule.key)
+                .try_fold(rule.mode, |mode, (_, taken)| mode.without(*taken));
+            if let Some(mode) = left {
+                merged.push(Rule {
+                    mode,
+                    ..rule.clone()
+                });
+            }
+        }
     }
     merged
 }
@@ -344,7 +367,7 @@ pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
     }
     let layers = layer_rules(app);
     let slices: Vec<&[Rule]> = layers.iter().map(|rules| rules.as_slice()).collect();
-    let replaced = apply(merge_layers(&slices), text, Mode::Text);
+    let replaced = apply(&merge_layers(&slices), text, Mode::Text);
     let filler_removal = get_settings(app).filler_word_removal_enabled;
     finish(replaced, filler_removal)
 }
@@ -365,6 +388,9 @@ fn finish(text: String, filler_removal: bool) -> String {
         removed
     }
 }
+
+/// Set once the missing standard file has been logged.
+static STANDARD_MISSING: AtomicBool = AtomicBool::new(false);
 
 /// A layer's file, as the notice names it.
 struct LayerFile {
@@ -387,10 +413,18 @@ fn layer_files(app: &AppHandle) -> Vec<LayerFile> {
         .path()
         .resolve(STANDARD_RULES_FILE, BaseDirectory::Resource)
     {
-        Ok(path) => files.push(LayerFile {
-            label: STANDARD_RULES_LABEL,
-            path,
-        }),
+        Ok(path) => {
+            if !path.exists() && !STANDARD_MISSING.swap(true, Ordering::Relaxed) {
+                warn!(
+                    "The bundled standard replacement rules are missing: {}",
+                    path.display()
+                );
+            }
+            files.push(LayerFile {
+                label: STANDARD_RULES_LABEL,
+                path,
+            });
+        }
         Err(e) => warn!("No resource folder for the standard replacement rules: {e}"),
     }
     files
@@ -578,20 +612,22 @@ mod tests {
         let merged = merge_layers(&[&project, &user, &standard]);
         assert_eq!(merged.len(), 3);
         assert_eq!(
-            apply(merged, "クロードとギットとパイソン", Mode::Text),
+            apply(&merged, "クロードとギットとパイソン", Mode::Text),
             "Claude PとGitとPython"
         );
         // Without the project layer, the user's rule wins over the standard one.
         let merged = merge_layers(&[&user, &standard]);
-        assert_eq!(apply(merged, "クロード", Mode::Text), "Claude U");
+        assert_eq!(apply(&merged, "クロード", Mode::Text), "Claude U");
     }
 
     #[test]
-    fn the_same_from_is_compared_as_written_trimmed() {
+    fn the_same_from_is_compared_as_written() {
+        // Spaces count, as they do in the pattern; kana and kanji are distinct.
         let user = rules("\" クロード \",Claude U,,,,\n");
         let standard = rules("クロード,Claude S,,,,\nくろーど,Claude K,,,,\n");
         let merged = merge_layers(&[&user, &standard]);
-        assert_eq!(merged.len(), 2);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(apply(&merged, "クロード", Mode::Text), "Claude S");
     }
 
     #[test]
@@ -601,11 +637,19 @@ mod tests {
         let standard = rules("c,d,,,,\n");
         // Each layer sees the text the one above it left.
         assert_eq!(
-            apply(merge_layers(&[&project, &user, &standard]), "a", Mode::Text),
+            apply(
+                &merge_layers(&[&project, &user, &standard]),
+                "a",
+                Mode::Text
+            ),
             "d"
         );
         assert_eq!(
-            apply(merge_layers(&[&standard, &user, &project]), "a", Mode::Text),
+            apply(
+                &merge_layers(&[&standard, &user, &project]),
+                "a",
+                Mode::Text
+            ),
             "b"
         );
     }
@@ -615,21 +659,87 @@ mod tests {
         let user = rules("x,y,,,,\nx,z,,,,\ny,w,,,,\n");
         let merged = merge_layers(&[&user]);
         assert_eq!(merged.len(), 3);
-        assert_eq!(apply(merged, "x", Mode::Text), "w");
+        assert_eq!(apply(&merged, "x", Mode::Text), "w");
     }
 
     #[test]
     fn mode_and_except_work_across_layers() {
         let user = rules("ギット,Git,,command,,\n");
-        let standard = rules("ギット,ギット!,,both,,\nハブ,Hub,,,ギットハブ,\n");
+        let standard = rules("ギット,ギット!,,both,,\nサーバー,Server,,,テストサーバー,\n");
         let merged = merge_layers(&[&user, &standard]);
-        // The user's command-only rule hides the standard one in text mode too.
-        assert_eq!(apply(merged.clone(), "ギット", Mode::Text), "ギット");
-        assert_eq!(apply(merged.clone(), "ギット", Mode::Command), "Git");
+        // The user's command-only rule takes command mode; text mode keeps
+        // the standard one.
+        assert_eq!(apply(&merged, "ギット", Mode::Text), "ギット!");
+        assert_eq!(apply(&merged, "ギット", Mode::Command), "Git");
         assert_eq!(
-            apply(merged, "ギットハブとハブ", Mode::Text),
-            "ギットハブとHub"
+            apply(&merged, "テストサーバーとサーバー", Mode::Text),
+            "テストサーバーとServer"
         );
+    }
+
+    #[test]
+    fn a_higher_rule_takes_only_its_own_modes() {
+        let both = rules("x,B,,both,,\n");
+        let text = rules("x,T,,text,,\n");
+        let command = rules("x,C,,command,,\n");
+        // A text rule above a both rule: the lower one is left for command mode.
+        let merged = merge_layers(&[&text, &both]);
+        assert_eq!(apply(&merged, "x", Mode::Text), "T");
+        assert_eq!(apply(&merged, "x", Mode::Command), "B");
+        // Text and command above it take every mode.
+        let merged = merge_layers(&[&text, &command, &both]);
+        assert_eq!(merged.len(), 2);
+        // A both rule above takes everything below it.
+        let merged = merge_layers(&[&both, &text, &command]);
+        assert_eq!(merged.len(), 1);
+        // A lower rule for another mode stays as it is.
+        let merged = merge_layers(&[&command, &text]);
+        assert_eq!(apply(&merged, "x", Mode::Text), "T");
+    }
+
+    fn temp_file(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("speakbreezy-rules-{}-{}", std::process::id(), name));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir.join("replacements.csv")
+    }
+
+    #[test]
+    fn a_missing_file_has_no_rules_and_nothing_to_report() {
+        let file = LayerFile {
+            label: "user/replacements.csv",
+            path: temp_file("missing"),
+        };
+        let (rules, problem) = file_rules(&file);
+        assert!(rules.is_empty());
+        assert!(problem.is_none());
+    }
+
+    #[test]
+    fn a_changed_file_is_read_again() {
+        let path = temp_file("changed");
+        let file = LayerFile {
+            label: "user/replacements.csv",
+            path: path.clone(),
+        };
+        fs::write(&path, format!("{HEADER}a,b,,,,\n")).unwrap();
+        assert_eq!(file_rules(&file).0.len(), 1);
+        fs::write(&path, format!("{HEADER}a,b,,,,\nc,d,,,,\n")).unwrap();
+        assert_eq!(file_rules(&file).0.len(), 2);
+    }
+
+    #[test]
+    fn an_unreadable_file_is_reported_with_its_layer() {
+        let path = temp_file("unreadable");
+        let file = LayerFile {
+            label: "standard/replacements.csv",
+            path: path.clone(),
+        };
+        fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
+        let (rules, problem) = file_rules(&file);
+        assert!(rules.is_empty());
+        assert!(problem.unwrap().starts_with("standard/replacements.csv: "));
     }
 
     #[test]
