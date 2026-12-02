@@ -2,6 +2,7 @@
    output and made the first dev CSS compile take ~16s. */
 @import "tailwindcss" source(".");
 @import "./styles/theme.css";
+@import "./speakbreezy/palette.css";
 
 /* Register the shared color tokens (src/styles/theme.css) as Tailwind
    utilities */
@@ -9,6 +10,7 @@
   --color-text: var(--color-text);
   --color-background: var(--color-background);
   --color-background-ui: var(--color-background-ui);
+  --color-on-ui: var(--color-on-ui);
   --color-logo-primary: var(--color-logo-primary);
   --color-warning: var(--color-warning);
   --color-error: var(--color-error);

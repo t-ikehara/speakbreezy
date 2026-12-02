@@ -1,0 +1,45 @@
+/* SpeakBreezy's palette (mocks/settings-v2.html, 04-decisions 2026-12-02).
+   Color is for the modes only (text sky, command green, ! shell orange), so
+   selection, switches, primary buttons and "ready" marks are neutral; warnings
+   are yellow and errors red, away from the mode hues; quiet text keeps 4.5:1.
+   Loaded after theme.css and overrides its tokens, leaving upstream's file as is. */
+:root {
+  --light-color-text: #17202a;
+  --light-color-background: #fbfcfd;
+  --light-color-logo-primary: #56626f;
+  --light-color-warning: #6e5a00;
+  --light-color-error: #b3261e;
+  --light-color-moss: #4f5b67;
+
+  --dark-color-text: #e8edf2;
+  --dark-color-background: #1f2328;
+  --dark-color-logo-primary: #aeb8c2;
+  --dark-color-warning: #e9dc6e;
+  --dark-color-error: #ff8a80;
+  --dark-color-moss: #b2bcc6;
+
+  /* Themed here; upstream keeps these fixed. */
+  --color-background-ui: #17202a;
+  --color-on-ui: #ffffff;
+  --color-ink-3: #66717d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background-ui: #e8edf2;
+    --color-on-ui: #15191d;
+    --color-ink-3: #8c97a3;
+  }
+}
+
+:root[data-theme="light"] {
+  --color-background-ui: #17202a;
+  --color-on-ui: #ffffff;
+  --color-ink-3: #66717d;
+}
+
+:root[data-theme="dark"] {
+  --color-background-ui: #e8edf2;
+  --color-on-ui: #15191d;
+  --color-ink-3: #8c97a3;
+}
