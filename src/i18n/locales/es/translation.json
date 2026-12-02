@@ -1125,7 +1125,7 @@
       },
       "model": {
         "languages": "Languages you speak",
-        "shared": "Model files are shared with Handy. Deleting one here deletes it from Handy too.",
+        "shared": "Model files are shared with {{upstream}}. Deleting one here deletes it from {{upstream}} too.",
         "more": "GPU, time before unloading, language handling"
       },
       "rules": {
@@ -1178,6 +1178,100 @@
       "app": {
         "start": "Startup",
         "dev": "Development"
+      }
+    },
+    "setup": {
+      "next": "Next",
+      "back": "Back",
+      "done": "Finish",
+      "later": "Set up later",
+      "steps": {
+        "mic": "Microphone",
+        "model": "Model",
+        "key": "Key",
+        "try": "Try it",
+        "taskbar": "Taskbar"
+      },
+      "bg": {
+        "preparing": "Getting the models ready",
+        "small": "{{name}} {{done}} / {{total}} MB",
+        "smallReady": "{{name}} is ready",
+        "standard": "Standard {{done}} / {{total}} MB",
+        "ready": "{{name}} is ready",
+        "stopped": "The model download stopped. You can retry on the Model screen",
+        "using": "Using {{name}}"
+      },
+      "mic": {
+        "title": "Choose your microphone",
+        "sub": "You'll check it picks up your voice in step 4, Try it.",
+        "deniedTitle": "Windows doesn't allow the microphone",
+        "deniedBody": "In Windows Settings, Privacy & security > Microphone, let desktop apps use the microphone.",
+        "openSettings": "Open Windows Settings",
+        "noMicTitle": "No microphone found",
+        "noMicBody": "Connect a microphone, then search again.",
+        "search": "Search again",
+        "first": "Before you start",
+        "local": "Your voice never leaves this PC",
+        "localDetail": "A model on this PC does the transcription. Recordings aren't saved by default",
+        "enter": "Enter is never pressed",
+        "enterDetail": "You run what's pasted, after checking it",
+        "llm": "Polishing text with an LLM is a separate setting",
+        "llmDetail": "It's off by default"
+      },
+      "model": {
+        "title": "Try it first with a small model",
+        "haveTitle": "A model is already here",
+        "haveSub": "{{name}} will be used. You can pick other models later in Settings, Language and model.",
+        "standInTitle": "Try it first with the model you have",
+        "standInSub": "{{name}} is already here, so you can try with it first. When {{standard}} is ready, the app switches to it.",
+        "oneTitle": "Getting the model",
+        "oneSub": "The model that turns speech into text is downloading to this PC.",
+        "sub": "The model that turns speech into text is downloading to this PC. The standard one is large, so you can try with a small one first. When the standard one is ready, the app switches to it.",
+        "failedTitle": "Couldn't download",
+        "failedBody": "Check that you're connected to the internet.",
+        "retry": "Retry",
+        "smallTag": "To try first",
+        "standardTag": "Standard",
+        "standardNote": "Good with Japanese mixed with English terms",
+        "progress": "{{done}} / {{total}} MB",
+        "ready": "Ready",
+        "stopped": "Stopped",
+        "others": "You can pick other models later in Settings, Language and model.",
+        "noWait": "You can go on to Key without waiting",
+        "canTry": "A model is ready to try"
+      },
+      "key": {
+        "title": "Your key to speak is",
+        "titleAfter": "",
+        "sub": "Hold it to record while you hold. Tap it to record until you press it again.",
+        "later": "You can change it later in Settings, Keys and modes."
+      },
+      "try": {
+        "title": "Hold it and speak",
+        "sub": "Click the box below, then hold the key and speak. Let go, and the text lands in the box.",
+        "wait": "You can try it here once a model is ready.",
+        "hint": "Click the box, then speak",
+        "field": "Box to try speaking into",
+        "listening": "Listening",
+        "typing": "Turning it into text",
+        "silent": "No sound came in. Check that the microphone isn't muted, and which one is chosen",
+        "noWords": "No words were heard. Try again",
+        "outside": "The text went outside the box. Click the box and try again",
+        "notYet": "You can try it in this box once a model is ready",
+        "skip": "Skip trying",
+        "note": "Mishearings can be fixed later in Settings, Replacement rules. Enter is never pressed."
+      },
+      "taskbar": {
+        "title": "Keep it on the taskbar",
+        "sub": "The app lives in the tray at the bottom right. Windows hides new icons under \"^\", so keep it where you can see it, to notice the recording dot and warnings.",
+        "picture": "Dragging the icon from under \"^\" onto the taskbar",
+        "step1": "Open \"^\" on the taskbar",
+        "step2": "Drag the Handy icon onto the taskbar",
+        "windows": "You can also do it in Windows Settings",
+        "windowsPath": "Personalization > Taskbar > Other system tray icons",
+        "atLogin": "Start when you sign in",
+        "llm": "LLM correction is off",
+        "llmDetail": "It sends the transcribed text out to polish it. It's still being built and is off by default"
       }
     }
   }
