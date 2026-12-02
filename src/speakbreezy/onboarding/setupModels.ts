@@ -1,30 +1,23 @@
 // First run's models (mocks/settings-v3.html, 04-decisions 2026-12-02): when
-// no model is usable, the standard model and a small one download together
-// from the first screen. The plan is saved, so the app (not only the setup
-// screens) uses the small one as soon as it lands, switches to the standard
-// one when it's done, and resumes the downloads after a relaunch.
-import { useEffect, useRef } from "react";
+// no model is selected, the standard model downloads from the first screen,
+// with a stand-in to try with first (a model already on disk, or the small
+// one). The plan is saved, so the app (not only the setup screens) uses the
+// stand-in as soon as it can, switches to the standard model when it lands,
+// and resumes the downloads after a relaunch. What to do next is plan.ts.
+import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useModelCatalog } from "@/hooks/useModelCatalog";
 import { useSettings } from "@/hooks/useSettings";
-import {
-  downloadStateOf,
-  type DownloadState,
-} from "@/lib/models/downloadState";
+import { downloadStateOf } from "@/lib/models/downloadState";
 import { suggestedLanguages } from "@/lib/utils/languageSuggestions";
 import { useModelStore } from "@/stores/modelStore";
 import { DEFAULT_MODEL_ID } from "../models";
+import { nextStep, resumeStep, type Plan } from "./plan";
 
 /** The quick one to try with first (catalog id). */
 const SMALL_ID = "whisper-small";
 
 const PLAN_KEY = "speakbreezy.setupModels";
-
-/** The backend's model ids to get; `small` stands in until `standard` lands. */
-interface Plan {
-  standard: string;
-  small: string | null;
-}
 
 const readPlan = (): Plan | null => {
   try {
@@ -34,35 +27,41 @@ const readPlan = (): Plan | null => {
     if (typeof p.standard !== "string") return null;
     return {
       standard: p.standard,
-      small: typeof p.small === "string" ? p.small : null,
+      standIn: typeof p.standIn === "string" ? p.standIn : null,
+      resumes: typeof p.resumes === "number" ? p.resumes : 0,
     };
   } catch {
     return null;
   }
 };
 
-const writePlan = (plan: Plan | null) => {
+/** The plan, saved across launches; components re-render when it changes. */
+const usePlan = create<{ plan: Plan | null }>()(() => ({ plan: readPlan() }));
+
+const setPlan = (plan: Plan | null) => {
+  usePlan.setState({ plan });
   try {
     if (plan) localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
     else localStorage.removeItem(PLAN_KEY);
   } catch {
-    // storage unavailable: the app just won't switch by itself
+    // storage unavailable: the plan lasts until the app closes
   }
 };
 
-/** Forget the plan (Debug › run setup again). */
-export const clearSetupPlan = () => writePlan(null);
-
-/** Downloads that stopped this session, so the screens can offer a retry. */
+/** Downloads that failed this session, so the screens can offer a retry. */
 const useFailed = create<{ ids: Record<string, true> }>()(() => ({ ids: {} }));
 
+/** Forget the plan (Debug › run setup again). */
+export const clearSetupPlan = () => {
+  setPlan(null);
+  useFailed.setState({ ids: {} });
+};
+
+const onDiskNow = (id: string) =>
+  useModelStore.getState().models.some((m) => m.id === id && m.is_downloaded);
+
 const download = (id: string) => {
-  const { downloadingModels, models } = useModelStore.getState();
-  if (
-    downloadingModels[id] ||
-    models.some((m) => m.id === id && m.is_downloaded)
-  )
-    return;
+  if (useModelStore.getState().downloadingModels[id] || onDiskNow(id)) return;
   useFailed.setState((s) => {
     const ids = { ...s.ids };
     delete ids[id];
@@ -72,81 +71,93 @@ const download = (id: string) => {
     .getState()
     .downloadModel(id)
     .then((ok) => {
-      const done = useModelStore
-        .getState()
-        .models.some((m) => m.id === id && m.is_downloaded);
-      if (!ok && !done)
+      if (!ok && !onDiskNow(id))
         useFailed.setState((s) => ({ ids: { ...s.ids, [id]: true } }));
     });
 };
 
 /**
- * Carries out the plan for as long as the app runs: uses whichever planned
- * model is on disk, moves to the standard one when it lands, and resumes the
- * downloads after a relaunch. Drops the plan if the user picks another model.
+ * Carries out the plan for as long as the app runs. Drops it if the user
+ * picks another model or cancels the standard model's download.
  */
 export const useSetupPlan = () => {
   const initialized = useModelStore((s) => s.initialized);
   const models = useModelStore((s) => s.models);
   const current = useModelStore((s) => s.currentModel);
+  const downloading = useModelStore((s) => s.downloadingModels);
+  const plan = usePlan((s) => s.plan);
+  const failed = useFailed((s) => s.ids);
+  /** Bumped to try a failed selection again (a model may have been loading). */
+  const [retry, setRetry] = useState(0);
+  const selecting = useRef(false);
 
-  // After a relaunch, pick the downloads up where they stopped.
+  // On a launch: pick the downloads up where they stopped, a few times at most.
   const resumed = useRef(false);
   useEffect(() => {
     if (!initialized || resumed.current) return;
     resumed.current = true;
-    const plan = readPlan();
-    if (!plan) return;
-    const onDisk = (id: string) =>
-      models.some((m) => m.id === id && m.is_downloaded);
-    if (onDisk(plan.standard)) return;
-    download(plan.standard);
-    if (plan.small) download(plan.small);
+    const step = resumeStep(readPlan(), onDiskNow);
+    if (step.kind === "drop") setPlan(null);
+    if (step.kind !== "resume") return;
+    const saved = readPlan()!;
+    setPlan({ ...saved, resumes: saved.resumes + 1 });
+    step.ids.forEach(download);
   }, [initialized]);
 
+  // A planned download that stopped without failing was cancelled by the user.
+  const wasDownloading = useRef<Record<string, true>>({});
   useEffect(() => {
-    if (!initialized) return;
-    const plan = readPlan();
+    const before = wasDownloading.current;
+    wasDownloading.current = { ...downloading };
     if (!plan) return;
-    const onDisk = (id: string | null) =>
-      !!id && models.some((m) => m.id === id && m.is_downloaded);
+    for (const id of [plan.standard, plan.standIn]) {
+      if (!id || !before[id] || downloading[id]) continue;
+      // The download's result lands just after its flag clears.
+      setTimeout(() => {
+        const p = usePlan.getState().plan;
+        if (!p || onDiskNow(id) || useFailed.getState().ids[id]) return;
+        if (id === p.standard) setPlan(null);
+        else if (id === p.standIn) setPlan({ ...p, standIn: null });
+      }, 1000);
+    }
+  }, [downloading, plan]);
+
+  useEffect(() => {
+    if (!initialized || selecting.current) return;
+    const step = nextStep(plan, {
+      current,
+      onDisk: (id) => models.some((m) => m.id === id && m.is_downloaded),
+    });
     const store = useModelStore.getState();
-    if (
-      onDisk(current) &&
-      current !== plan.standard &&
-      current !== plan.small
-    ) {
-      writePlan(null);
-      return;
+    if (step.kind === "drop") setPlan(null);
+    if (step.kind === "finish" && plan) {
+      setPlan(null);
+      if (plan.standIn && store.downloadingModels[plan.standIn])
+        store.cancelDownload(plan.standIn);
     }
-    if (onDisk(plan.standard)) {
-      writePlan(null);
-      if (current !== plan.standard) store.selectModel(plan.standard);
-      // The small one isn't needed any more.
-      if (plan.small && store.downloadingModels[plan.small])
-        store.cancelDownload(plan.small);
-      return;
-    }
-    if (!onDisk(current) && onDisk(plan.small)) store.selectModel(plan.small!);
-  }, [initialized, models, current]);
+    if (step.kind !== "select") return;
+    selecting.current = true;
+    store.selectModel(step.id).then((ok) => {
+      selecting.current = false;
+      // Ends with "finish" on the next pass; a failure is tried again later.
+      if (!ok) setTimeout(() => setRetry((n) => n + 1), 3000);
+    });
+  }, [initialized, models, current, plan, failed, retry]);
 };
 
 export interface SetupModel {
   /** The backend's model id. */
   id: string;
   name: string;
-  state: DownloadState["state"] | "failed";
-  /** MiB so far and in all. */
+  state: "none" | "downloading" | "checking" | "ready" | "failed";
+  /** MiB so far and in all, while downloading. */
   doneMb: number;
   totalMb: number;
 }
 
 const MIB = 1024 * 1024;
 
-/**
- * What the setup screens show: a model already usable when setup began
- * ("have"), or the two planned downloads ("plan").
- */
+/** What the setup screens show, and the start of the plan. */
 export const useSetupModels = (preview: boolean) => {
   const { getSetting } = useSettings();
   const spoken = getSetting("spoken_languages");
@@ -161,6 +172,7 @@ export const useSetupModels = (preview: boolean) => {
   };
   const initialized = useModelStore((s) => s.initialized);
   const current = useModelStore((s) => s.currentModel);
+  const plan = usePlan((s) => s.plan);
   const failed = useFailed((s) => s.ids);
 
   const infoOf = (catalogId: string) => {
@@ -173,12 +185,38 @@ export const useSetupModels = (preview: boolean) => {
     (m) => m.id === current && m.is_downloaded,
   );
 
-  const describe = (
-    info: ReturnType<typeof infoOf>,
-  ): SetupModel | undefined => {
+  // Decided once: with a model selected and on disk, there's nothing to get.
+  const started = useRef(false);
+  const [had, setHad] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (started.current || !initialized || !standardInfo) return;
+    started.current = true;
+    if (plan) {
+      setHad(false);
+      return;
+    }
+    if (currentInfo) {
+      setHad(true);
+      return;
+    }
+    setHad(false);
+    if (preview) return;
+    const onDisk = sources.models.filter((m) => m.is_downloaded);
+    const standIn = standardInfo.is_downloaded
+      ? null
+      : (onDisk.find((m) => m.id === smallInfo?.id)?.id ??
+        onDisk[0]?.id ??
+        smallInfo?.id ??
+        null);
+    setPlan({ standard: standardInfo.id, standIn, resumes: 0 });
+    download(standardInfo.id);
+    if (standIn) download(standIn);
+  }, [initialized, standardInfo?.id]);
+
+  const describe = (id: string | null | undefined): SetupModel | undefined => {
+    const info = id ? sources.models.find((m) => m.id === id) : undefined;
     if (!info) return undefined;
     const s = downloadStateOf(sources, info.id);
-    const state = s.state === "none" && failed[info.id] ? "failed" : s.state;
     const totalMb =
       s.state === "downloading" && s.total > 0
         ? Math.round(s.total / MIB)
@@ -186,51 +224,45 @@ export const useSetupModels = (preview: boolean) => {
     return {
       id: info.id,
       name: info.name,
-      state,
+      state: s.state === "none" && failed[info.id] ? "failed" : s.state,
       doneMb:
         s.state === "downloading"
           ? Math.round(s.downloaded / MIB)
-          : state === "ready" || state === "checking"
+          : s.state === "ready" || s.state === "checking"
             ? totalMb
-            : Math.round(info.partial_size / MIB),
+            : 0,
       totalMb,
     };
   };
 
-  // Decided once, when the models are known: was a model usable already?
-  const mode = useRef<"have" | "plan" | null>(null);
-  if (mode.current === null && initialized && standardInfo) {
-    mode.current = currentInfo ? "have" : "plan";
-  }
+  const standard = describe(plan?.standard ?? standardInfo?.id);
+  const standIn =
+    standard?.state === "ready" ? undefined : describe(plan?.standIn);
 
-  // Start the plan (never in a preview).
-  const started = useRef(false);
-  useEffect(() => {
-    if (preview || started.current || mode.current !== "plan" || !standardInfo)
-      return;
-    started.current = true;
-    const small =
-      smallInfo && !standardInfo.is_downloaded ? smallInfo.id : null;
-    writePlan({ standard: standardInfo.id, small });
-    download(standardInfo.id);
-    if (small) download(small);
-  }, [preview, mode.current, standardInfo?.id]);
-
-  const standard = describe(standardInfo);
-  const small = standard?.state === "ready" ? undefined : describe(smallInfo);
+  /** What the model screen says. */
+  const view: "have" | "small" | "standIn" | "one" | null =
+    had === null
+      ? null
+      : had || (currentInfo && currentInfo.id === standard?.id)
+        ? "have"
+        : !standIn
+          ? "one"
+          : standIn.id === smallInfo?.id
+            ? "small"
+            : "standIn";
 
   return {
-    mode: mode.current,
-    /** The model in use when setup began ("have"). */
-    haveName: currentInfo?.name ?? null,
+    view,
+    /** The model in use, if any. */
+    usingName: currentInfo?.name ?? null,
     standard,
-    small,
+    standIn,
     usable: !!currentInfo,
     /** Starts again whatever stopped. */
     retry: () => {
       if (preview) return;
-      for (const m of [standard, small]) {
-        if (m?.state === "failed" || m?.state === "none") download(m.id);
+      for (const m of [standard, standIn]) {
+        if (m && (m.state === "failed" || m.state === "none")) download(m.id);
       }
     },
   };

@@ -151,11 +151,11 @@ const Line: React.FC<{ mark: "ok" | "busy" | "fail"; children: string }> = ({
 /** The line at the bottom: the model in use, or the downloads behind the screens. */
 const Background: React.FC<{ models: Models }> = ({ models }) => {
   const { t } = useTranslation();
-  const { standard, small } = models;
-  if (models.mode === "have" && models.haveName) {
+  const { standard, standIn: small } = models;
+  if (models.view === "have" && models.usingName) {
     return (
       <Line mark="ok">
-        {t("speakbreezy.setup.bg.using", { name: models.haveName })}
+        {t("speakbreezy.setup.bg.using", { name: models.usingName })}
       </Line>
     );
   }
@@ -173,11 +173,12 @@ const Background: React.FC<{ models: Models }> = ({ models }) => {
   const smallLine =
     small?.state === "downloading"
       ? t("speakbreezy.setup.bg.small", {
+          name: small.name,
           done: small.doneMb,
           total: small.totalMb,
         })
       : small?.state === "ready"
-        ? t("speakbreezy.setup.bg.smallReady")
+        ? t("speakbreezy.setup.bg.smallReady", { name: small.name })
         : "";
   return (
     <div>
@@ -347,10 +348,7 @@ const ModelRow: React.FC<{
           {model.state === "ready"
             ? t("speakbreezy.setup.model.ready")
             : model.state === "failed"
-              ? t("speakbreezy.setup.model.stopped", {
-                  done: model.doneMb,
-                  total: model.totalMb,
-                })
+              ? t("speakbreezy.setup.model.stopped")
               : t("speakbreezy.setup.model.progress", {
                   done: model.doneMb,
                   total: model.totalMb,
@@ -373,19 +371,26 @@ const ModelScreen: React.FC<{
   onNext: () => void;
 }> = ({ models, onBack, onNext }) => {
   const { t } = useTranslation();
-  const { standard, small } = models;
-  const have = models.mode === "have";
+  const { standard, standIn: small } = models;
+  const have = models.view === "have";
   const failed = [standard, small].some((m) => m?.state === "failed");
   const title = have
     ? t("speakbreezy.setup.model.haveTitle")
-    : small
+    : models.view === "small"
       ? t("speakbreezy.setup.model.title")
-      : t("speakbreezy.setup.model.oneTitle");
+      : models.view === "standIn"
+        ? t("speakbreezy.setup.model.standInTitle")
+        : t("speakbreezy.setup.model.oneTitle");
   const sub = have
-    ? t("speakbreezy.setup.model.haveSub", { name: models.haveName })
-    : small
+    ? t("speakbreezy.setup.model.haveSub", { name: models.usingName })
+    : models.view === "small"
       ? t("speakbreezy.setup.model.sub")
-      : t("speakbreezy.setup.model.oneSub");
+      : models.view === "standIn"
+        ? t("speakbreezy.setup.model.standInSub", {
+            name: small?.name,
+            standard: standard?.name,
+          })
+        : t("speakbreezy.setup.model.oneSub");
   return (
     <Screen
       step="model"
@@ -538,7 +543,7 @@ const TryScreen: React.FC<{
   const osType = useOsType();
   const binding = getSetting("bindings")?.transcribe?.current_binding ?? "";
   const ready = models.usable;
-  const small = models.small;
+  const small = models.standIn;
   return (
     <Screen
       step="try"
