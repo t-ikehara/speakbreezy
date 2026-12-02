@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="ja" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpeakBreezy デザイン案 A「墨と紙」</title>
+<style id="tokens"></style>
+<style>
+*{box-sizing:border-box}
+html{font-family:"Segoe UI Variable Text","Segoe UI","Yu Gothic UI","Meiryo",sans-serif;font-size:13px;line-height:1.55;color:var(--ink);background:var(--doc)}
+body{margin:0;padding:32px 32px 96px}
+.minc{font-family:"Yu Mincho","游明朝",YuMincho,"Hiragino Mincho ProN",serif;font-weight:600}
+.mono,kbd,code{font-family:"Cascadia Mono","Cascadia Code",Consolas,monospace}
+h1,h2,h3,p{margin:0}
+a{color:inherit}
+
+/* ---- 資料の枠（製品の画面ではない） ---- */
+.doc{max-width:1480px;margin:0 auto}
+.doc>header{display:flex;justify-content:space-between;align-items:flex-start;gap:32px;margin-bottom:32px}
+.doc h1{font-size:28px;line-height:1.3}
+.lead{max-width:760px;margin-top:12px;font-size:14px;color:var(--ink2)}
+.lead li{margin:4px 0}
+.lead ol{margin:0;padding-left:20px}
+.sec{margin-top:56px}
+.sec>h2{font-size:20px;padding-bottom:8px;border-bottom:1px solid var(--line2);margin-bottom:24px}
+.sec>h2 small{font:400 12px "Segoe UI Variable Text","Yu Gothic UI",sans-serif;color:var(--ink3);margin-left:12px}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:32px}
+.frames{display:flex;flex-wrap:wrap;gap:40px 32px}
+figure{margin:0}
+figcaption{font-size:12px;color:var(--ink2);margin-bottom:8px;max-width:720px}
+figcaption b{color:var(--ink)}
+.spec h3{font-size:12px;font-weight:600;color:var(--ink3);letter-spacing:.04em;margin-bottom:12px}
+.spec table{border-collapse:collapse;width:100%;font-size:12px}
+.spec td{padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.chip{display:inline-block;width:28px;height:16px;border:1px solid var(--line2);border-radius:2px;vertical-align:middle;margin-right:6px}
+.sample{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+.box{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:16px}
+
+/* ---- 部品 ---- */
+.btn{font:inherit;height:28px;padding:0 12px;border:1px solid var(--line2);border-radius:4px;background:var(--surface);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+.btn.txt{border-color:transparent;background:none;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:4px;padding:0 4px}
+.btn.lg{height:36px;padding:0 20px;font-size:14px}
+.btn:focus-visible,.sw:focus-visible,.sel:focus-visible,.rail a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.sw{appearance:none;width:36px;height:20px;border-radius:999px;border:1px solid var(--line2);background:var(--surface);position:relative;cursor:pointer;flex:none;margin:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--ink3);transition:left .12s}
+.sw:checked{background:var(--ink);border-color:var(--ink)}
+.sw:checked::after{left:19px;background:var(--bg)}
+.sel{font:inherit;height:28px;min-width:120px;max-width:240px;padding:0 28px 0 10px;border:1px solid var(--line2);border-radius:4px;background:var(--surface);color:var(--ink);display:inline-flex;align-items:center;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel::after{content:"";position:absolute;right:10px;top:9px;width:6px;height:6px;border-right:1.5px solid var(--ink2);border-bottom:1.5px solid var(--ink2);transform:rotate(45deg)}
+.inp{font:inherit;height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:4px;background:var(--surface);color:var(--ink);min-width:0}
+.inp::placeholder{color:var(--ink3)}
+.num{width:64px;text-align:right}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:4px;overflow:hidden;background:var(--surface)}
+.seg span{padding:0 12px;height:26px;line-height:26px;border-left:1px solid var(--line2);white-space:nowrap}
+.seg span:first-child{border-left:0}
+.seg .on{background:var(--ink);color:var(--bg);font-weight:600}
+kbd{display:inline-block;font-size:12px;line-height:18px;padding:1px 8px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:4px;background:var(--surface);color:var(--ink);white-space:nowrap}
+.tag{display:inline-block;font-size:12px;line-height:18px;padding:0 6px;border:1px solid var(--line2);border-radius:4px;color:var(--ink2);white-space:nowrap}
+.tag.soon{border-style:dashed}
+.band{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:start;padding:10px 12px;border-radius:4px;border:1px solid var(--line2);background:var(--surface);margin-bottom:16px}
+.band .i{font-weight:700;line-height:20px;text-align:center}
+.band b{display:block}
+.band p{font-size:12px;color:var(--ink2)}
+.band.warn{background:var(--warnBg);border-color:var(--warn)}
+.band.warn .i,.t-warn{color:var(--warn)}
+.band.err{background:var(--errBg);border-color:var(--err)}
+.band.err .i,.t-err{color:var(--err)}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--ink)}
+.meter{display:flex;gap:2px;align-items:center;height:16px}
+.meter i{width:4px;height:12px;background:var(--line);border-radius:1px}
+.meter i.on{background:var(--ink)}
+.meter.big i{width:8px;height:28px;border-radius:2px}
+.slider{width:120px;height:16px;position:relative;flex:none}
+.slider::before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--line2)}
+.slider::after{content:"";position:absolute;left:68%;top:2px;width:12px;height:12px;border-radius:50%;background:var(--ink)}
+.md{display:inline-block;width:4px;height:16px;border-radius:2px;vertical-align:-3px;margin-right:8px}
+.md.t{background:var(--mText)}.md.c{background:var(--mCmd)}.md.s{background:var(--mSh)}
+.t-t{color:var(--mTextInk)}.t-c{color:var(--mCmdInk)}.t-s{color:var(--mShInk)}
+
+/* ---- 窓 ---- */
+.win{width:720px;height:600px;display:grid;grid-template-rows:32px minmax(0,1fr);border:1px solid var(--line2);border-radius:8px;overflow:hidden;background:var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.14)}
+.tb{background:var(--tb);display:flex;align-items:center;font-size:12px;padding-left:10px;gap:8px;border-bottom:1px solid var(--line)}
+.tb svg{width:16px;height:16px}
+.tb .ctl{margin-left:auto;display:flex}
+.tb .ctl span{width:46px;height:31px;display:grid;place-items:center;font-size:10px;color:var(--ink2)}
+.body{display:grid;grid-template-columns:184px minmax(0,1fr);min-height:0}
+.rail{background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px 8px 0;min-height:0}
+.brand{display:flex;align-items:center;gap:8px;padding:0 8px 12px;font-size:14px;font-weight:600;font-family:"Segoe UI Variable Display","Segoe UI",sans-serif}
+.brand svg{width:20px;height:20px}
+.brand em{font-weight:400}
+.rail .cap{font-size:12px;color:var(--ink3);padding:10px 8px 2px}
+.rail a{display:grid;grid-template-columns:14px minmax(0,1fr) auto;column-gap:6px;padding:5px 8px;border-radius:4px;text-decoration:none;position:relative;line-height:1.35}
+.rail a:hover{background:var(--line)}
+.rail a.on{background:var(--bg);box-shadow:inset 2px 0 0 var(--ink)}
+.rail a.on .n{font-weight:600}
+.rail .v{grid-column:2/4;font-size:12px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail .dot{width:7px;height:7px;border-radius:50%;border:1.5px solid var(--ink2);margin:5px 0 0 3px;background:var(--rail);position:relative;z-index:1}
+.rail a.on .dot{background:var(--ink);border-color:var(--ink)}
+.rail .flow a:not(:last-child)::before{content:"";position:absolute;left:14px;top:16px;bottom:-10px;width:1px;background:var(--line2)}
+.rail .mk{font-weight:700;font-size:12px}
+.rail .st{margin-top:auto;border-top:1px solid var(--line);padding:9px 8px;font-size:12px;display:flex;gap:6px}
+.main{overflow:auto;padding:20px 24px 28px;min-width:0;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.pt{font-size:20px;line-height:1.3;margin-bottom:4px}
+.pd{font-size:12px;color:var(--ink3);margin-bottom:16px}
+.grp{font-size:12px;font-weight:600;color:var(--ink3);letter-spacing:.04em;padding-bottom:6px;border-bottom:1px solid var(--line2);margin-top:24px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row>.l{min-width:0}
+.row .d{font-size:12px;color:var(--ink3)}
+.row>.r{display:flex;align-items:center;gap:8px;flex:none}
+details.rare>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line);color:var(--ink2)}
+details.rare>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid var(--ink2);border-bottom:1.5px solid var(--ink2);transform:rotate(-45deg);margin:0 4px}
+details.rare[open]>summary::before{transform:rotate(45deg)}
+details.rare>summary::-webkit-details-marker{display:none}
+details.rare .row{padding-left:18px}
+
+/* 概要 */
+.say{font-size:19px;line-height:1.85;letter-spacing:.01em;margin:4px 0 4px;text-indent:-.5em;padding-left:.5em}
+.say a{text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:var(--line2);text-underline-offset:6px;cursor:pointer}
+.say a:hover{text-decoration-color:var(--ink)}
+.say kbd{font-size:14px;vertical-align:2px}
+.say .miss{color:var(--err);text-decoration-color:var(--err)}
+.modes{width:100%;border-collapse:collapse}
+.modes td{padding:7px 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.modes td:last-child{text-align:right;white-space:nowrap}
+.modes .d{font-size:12px;color:var(--ink3)}
+.try{display:block;width:100%;height:40px;resize:none;padding:8px 10px;line-height:1.5;margin-top:12px}
+/* モデル */
+.model{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:start}
+.radio{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink2);margin-top:3px}
+.radio.on{border:4.5px solid var(--ink)}
+.model .d{font-size:12px;color:var(--ink3)}
+.model .x{grid-column:2/4}
+.scale{display:inline-flex;gap:2px;vertical-align:1px;margin:0 8px 0 4px}
+.scale i{width:10px;height:3px;background:var(--line2)}
+.scale i.on{background:var(--ink)}
+/* ことば */
+.layer{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border:1px solid var(--line2);border-radius:4px;background:var(--surface);margin-top:-1px}
+.layer.soon{border-style:dashed;background:none;color:var(--ink3)}
+.layer .o{font-size:12px;color:var(--ink3)}
+.trace{margin:8px 0 0;padding:0;list-style:none;font-size:12px}
+.trace li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);color:var(--ink2)}
+.trace .res{color:var(--ink);font-size:13px;border-bottom:0}
+.words{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0}
+/* LLM */
+.sends{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line2);border-radius:4px;margin:12px 0 4px}
+.sends>div{padding:10px 12px}
+.sends>div+div{border-left:1px solid var(--line2)}
+.sends h4{margin:0 0 4px;font-size:12px}
+.sends ul{margin:0;padding:0;list-style:none;font-size:12px;color:var(--ink2)}
+.sends .no li{text-decoration:line-through;text-decoration-color:var(--ink3)}
+/* 約束 */
+.vow{border-top:2px solid var(--ink);border-bottom:1px solid var(--line2);padding:12px 0 4px;margin-top:24px}
+.vow h3{font-size:15px;margin-bottom:6px}
+.vow ul{margin:0;padding:0;list-style:none}
+.vow li{display:grid;grid-template-columns:20px 1fr;padding:5px 0;border-top:1px solid var(--line)}
+.vow li small{display:block;font-size:12px;color:var(--ink3)}
+/* 履歴 */
+.hrow{display:grid;grid-template-columns:4px 40px minmax(0,1fr);gap:0 10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.hrow .md{height:auto;margin:2px 0;grid-row:1/3}
+.hrow time{font-size:12px;color:var(--ink3);grid-row:1/3}
+.hrow .x{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink3);margin-top:2px;align-items:center}
+.hrow .act{display:flex;gap:2px}
+.hrow .act .btn{height:22px;font-size:12px}
+.day{font-size:12px;color:var(--ink3);padding:14px 0 4px;border-bottom:1px solid var(--line2)}
+/* オンボーディング */
+.ob{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:28px 48px 20px;min-height:0}
+.steps{display:flex;gap:16px;font-size:12px;color:var(--ink3);margin-bottom:20px}
+.steps .on{color:var(--ink);font-weight:600;box-shadow:0 2px 0 var(--ink);padding-bottom:4px}
+.ob h2{font-size:24px;line-height:1.4;margin-bottom:6px}
+.ob .foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:16px}
+.pad{border:1px solid var(--line2);border-radius:4px;background:var(--surface);margin-top:16px}
+.pad .cap{font-size:12px;color:var(--ink3);padding:5px 10px;border-bottom:1px solid var(--line)}
+.pad .tx{padding:10px;min-height:66px;font-size:14px}
+.caret{display:inline-block;width:1px;height:16px;background:var(--ink);vertical-align:-3px;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+.pill{display:inline-flex;gap:3px;align-items:center;height:22px;padding:0 12px;border-radius:999px;background:#111110;border:1px solid #4D4A44;vertical-align:middle}
+.pill i{width:2px;background:#5EC8F2;border-radius:1px}
+/* ロゴ */
+.logos{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end}
+.logos figure{text-align:center}
+.logos figcaption{margin:8px 0 0}
+.tile{border-radius:22%;background:#1B1A18;color:#F3F1EB;display:block;box-shadow:inset 0 0 0 1px #4D4A44}
+.tray{display:inline-flex;gap:14px;padding:8px 14px;border-radius:4px;align-items:center}
+.wordmark{font:600 40px "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.01em;display:flex;align-items:center;gap:14px}
+.wordmark em{font-weight:400}
+@media (prefers-reduced-motion:reduce){.caret{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- かぎ括弧（話し始め）と、そよ風で傾いたカーソル（入れる場所） -->
+  <symbol id="g" viewBox="0 0 32 32"><path d="M9 23V8h11" fill="none" stroke="currentColor" stroke-width="4"/><path d="M25.5 11 22 25" fill="none" stroke="currentColor" stroke-width="4"/></symbol>
+  <symbol id="g16" viewBox="0 0 16 16"><path d="M4 12V4h6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 5.5 11.2 13" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="g16w" viewBox="0 0 16 16"><path d="M4 12V4h6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 5.5 12.3 8.4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12.5" r="3" fill="#F0C419"/></symbol>
+  <symbol id="app" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#1B1A18"/><rect x=".25" y=".25" width="31.5" height="31.5" rx="6.75" fill="none" stroke="#4D4A44" stroke-width=".5"/><g color="#F3F1EB"><use href="#g"/></g></symbol>
+  <symbol id="app16" viewBox="0 0 16 16"><rect width="16" height="16" rx="3.5" fill="#1B1A18"/><g color="#F3F1EB"><use href="#g16"/></g></symbol>
+</svg>
+
+<div class="doc">
+<header>
+  <div>
+    <h1 class="minc">SpeakBreezy デザイン案 A「墨と紙」</h1>
+    <div class="lead"><ol>
+      <li>声が字になる道具なので、画面は「紙に墨の字」。地は生成り、字・主ボタン・スイッチ・選択はすべて墨の一色にする。</li>
+      <li>色が付くのは、モード（水色・緑・橙）と異常（黄・赤）だけ。「使える」は緑にしない（緑はコマンドの色）。色が見えたら、モードか異常のどちらか。</li>
+      <li>最初のページは、いまの設定を一文で読ませる。「無変換を押して話すと、…で貼ります。Enter は押しません。」下線の語がそのまま各ページへの入口。</li>
+      <li>目次は「声の通り道」の順（キー → 音声とモデル → ことば → LLM 補正 → 貼り付け）。それぞれの今の値を下に出す。どこで直すかは、声がどこを通るかで探せる。</li>
+      <li>変えられない約束（Enter を押さない など）は、スイッチの行と形を変え、太い罫の下に「かならずすること」として文で置く。</li>
+    </ol></div>
+  </div>
+  <div class="seg" id="theme" role="group" aria-label="テーマ"><span data-t="os">OS に従う</span><span data-t="light">ライト</span><span data-t="dark">ダーク</span></div>
+</header>
+
+<section class="sec">
+  <h2 class="minc">ロゴ<small>かぎ括弧「 と、そよ風で少し傾いたカーソル</small></h2>
+  <div class="logos">
+    <figure><div class="wordmark"><svg width="56" height="56"><use href="#g"/></svg><span>Speak<em><i>Breezy</i></em></span></div><figcaption>ロゴと名前。Breezy だけ斜体にして、カーソルの傾きとそろえる</figcaption></figure>
+    <figure><svg class="i" width="256" height="256"><use href="#app"/></svg><figcaption>256</figcaption></figure>
+    <figure><svg width="48" height="48"><use href="#app"/></svg><figcaption>48</figcaption></figure>
+    <figure><svg width="32" height="32"><use href="#app"/></svg><figcaption>32</figcaption></figure>
+    <figure><svg width="16" height="16"><use href="#app16"/></svg><figcaption>16</figcaption></figure>
+    <figure><div class="tray" style="background:#F3F3F3;color:#1B1A18"><svg width="16" height="16"><use href="#g16"/></svg><svg width="16" height="16"><use href="#g16w"/></svg></div><figcaption>トレイ（ライトの地）：ふつう／警告</figcaption></figure>
+    <figure><div class="tray" style="background:#1C1C1C;color:#FFFFFF"><svg width="16" height="16"><use href="#g16"/></svg><svg width="16" height="16"><use href="#g16w"/></svg></div><figcaption>トレイ（ダークの地）：ふつう／警告</figcaption></figure>
+    <figure><div class="tray" style="background:#1C1C1C;color:#FFFFFF"><svg width="64" height="64"><use href="#g16"/></svg><svg width="64" height="64"><use href="#g16w"/></svg></div><figcaption>16px の形を 4 倍で（線は 2px、画素の境目に合わせる）</figcaption></figure>
+  </div>
+</section>
+
+<section class="sec">
+  <h2 class="minc">デザインの決まり</h2>
+  <div class="cols spec">
+    <div><h3>色のトークン（ライト／ダーク）</h3><table id="tok"></table></div>
+    <div>
+      <h3>字の大きさ（5 段階）</h3>
+      <table>
+        <tr><td class="minc" style="font-size:24px">24 明朝</td><td>オンボーディングの題</td></tr>
+        <tr><td class="minc" style="font-size:20px">20 明朝</td><td>ページの題、概要の一文（19）</td></tr>
+        <tr><td style="font-size:15px;font-weight:600">15 太</td><td>「かならずすること」の題</td></tr>
+        <tr><td style="font-size:13px">13 並／太</td><td>行の名前、部品、本文</td></tr>
+        <tr><td style="font-size:12px;color:var(--ink3)">12 弱い字</td><td>説明、目次の今の値、区切りの題。これより小さくしない</td></tr>
+      </table>
+      <p style="font-size:12px;color:var(--ink2);margin-top:8px">UI は Segoe UI Variable ＋ Yu Gothic UI。題と一文だけ游明朝 Demibold。キー・ファイル名・CSV は Cascadia Mono。どれも Windows 11 にある書体。</p>
+      <h3 style="margin-top:24px">余白・角丸・線</h3>
+      <table>
+        <tr><td>余白</td><td>4 の倍数：4・8・12・16・24・32。窓の内側 24、行の高さ 44 以上</td></tr>
+        <tr><td>角丸</td><td>4（部品すべて）、8（窓）。丸（999）はスイッチと録音のピルだけ</td></tr>
+        <tr><td>線</td><td>1px。行の間は line、部品の縁と区切りの題は line2。約束の上だけ 2px の墨</td></tr>
+        <tr><td>影</td><td>使わない（窓の外の影は OS のもの）。面は線で分ける</td></tr>
+        <tr><td>囲み</td><td>行は囲まず、地に直接置いて線で区切る。囲むのは状態の帯と、ファイルの層だけ</td></tr>
+      </table>
+    </div>
+    <div>
+      <h3>部品</h3>
+      <div class="box">
+        <div class="sample"><button class="btn pri">ダウンロード</button><button class="btn">CSV を開く</button><button class="btn txt">診断を始める</button></div>
+        <div class="sample"><input type="checkbox" class="sw" checked aria-label="オン"><input type="checkbox" class="sw" aria-label="オフ"><span class="sel">Ctrl+V</span><span class="seg"><span class="on">自動</span><span>長押しだけ</span><span>切り替えだけ</span></span></div>
+        <div class="sample"><kbd>無変換</kbd><span><kbd>Shift</kbd> + <kbd>変換</kbd></span><span><span class="md t"></span>テキスト</span><span><span class="md c"></span>コマンド</span><span><span class="md s"></span>! シェル</span><span class="tag soon">準備中</span></div>
+        <div class="row" style="border-top:1px solid var(--line)"><div class="l">行の名前<div class="d">説明は 1 行まで。なくてもよい</div></div><div class="r"><input type="checkbox" class="sw" checked aria-label="見本"></div></div>
+        <div style="height:12px"></div>
+        <div class="band"><span class="i">↓</span><div><b>知らせ（色なし）</b><p>進んでいること。失敗でも警告でもない</p></div></div>
+        <div class="band warn"><span class="i">▲</span><div><b>警告（黄）</b><p>文は出たが、設定どおりではなかった</p></div><button class="btn">直す</button></div>
+        <div class="band err" style="margin:0"><span class="i">✕</span><div><b>失敗（赤）</b><p>何も出ない。いまは使えない</p></div><button class="btn pri">直す</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2 class="minc">設定画面<small>720×600。中は実際にスクロールする</small></h2>
+  <div class="frames">
+
+<figure><figcaption><b>概要（最初に開くページ）</b>　いまの設定を一文で。下線の語を押すと、そのページへ行く。左下が全体の状態</figcaption>
+<div class="win" data-a="top" data-s="ok"><div class="main">
+  <p class="say minc">「<a><kbd>無変換</kbd></a> を押して話すと、<a>Whisper Large v3 Turbo</a> がこの PC の中で聞き取り、<a>自分用のルール 38 件</a>で直して、<a>Ctrl+V</a> で貼ります。<a>LLM 補正はオフ</a>なので、文は外へ出ません。Enter は押しません。」</p>
+  <div class="grp">モード（押すキーで決まる）</div>
+  <table class="modes">
+    <tr><td><span class="md t"></span>テキスト<div class="d" style="padding-left:12px">話した文を、フォーカスのある入力欄に貼る</div></td><td><kbd>無変換</kbd></td></tr>
+    <tr><td><span class="md c"></span>コマンド <span class="tag soon">準備中</span><div class="d" style="padding-left:12px">日本語の指示を 1 行のコマンドにして、ターミナルに入れる</div></td><td><kbd>変換</kbd></td></tr>
+    <tr><td><span class="md s"></span>! シェル <span class="tag soon">準備中</span><div class="d" style="padding-left:12px">コマンドの先頭に ! を付けて入れる</div></td><td><kbd>Shift</kbd> + <kbd>変換</kbd></td></tr>
+  </table>
+  <div class="grp">ここで試す</div>
+  <textarea class="inp try" placeholder="この欄にカーソルを置き、無変換を押している間に話してください"></textarea>
+  <div class="row"><div class="l">マイク<div class="d">マイク配列（Realtek(R) Audio）</div></div><div class="r"><span class="meter" aria-label="入力の大きさ"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div></div>
+</div></div></figure>
+
+<figure><figcaption><b>状態：モデルがない</b>　赤の帯。一文の欠けたところも赤。目次の該当ページと左下に印</figcaption>
+<div class="win" data-a="top" data-s="nomodel"><div class="main">
+  <div class="band err"><span class="i">✕</span><div><b>音声認識のモデルがありません</b><p>いまは文字起こしできません。標準は Whisper Large v3 Turbo（874 MB）です。</p></div><button class="btn pri">ダウンロード</button></div>
+  <p class="say minc">「<a><kbd>無変換</kbd></a> を押して話すと、<a class="miss">（モデルがありません）</a>がこの PC の中で聞き取り、<a>自分用のルール 38 件</a>で直して、<a>Ctrl+V</a> で貼ります。<a>LLM 補正はオフ</a>なので、文は外へ出ません。Enter は押しません。」</p>
+  <div class="grp">モード（押すキーで決まる）</div>
+  <table class="modes">
+    <tr><td><span class="md t"></span>テキスト<div class="d" style="padding-left:12px">話した文を、フォーカスのある入力欄に貼る</div></td><td><kbd>無変換</kbd></td></tr>
+    <tr><td><span class="md c"></span>コマンド <span class="tag soon">準備中</span><div class="d" style="padding-left:12px">日本語の指示を 1 行のコマンドにして、ターミナルに入れる</div></td><td><kbd>変換</kbd></td></tr>
+    <tr><td><span class="md s"></span>! シェル <span class="tag soon">準備中</span><div class="d" style="padding-left:12px">コマンドの先頭に ! を付けて入れる</div></td><td><kbd>Shift</kbd> + <kbd>変換</kbd></td></tr>
+  </table>
+</div></div></figure>
+
+<figure><figcaption><b>キー</b>　モードのキー、押し方、やめるキー、録音中の表示、診断</figcaption>
+<div class="win" data-a="key" data-s="ok"><div class="main">
+  <h2 class="pt minc">キー</h2><p class="pd">どのキーで、どう押して録音するか。</p>
+  <div class="grp" style="margin-top:0">モードのキー</div>
+  <div class="row"><div class="l"><span class="md t"></span>テキスト<div class="d" style="padding-left:12px">✓ IME の切り替え、既知のショートカットとぶつかっていません</div></div><div class="r"><kbd>無変換</kbd><button class="btn">変える</button></div></div>
+  <div class="row"><div class="l"><span class="md c"></span>コマンド <span class="tag soon">準備中</span><div class="d t-warn" style="padding-left:12px">▲ 変換は、IME の「再変換」に割り当てられています</div></div><div class="r"><kbd>変換</kbd><button class="btn">変える</button></div></div>
+  <div class="row"><div class="l"><span class="md s"></span>! シェル <span class="tag soon">準備中</span></div><div class="r"><span><kbd>Shift</kbd> + <kbd>変換</kbd></span><button class="btn">変える</button></div></div>
+  <div class="grp">押し方</div>
+  <div class="row"><div class="l">押し方<div class="d">自動：長押しの間だけ録音。短く押すと開始、もう一度で停止</div></div><div class="r"><span class="seg"><span class="on">自動</span><span>長押しだけ</span><span>切り替えだけ</span></span></div></div>
+  <div class="row"><div class="l">長押しの境目<div class="d">これより長く押すと、長押しとして扱う</div></div><div class="r"><input class="inp num" value="300" aria-label="長押しの境目"> ミリ秒</div></div>
+  <div class="row"><div class="l">録音をやめるキー<div class="d">録音中だけ効く。何も貼らない</div></div><div class="r"><kbd>Esc</kbd><button class="btn">変える</button></div></div>
+  <div class="grp">録音中の表示</div>
+  <div class="row"><div class="l">表示<div class="d">Live は話した文も出す。対応するモデルのときだけ選べる</div></div><div class="r"><span class="seg"><span>なし</span><span class="on">ピル</span><span style="color:var(--ink3)">Live</span></span></div></div>
+  <div class="row"><div class="l">場所</div><div class="r"><span class="seg"><span>画面の上</span><span class="on">画面の下</span></span></div></div>
+  <div class="grp">キーが効かないとき</div>
+  <div class="row"><div class="l">診断<div class="d">キーを押してもらい、届いているか、ほかのアプリに取られていないかを調べる</div></div><div class="r"><button class="btn">診断を始める</button></div></div>
+</div></div></figure>
+
+<figure><figcaption><b>音声とモデル ＋ 状態：ダウンロード中</b>　小さいモデルで使いながら、本命を裏で取る。失敗の理由はその行に出す</figcaption>
+<div class="win" data-a="audio" data-s="dl"><div class="main">
+  <h2 class="pt minc">音声とモデル</h2><p class="pd">聞き取りは、この PC の中で行います。音声は外へ出ません。</p>
+  <div class="grp" style="margin-top:0">マイク</div>
+  <div class="row"><div class="l">マイク<div class="d">話すと右の印が動きます</div></div><div class="r"><span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span><span class="sel">マイク配列（Realtek(R) Audio）</span></div></div>
+  <div class="row"><div class="l">録音中はほかの音を消す</div><div class="r"><input type="checkbox" class="sw" aria-label="録音中はほかの音を消す"></div></div>
+  <div class="grp">話す言語</div>
+  <div class="row"><div class="l"><span class="tag">日本語 ✕</span> <span class="tag">English ✕</span><div class="d">中国語を足すと、簡体／繁体を選べます</div></div><div class="r"><button class="btn">言語を足す</button></div></div>
+  <div class="grp">音声認識のモデル</div>
+  <div class="model"><span class="radio"></span><div><b>Whisper Large v3 Turbo</b> <span class="tag">標準</span><div class="d">速さ<span class="scale"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>正確さ<span class="scale"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>日英混じりの文に強い</div></div><button class="btn">中止</button>
+    <div class="x"><div class="bar"><i style="width:47%"></i></div><div class="d">ダウンロード中　412 / 874 MB。終わったら、このモデルに切り替えます</div></div></div>
+  <div class="model"><span class="radio on"></span><div><b>Whisper Small</b> <span class="tag">使用中</span><div class="d">速さ<span class="scale"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>正確さ<span class="scale"><i class="on"></i><i class="on"></i><i></i><i></i></span>487 MB。先に試すための小さいモデル</div></div><button class="btn txt">消す</button></div>
+  <div class="model"><span class="radio"></span><div><b>Parakeet V3</b><div class="d">速さ<span class="scale"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>正確さ<span class="scale"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>478 MB。英語が中心。日本語は不可</div>
+    <div class="d t-err" style="margin-top:2px">✕ ダウンロードに失敗：接続が途中で切れました（211 MB まで）</div></div><button class="btn">続きから</button></div>
+  <p class="d" style="font-size:12px;color:var(--ink3);padding:8px 0">モデルのファイルは Handy と共有しています。ここで消すと、Handy からも消えます（消す前に確かめます）。</p>
+  <div class="grp">音</div>
+  <div class="row"><div class="l">開始と終了の音</div><div class="r"><input type="checkbox" class="sw" checked aria-label="開始と終了の音"></div></div>
+  <div class="row"><div class="l">音の出し先</div><div class="r"><span class="sel">既定のスピーカー</span></div></div>
+  <div class="row"><div class="l">音量</div><div class="r"><span class="slider" role="slider" aria-valuenow="68" aria-label="音量"></span></div></div>
+  <details class="rare"><summary>めったに触らない設定（5）</summary>
+    <div class="row"><div class="l">入力チャンネル</div><div class="r"><span class="sel">自動</span></div></div>
+    <div class="row"><div class="l">無音を取り除く</div><div class="r"><input type="checkbox" class="sw" checked aria-label="無音を取り除く"></div></div>
+    <div class="row"><div class="l">長い録音を区切る</div><div class="r"><input type="checkbox" class="sw" checked aria-label="長い録音を区切る"></div></div>
+    <div class="row"><div class="l">GPU を使う</div><div class="r"><span class="sel">自動</span></div></div>
+    <div class="row"><div class="l">モデルをメモリから外すまで</div><div class="r"><span class="sel">5 分</span></div></div>
+  </details>
+</div></div></figure>
+
+<figure><figcaption><b>ことば ＋ 状態：読めない CSV の行</b>　層は効く順に上から。読めなかった行はファイルと行番号で知らせる</figcaption>
+<div class="win" data-a="words" data-s="csv"><div class="main">
+  <h2 class="pt minc">ことば</h2><p class="pd">聞き間違いを、CSV の置換ルールで直します。LLM より先に効きます。</p>
+  <div class="band warn"><span class="i">▲</span><div><b>読めない行が 1 つあります</b><p><span class="mono">replacements.csv</span>（自分用）の 14 行目：列が 2 つではありません。ほかの 37 行は効いています。</p></div><button class="btn">14 行目を開く</button></div>
+  <div class="row" style="border-top:1px solid var(--line)"><div class="l">「えー」「あのー」を消す<div class="d">ルールより先に効く</div></div><div class="r"><input type="checkbox" class="sw" checked aria-label="えー、あのーを消す"></div></div>
+  <div class="grp">置換ルール（上の層が先に効く）</div>
+  <div style="padding-top:10px">
+    <div class="layer soon"><span class="o">1</span><div>プロジェクト <span class="tag soon">準備中</span><div class="d" style="font-size:12px">開いているリポジトリの中のルール</div></div><span></span></div>
+    <div class="layer"><span class="o">2</span><div><b>自分用</b>　<span class="mono" style="font-size:12px">replacements.csv</span><div class="d" style="font-size:12px;color:var(--ink3)">37 件が有効 <span class="t-warn">▲ 1 行は読めない</span></div></div><button class="btn">CSV を開く</button></div>
+    <div class="layer soon"><span class="o">3</span><div>標準 <span class="tag soon">準備中</span><div class="d" style="font-size:12px">アプリに付いてくるルール</div></div><span></span></div>
+  </div>
+  <div class="grp">ためす <span class="tag soon" style="font-weight:400;letter-spacing:0">準備中</span></div>
+  <div style="display:flex;gap:8px;padding-top:10px"><input class="inp" style="flex:1" value="くろーどこーどでゆーずえふぇくとを直して" disabled aria-label="ためす文"><button class="btn" disabled>ためす</button></div>
+  <ol class="trace">
+    <li><span>1</span><span>くろーどこーど → Claude Code</span><span>自分用 12 行目</span></li>
+    <li><span>2</span><span>ゆーずえふぇくと → useEffect</span><span>自分用 20 行目</span></li>
+    <li class="res"><span>＝</span><span>Claude Code で useEffect を直して</span><span></span></li>
+  </ol>
+  <div class="grp">語彙（聞き取りの手がかりにする語）</div>
+  <div class="words"><span class="tag">Claude Code ✕</span><span class="tag">useEffect ✕</span><span class="tag">Tauri ✕</span><span class="tag">Zustand ✕</span><span class="tag">worktree ✕</span><span class="tag">SpeakBreezy ✕</span><button class="btn" style="height:22px;font-size:12px">語を足す</button></div>
+  <p style="font-size:12px;color:var(--ink3)">LLM 補正がオンのとき、この語の一覧は文と一緒に送られます。</p>
+</div></div></figure>
+
+<figure><figcaption><b>LLM 補正 ＋ 状態：失敗</b>　文は補正なしで貼れているので、黄の警告。送るもの・送らないものはスイッチのすぐ下</figcaption>
+<div class="win" data-a="llm" data-s="llmfail"><div class="main">
+  <h2 class="pt minc">LLM 補正</h2><p class="pd">ルールで直したあとの文を、LLM で整えます。オンのときだけ外へ送ります。</p>
+  <div class="band warn"><span class="i">▲</span><div><b>直前の補正は失敗しました：API キーが通りません（401）</b><p>文は補正なしで貼りました。14:02 から 3 回続いています。</p></div><button class="btn">キーを入れ直す</button></div>
+  <div class="row" style="border-top:1px solid var(--line)"><div class="l"><b>LLM で整える</b></div><div class="r"><input type="checkbox" class="sw" checked aria-label="LLM で整える"></div></div>
+  <div class="sends">
+    <div><h4>送るもの</h4><ul><li>文字起こしの文（ルールで直したあと）</li><li>語彙の語の一覧</li></ul></div>
+    <div class="no"><h4>送らないもの</h4><ul><li>音声</li><li>コード、ファイルの中身</li><li>貼り先のウィンドウの文字</li></ul></div>
+  </div>
+  <div class="grp">送り先</div>
+  <div class="row"><div class="l">送り先</div><div class="r"><span class="sel">Anthropic</span></div></div>
+  <div class="row"><div class="l">API キー<div class="d t-err">✕ このキーは通りませんでした</div></div><div class="r"><span class="mono" style="color:var(--ink2)">••••••••••••</span><button class="btn">入れ直す</button><button class="btn txt">確かめる</button></div></div>
+  <div class="row"><div class="l">モデル</div><div class="r"><span class="sel">Claude Haiku 4.5</span></div></div>
+  <div class="row"><div class="l">待つ時間<div class="d">過ぎたら、整えずにそのまま貼る</div></div><div class="r"><input class="inp num" value="3" aria-label="待つ時間"> 秒</div></div>
+</div></div></figure>
+
+<figure><figcaption><b>貼り付け</b>　変えられる設定の下に、変えられない約束を別の形で置く</figcaption>
+<div class="win" data-a="paste" data-s="ok"><div class="main">
+  <h2 class="pt minc">貼り付け</h2><p class="pd">できた文を、入力欄にどう入れるか。</p>
+  <div class="row" style="border-top:1px solid var(--line)"><div class="l">貼り方<div class="d">Ctrl+V／Ctrl+Shift+V／Shift+Insert／直接入力／外部スクリプト</div></div><div class="r"><span class="sel">Ctrl+V</span></div></div>
+  <div class="row"><div class="l">末尾に空白を足す</div><div class="r"><input type="checkbox" class="sw" aria-label="末尾に空白を足す"></div></div>
+  <details class="rare"><summary>めったに触らない設定（2）</summary>
+    <div class="row"><div class="l">貼る前後の待ち時間</div><div class="r"><input class="inp num" value="60" aria-label="待ち時間"> ミリ秒</div></div>
+    <div class="row"><div class="l">確実な貼り付け<div class="d">貼れたかを確かめてから、クリップボードを戻す</div></div><div class="r"><input type="checkbox" class="sw" aria-label="確実な貼り付け"></div></div>
+  </details>
+  <div class="vow">
+    <h3 class="minc">かならずすること</h3>
+    <ul>
+      <li><span>✓</span><span>Enter は押しません。<small>どのモードでも。実行は、目で確かめてから自分で。</small></span></li>
+      <li><span>✓</span><span>貼り先のウィンドウが録音を始めたときと違ったら、貼りません。<small>コピーだけして、知らせます。</small></span></li>
+      <li><span>✓</span><span>ターミナルには、必ず 1 行で貼ります。<small>例外：VS Code の統合ターミナルは、エディタと見分けられないので対象外です。</small></span></li>
+      <li><span>✓</span><span>貼ったあと、クリップボードを元に戻します。</span></li>
+    </ul>
+  </div>
+  <p style="font-size:12px;color:var(--ink3);padding-top:8px">貼り方を「外部スクリプト」にすると、貼り先のずれは確かめません（スクリプトに任せるため）。</p>
+</div></div></figure>
+
+<figure><figcaption><b>履歴</b>　左の線はモードの色。どう出たかを右下に。操作は選んだ行にだけ出す</figcaption>
+<div class="win" data-a="hist" data-s="ok"><div class="main">
+  <h2 class="pt minc">履歴</h2>
+  <div class="row" style="border-top:1px solid var(--line);margin-top:12px"><div class="l">残す期間<div class="d">★ を付けたものは消しません</div></div><div class="r"><span class="sel" style="min-width:88px">30 日</span><span class="sel" style="min-width:104px">500 件まで</span></div></div>
+  <div class="row"><div class="l">録音を保存する<div class="d">標準はオフ。オンにすると、あとで再生と文字起こしのし直しができる</div></div><div class="r"><input type="checkbox" class="sw" aria-label="録音を保存する"></div></div>
+  <div class="day">今日</div>
+  <div class="hrow"><span class="md t"></span><time>14:21</time><div>settings の store を読むところで、キーがないときは既定値に落とすようにして</div><div class="x"><span>貼った　Windows Terminal</span><span class="act"><button class="btn">コピー</button><button class="btn" aria-label="★ を付ける">☆</button><button class="btn txt">消す</button></span></div></div>
+  <div class="hrow"><span class="md t"></span><time>14:02</time><div>今の差分を見て、テストが完了の条件を確かめているか教えて</div><div class="x"><span class="t-warn">▲ LLM 補正に失敗。補正なしで貼った　Code</span><span></span></div></div>
+  <div class="hrow"><span class="md t"></span><time>13:40</time><div>overlay の縦線の間隔を 2 ピクセル広げて</div><div class="x"><span class="t-warn">▲ 貼り先がずれたので、コピーだけした</span><span></span></div></div>
+  <div class="hrow"><span class="md t"></span><time>11:15</time><div>★ ブランチを main から切って、PR の本文はファイルで渡して</div><div class="x"><span>貼った　Code</span><span></span></div></div>
+  <div class="day">昨日</div>
+  <div class="hrow"><span class="md t"></span><time>18:32</time><div>cargo clippy の警告を全部直してから、もう一度テストを流して</div><div class="x"><span>貼った　Windows Terminal</span><span></span></div></div>
+  <p style="font-size:12px;color:var(--ink3);padding-top:10px">録音を保存しているものには「再生」「文字起こしし直し」が出ます（いまは保存していないので出ません）。</p>
+</div></div></figure>
+
+  </div>
+</section>
+
+<section class="sec">
+  <h2 class="minc">オンボーディング<small>4 手順のうち 1 と 4。目次はなく、1 画面に 1 つのこと</small></h2>
+  <div class="frames">
+<figure><figcaption><b>1　言語とマイク</b></figcaption>
+<div class="win" data-ob="1"><div class="ob">
+  <div><div class="steps"><span class="on">1 言語とマイク</span><span>2 モデル</span><span>3 キー</span><span>4 試す</span></div>
+    <h2 class="minc">何語で話しますか。</h2><p style="color:var(--ink2)">混ぜて話すなら、両方選んでください。モデルはここから決めます。</p></div>
+  <div style="padding-top:20px">
+    <div class="sample"><span class="seg"><span class="on">日本語</span></span><span class="seg"><span class="on">English</span></span><span class="seg"><span>中文</span></span><span class="seg"><span>한국어</span></span><button class="btn txt">ほかの言語</button></div>
+    <div class="grp">マイク</div>
+    <div class="row"><div class="l">使うマイク</div><div class="r"><span class="sel">マイク配列（Realtek(R) Audio）</span></div></div>
+    <div style="padding:16px 0 6px"><span class="meter big"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+    <p style="font-size:12px;color:var(--ink3)">何か話してみてください。印が動けば、声は入っています。動かないときは、マイクを選び直してください。</p>
+  </div>
+  <div class="foot"><span style="font-size:12px;color:var(--ink3)">音声は、この PC の外へ出ません。</span><button class="btn pri lg">次へ：モデル</button></div>
+</div></div></figure>
+
+<figure><figcaption><b>4　試す</b>　話した文が入ったところ。ピルの見え方と、Enter を押さないことをここで知る</figcaption>
+<div class="win" data-ob="1"><div class="ob">
+  <div><div class="steps"><span>1 言語とマイク</span><span>2 モデル</span><span>3 キー</span><span class="on">4 試す</span></div>
+    <h2 class="minc"><kbd style="font-size:18px;vertical-align:3px">無変換</kbd> を押している間、話してください。</h2><p style="color:var(--ink2)">離すと、カーソルのある場所に文が入ります。メモ帳でも、下の欄でも試せます。</p></div>
+  <div>
+    <div class="pad"><div class="cap">ためしの欄</div><div class="tx">README にセットアップの手順を足して<span class="caret"></span></div></div>
+    <p style="padding-top:8px;font-size:12px;color:var(--ink2)">✓ 入りました。Enter は押していません。送るかどうかは、読んでから決めてください。</p>
+    <div class="row" style="margin-top:8px;border-top:1px solid var(--line)"><div class="l">録音中は、画面の下にこの印が出ます<div class="d">言葉は出ません。線の色がモードの色です（水色＝テキスト）</div></div><div class="r"><span class="pill" aria-label="録音中のピルの見本"><i style="height:6px"></i><i style="height:12px"></i><i style="height:8px"></i><i style="height:14px"></i><i style="height:5px"></i><i style="height:10px"></i><i style="height:7px"></i></span></div></div>
+    <div class="row"><div class="l">本命のモデルを裏でダウンロードしています<div class="d">Whisper Large v3 Turbo　412 / 874 MB。いまは Whisper Small で聞き取っています</div><div class="bar" style="width:260px"><i style="width:47%"></i></div></div><div class="r"></div></div>
+  </div>
+  <div class="foot"><button class="btn txt">もう一度試す</button><button class="btn pri lg">これで使い始める</button></div>
+</div></div></figure>
+  </div>
+</section>
+
+<section class="sec">
+  <h2 class="minc">描いていないページの中身</h2>
+  <div class="lead" style="max-width:900px"><ol>
+    <li><b>コマンド（準備中）</b>：準備中の札、決まっている動き（commands.csv のマクロで 1 行にする／合わなければ「一致なし」と知らせる／Enter は押さない）を「かならずすること」と同じ形で、シェルの種類（PowerShell 7／Git Bash）。</li>
+    <li><b>アプリ</b>：ログイン時に起動、隠して起動、トレイのアイコン、表示の言語、テーマ／バージョン、Handy（MIT）を元にしていること、ライセンス／試験中の機能、デバッグ（Ctrl+Shift+D で出る）。</li>
+    <li><b>オンボーディングの 2・3</b>：2 は言語から決めたモデル（小さいモデルで先に試す、内蔵 GPU の警告、LLM 補正は別に選ぶこと）。3 は無変換を実際に押してもらい、IME とぶつからないかをその場で確かめる。</li>
+    <li><b>状態「マイクがない」</b>：「モデルがない」と同じ赤の帯を概要に出し、目次の「音声とモデル」に ✕。</li>
+  </ol></div>
+</section>
+</div>
+
+<script>
+const T={
+ bg:['#F3F1EB','#171614','窓の地'],rail:['#EAE7DF','#111110','目次の地'],surface:['#FBFAF7','#201F1C','入力欄・札・ボタンの地'],
+ ink:['#1B1A18','#EDEAE3','字、主ボタン、スイッチ、選択'],ink2:['#4F4B44','#C2BDB3','説明の字'],ink3:['#69645B','#9C978C','弱い字'],
+ line:['#DAD6CC','#32302C','行の線'],line2:['#B7B2A6','#4D4A44','部品の縁、区切り'],
+ mText:['#2FA9DB','#5EC8F2','テキストの印'],mTextInk:['#0A6A8F','#5EC8F2','テキストの字'],
+ mCmd:['#49BD62','#8FE39B','コマンドの印'],mCmdInk:['#1E7036','#8FE39B','コマンドの字'],
+ mSh:['#EFA63A','#FFC56B','! シェルの印'],mShInk:['#8A5200','#FFC56B','! シェルの字'],
+ warn:['#7A5A00','#F0D21F','警告の字と縁'],warnBg:['#FAEFC0','#2D2910','警告の帯の地'],
+ err:['#B3261E','#FF8A7A','失敗の字と縁'],errBg:['#FADFDB','#361A17','失敗の帯の地'],
+ tb:['#F3F3F3','#202020','（OS のタイトルバー）'],doc:['#E2DFD6','#0B0B0A','（この資料の地）']};
+const css=i=>Object.entries(T).map(([k,v])=>`--${k}:${v[i]}`).join(';');
+document.getElementById('tokens').textContent=`:root{${css(0)}}:root[data-theme=dark]{${css(1)}}`;
+document.getElementById('tok').innerHTML=Object.entries(T).map(([k,v])=>`<tr><td class="mono">${k}</td><td><span class="chip" style="background:${v[0]}"></span><span class="mono">${v[0]}</span></td><td><span class="chip" style="background:${v[1]}"></span><span class="mono">${v[1]}</span></td><td>${v[2]}</td></tr>`).join('');
+
+const mq=matchMedia('(prefers-color-scheme: dark)');let mode='os';
+function theme(){document.documentElement.dataset.theme=mode==='os'?(mq.matches?'dark':'light'):mode;
+ document.querySelectorAll('#theme span').forEach(s=>s.classList.toggle('on',s.dataset.t===mode));}
+document.querySelectorAll('#theme span').forEach(s=>{s.style.cursor='pointer';s.onclick=()=>{mode=s.dataset.t;theme();};});
+mq.addEventListener('change',theme);theme();
+
+const ST={ok:['✓','使えます',''],nomodel:['✕','モデルがありません','t-err'],dl:['↓','ダウンロード中 47%',''],llmfail:['▲','LLM 補正が失敗','t-warn'],csv:['▲','読めない行が 1 つ','t-warn']};
+function rail(a,s){
+ const V={key:'無変換',audio:'Large v3 Turbo',words:'自分用 38 件',llm:'オフ',paste:'Ctrl+V',cmd:'準備中',hist:'30 日',app:''},M={};
+ if(s==='nomodel'){V.audio='モデルなし';M.audio=['✕','t-err'];}
+ if(s==='dl'){V.audio='Small で聞き取り中';M.audio=['↓',''];}
+ if(s==='llmfail'){V.llm='オン・失敗している';M.llm=['▲','t-warn'];}
+ if(s==='csv'){V.words='自分用 37 件';M.words=['▲','t-warn'];}
+ const it=(id,n,flow)=>`<a href="#" class="${a===id?'on':''}" onclick="return false">${flow?'<span class="dot"></span>':'<span></span>'}<span class="n">${n}</span>${M[id]?`<span class="mk ${M[id][1]}">${M[id][0]}</span>`:'<span></span>'}${V[id]?`<span class="v">${V[id]}</span>`:''}</a>`;
+ return `<nav class="rail"><div class="brand"><svg><use href="#g"/></svg><span>Speak<em><i>Breezy</i></em></span></div>
+ <a href="#" class="${a==='top'?'on':''}" onclick="return false"><span></span><span class="n">概要</span><span></span></a>
+ <div class="cap">声の通り道</div><div class="flow">${it('key','キー',1)}${it('audio','音声とモデル',1)}${it('words','ことば',1)}${it('llm','LLM 補正',1)}${it('paste','貼り付け',1)}</div>
+ <div class="cap">ほか</div>${it('cmd','コマンド')}${it('hist','履歴')}${it('app','アプリ')}
+ <div class="st ${ST[s][2]}"><b>${ST[s][0]}</b><span>${ST[s][1]}</span></div></nav>`;}
+document.querySelectorAll('.win').forEach(w=>{
+ const inner=w.innerHTML;
+ const tb=`<div class="tb"><svg><use href="#app16"/></svg><span>SpeakBreezy${w.dataset.ob?'':' の設定'}</span><span class="ctl"><span>─</span><span>☐</span><span>✕</span></span></div>`;
+ w.innerHTML=tb+(w.dataset.ob?inner:`<div class="body">${rail(w.dataset.a,w.dataset.s)}${inner}</div>`);
+});
+</script>
+</body>
+</html>
