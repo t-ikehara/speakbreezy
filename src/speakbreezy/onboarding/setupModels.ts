@@ -19,6 +19,8 @@ const SMALL_ID = "whisper-small";
 
 const PLAN_KEY = "speakbreezy.setupModels";
 
+const MAX_SELECT_TRIES = 3;
+
 const readPlan = (): Plan | null => {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(PLAN_KEY) ?? "null");
@@ -90,6 +92,8 @@ export const useSetupPlan = () => {
   /** Bumped to try a failed selection again (a model may have been loading). */
   const [retry, setRetry] = useState(0);
   const selecting = useRef(false);
+  /** Failed selections per model; past MAX_SELECT_TRIES it stops trying this session. */
+  const selectFails = useRef<Record<string, number>>({});
 
   // On a launch: pick the downloads up where they stopped, a few times at most.
   const resumed = useRef(false);
@@ -122,6 +126,18 @@ export const useSetupPlan = () => {
     }
   }, [downloading, plan]);
 
+  // A stand-in deleted from disk by the user is not wanted: never get it again.
+  const standInWasOnDisk = useRef(false);
+  useEffect(() => {
+    const onDisk =
+      !!plan?.standIn &&
+      models.some((m) => m.id === plan.standIn && m.is_downloaded);
+    const was = standInWasOnDisk.current;
+    standInWasOnDisk.current = onDisk;
+    if (plan?.standIn && was && !onDisk && !downloading[plan.standIn])
+      setPlan({ ...plan, standIn: null });
+  }, [models, plan]);
+
   useEffect(() => {
     if (!initialized || selecting.current) return;
     const step = nextStep(plan, {
@@ -136,11 +152,16 @@ export const useSetupPlan = () => {
         store.cancelDownload(plan.standIn);
     }
     if (step.kind !== "select") return;
+    // A model that keeps failing to load (each try raises a notice) is left alone.
+    if ((selectFails.current[step.id] ?? 0) >= MAX_SELECT_TRIES) return;
     selecting.current = true;
     store.selectModel(step.id).then((ok) => {
       selecting.current = false;
-      // Ends with "finish" on the next pass; a failure is tried again later.
-      if (!ok) setTimeout(() => setRetry((n) => n + 1), 3000);
+      // Ends with "finish" on the next pass; a failure (a model may have been
+      // loading) is tried again later.
+      if (ok) return;
+      selectFails.current[step.id] = (selectFails.current[step.id] ?? 0) + 1;
+      setTimeout(() => setRetry((n) => n + 1), 3000);
     });
   }, [initialized, models, current, plan, failed, retry]);
 };
