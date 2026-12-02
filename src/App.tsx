@@ -14,7 +14,10 @@ import {
 } from "tauri-plugin-macos-permissions-api";
 import "./App.css";
 import SecureInputWarning from "./components/SecureInputWarning";
-import { OnboardingFlow } from "./components/onboarding/OnboardingFlow";
+// SpeakBreezy: our first-run setup (mocks/settings-v3.html).
+import { SetupFlow as OnboardingFlow } from "./speakbreezy/onboarding/SetupFlow";
+import { useSetupStore } from "./speakbreezy/onboarding/setupStore";
+import { useSwitchToStandard } from "./speakbreezy/onboarding/setupModels";
 import ModelMigration from "./components/onboarding/ModelMigration";
 import {
   ReplaceModel,
@@ -59,6 +62,8 @@ function App() {
   const [currentSection, setCurrentSection] = useState<SettingsPage>("home");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
   const { settings, updateSetting } = useSettings();
+  // The small model from setup gives way to the standard one when it lands.
+  useSwitchToStandard();
   const direction = getLanguageDirection(i18n.language);
   const refreshAudioDevices = useSettingsStore(
     (state) => state.refreshAudioDevices,
@@ -219,6 +224,7 @@ function App() {
   // Debug: the real onboarding from Welcome, for testing it end to end.
   const runOnboarding = () => {
     clearOnboardingProgress();
+    useSetupStore.getState().clear();
     setOnboardingStep("flow");
   };
 
