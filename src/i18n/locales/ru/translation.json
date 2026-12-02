@@ -1003,5 +1003,92 @@
     "learnMore": "Как это исправить",
     "recorderBlocked": "Сейчас нельзя записать сочетание клавиш — Secure Input в macOS блокирует события клавиш. Сначала устраните предупреждение о Secure Input.",
     "dismiss": "Скрыть"
+  },
+  "speakbreezy": {
+    "settings": {
+      "more": "More",
+      "on": "On",
+      "off": "Off",
+      "soon": "Coming soon",
+      "ready": "Ready",
+      "noModel": "No model yet",
+      "nav": {
+        "keys": "Keys and modes",
+        "voice": "Voice and model",
+        "words": "Words",
+        "llm": "LLM cleanup",
+        "command": "Command",
+        "paste": "Paste",
+        "history": "History",
+        "app": "App"
+      },
+      "keys": {
+        "modes": "Modes",
+        "command": "Command",
+        "commandLater": "Turns speech into one command line for the terminal. Planned for Phase 3 on Henkan.",
+        "shell": "! Shell",
+        "shellLater": "Adds ! in front. Planned for Phase 3 on Shift+Henkan.",
+        "note": "No mode ever presses Enter.",
+        "pressing": "Pressing",
+        "overlay": "While recording",
+        "more": "Hold time, key diagnostics"
+      },
+      "voice": {
+        "mic": "Microphone",
+        "recognition": "Recognition",
+        "model": "Model",
+        "modelLocal": "{{name}}. Turns speech into text on this PC.",
+        "modelList": "Models",
+        "sound": "Sounds",
+        "more": "Channel, silence removal, long recordings"
+      },
+      "models": {
+        "more": "GPU, unload time, language handling"
+      },
+      "words": {
+        "lead": "Rules that fix words after they're transcribed.",
+        "rules": "Replacement rules",
+        "userLayer": "Your rules",
+        "userLayerPath": "user\\replacements.csv in the app folder",
+        "openFolder": "Open folder",
+        "layersLater": "Project and standard rules, vocabulary and importing come in Phase 2.",
+        "vocabulary": "Vocabulary"
+      },
+      "llm": {
+        "lead": "When online, an LLM tidies the transcribed text before it's pasted.",
+        "sends": "Sent",
+        "sendsText": "The transcribed text",
+        "sendsWords": "The vocabulary list",
+        "keeps": "Not sent",
+        "keepsAudio": "Audio",
+        "keepsFiles": "Code, file contents, or text in the target app"
+      },
+      "command": {
+        "soonTitle": "Command mode is coming soon",
+        "soonBody": "It turns a spoken instruction into one command line with the macros in commands.csv, and puts it in the terminal. If no macro matches, it says so. It never presses Enter, so you check before running it."
+      },
+      "paste": {
+        "how": "How to paste",
+        "scriptNote": "With an external script, the target window isn't checked (the script pastes by itself).",
+        "guards": "Always on",
+        "guardTarget": "Doesn't paste if the window changed",
+        "guardTargetDetail": "If it isn't the window you started recording in, it only copies and tells you. Not with an external script.",
+        "guardOneLine": "Pastes into terminals as one line",
+        "guardOneLineDetail": "Windows Terminal, PowerShell, Git Bash, mintty and more. Not VS Code's built-in terminal, which can't be told apart from the editor.",
+        "guardClipboard": "Puts the clipboard back after pasting",
+        "guardClipboardDetail": "Your copied text is restored.",
+        "guardEnter": "Never presses Enter",
+        "guardEnterDetail": "With every paste method.",
+        "more": "Delays before and after, reliable paste, typing tool"
+      },
+      "history": {
+        "keep": "Keeping",
+        "more": "How many to keep"
+      },
+      "app": {
+        "start": "Startup",
+        "more": "Experimental features"
+      }
+    }
   }
 }
