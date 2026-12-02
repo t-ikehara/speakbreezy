@@ -4,8 +4,7 @@
 // Run: bun scripts/speakbreezy/generate-icons.ts
 //
 // The tray PNGs overwrite upstream's files under the same names, so tray.rs
-// needs no changes. Recording and transcribing get the idle picture: the
-// recording pill shows those states, not the tray.
+// needs no changes.
 import {
   copyFileSync,
   mkdirSync,
@@ -68,12 +67,26 @@ const warningBadge = (s: number, dark: boolean) => {
   };
 };
 
-/** `dark` is the taskbar: a white mark on a dark one, black on a light one. */
-const trayIcon = (fill: string, warning: false | "dark" | "light") => {
+/** Recording: a filled dot in the mark's color, in the warning's corner. */
+const recordingBadge = (s: number, fill: string) => {
+  const k = s / 16;
+  return {
+    cut: `<circle cx="${12.5 * k}" cy="${12.5 * k}" r="${4 * k}" fill="#000"/>`,
+    draw: `<circle cx="${12.5 * k}" cy="${12.5 * k}" r="${3 * k}" fill="${fill}"/>`,
+  };
+};
+
+type Badge = false | "warning-dark" | "warning-light" | "recording";
+
+/** The fill is the taskbar's text color: white on a dark one, black on a light one. */
+const trayIcon = (fill: string, badge: Badge) => {
   const s = TRAY_SIZE;
   const d = markPath(TRAY);
-  if (!warning) return svg(s, `<path d="${d}" fill="${fill}"/>`);
-  const b = warningBadge(s, warning === "dark");
+  if (!badge) return svg(s, `<path d="${d}" fill="${fill}"/>`);
+  const b =
+    badge === "recording"
+      ? recordingBadge(s, fill)
+      : warningBadge(s, badge === "warning-dark");
   return svg(
     s,
     `<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${s}" height="${s}">` +
@@ -143,21 +156,22 @@ pngs.forEach((png, i) => {
 writeFileSync(join(icons, "icon.ico"), Buffer.concat([header, ...pngs]));
 
 // Tray: white on a dark taskbar, black on a light one, the plate's color on
-// Linux's "colored" theme.
+// Linux's "colored" theme. Recording adds a dot, so it shows even with the
+// recording pill turned off; transcribing is short and keeps the idle picture.
 const tray: Record<string, string> = {
   "tray_idle.svg": trayIcon("#FFFFFF", false),
   "tray_idle_dark.svg": trayIcon("#1B1B1B", false),
-  "tray_idle_warning.svg": trayIcon("#FFFFFF", "dark"),
-  "tray_idle_warning_dark.svg": trayIcon("#1B1B1B", "light"),
+  "tray_idle_warning.svg": trayIcon("#FFFFFF", "warning-dark"),
+  "tray_idle_warning_dark.svg": trayIcon("#1B1B1B", "warning-light"),
+  "tray_recording.svg": trayIcon("#FFFFFF", "recording"),
+  "tray_recording_dark.svg": trayIcon("#1B1B1B", "recording"),
   "handy.svg": trayIcon(PLATE, false),
-  "handy_warning.svg": trayIcon(PLATE, "light"),
+  "handy_warning.svg": trayIcon(PLATE, "warning-light"),
+  "recording.svg": trayIcon(PLATE, "recording"),
 };
 const sameAsIdle: Record<string, string> = {
-  "tray_recording.png": "tray_idle.png",
   "tray_transcribing.png": "tray_idle.png",
-  "tray_recording_dark.png": "tray_idle_dark.png",
   "tray_transcribing_dark.png": "tray_idle_dark.png",
-  "recording.png": "handy.png",
   "transcribing.png": "handy.png",
 };
 for (const [name, content] of Object.entries(tray)) {
