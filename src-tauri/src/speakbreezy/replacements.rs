@@ -3,21 +3,15 @@
 //! transcription right after it comes back and before post-processing
 //! (docs/speakbreezy/02-architecture.md, "置換ルールの適用規則").
 
-use std::collections::HashMap;
-use std::fs;
 use std::ops::Range;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
-use log::{info, warn};
 use once_cell::sync::Lazy;
 use regex::{Captures, Regex};
-use tauri::path::BaseDirectory;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
-use crate::notices::{self, Notice, NoticeCode, NoticeSource};
+use super::layer_file::{layer_files, read_cached, report_files, Cache};
 use crate::settings::get_settings;
 
 /// Where the user's rules live, under the app data folder.
@@ -389,152 +383,37 @@ fn finish(text: String, filler_removal: bool) -> String {
     }
 }
 
-/// Set once the missing standard file has been logged.
+/// Set once a missing standard file has been logged.
 static STANDARD_MISSING: AtomicBool = AtomicBool::new(false);
 
-/// A layer's file, as the notice names it.
-struct LayerFile {
-    label: &'static str,
-    path: PathBuf,
-}
+static CACHE: Cache<Rule> = Lazy::new(Mutex::default);
 
-/// The layers' files, highest first. The project layer joins in front when a
-/// project can be chosen (03-roadmap.md, Phase 2).
-fn layer_files(app: &AppHandle) -> Vec<LayerFile> {
-    let mut files = Vec::new();
-    match crate::portable::resolve_app_data(app, USER_RULES_FILE) {
-        Ok(path) => files.push(LayerFile {
-            label: USER_RULES_FILE,
-            path,
-        }),
-        Err(e) => warn!("No app data folder for replacement rules: {e}"),
-    }
-    match app
-        .path()
-        .resolve(STANDARD_RULES_FILE, BaseDirectory::Resource)
-    {
-        Ok(path) => {
-            if !path.exists() && !STANDARD_MISSING.swap(true, Ordering::Relaxed) {
-                warn!(
-                    "The bundled standard replacement rules are missing: {}",
-                    path.display()
-                );
-            }
-            files.push(LayerFile {
-                label: STANDARD_RULES_LABEL,
-                path,
-            });
-        }
-        Err(e) => warn!("No resource folder for the standard replacement rules: {e}"),
-    }
-    files
+fn parse_rules(content: &str) -> (Vec<Rule>, Vec<usize>) {
+    let parsed = parse(content);
+    (parsed.rules, parsed.skipped)
 }
 
 /// Each layer's rules, highest first. Reading the files reports skipped
 /// lines, or clears that report once none are left.
 fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
-    let mut problems = Vec::new();
-    let rules = layer_files(app)
+    let files = layer_files(
+        app,
+        USER_RULES_FILE,
+        STANDARD_RULES_FILE,
+        STANDARD_RULES_LABEL,
+        &STANDARD_MISSING,
+    );
+    let mut results = Vec::new();
+    let rules = files
         .iter()
         .map(|file| {
-            let (rules, problem) = file_rules(file);
-            problems.extend(problem);
+            let (rules, problem) = read_cached(&CACHE, file, parse_rules);
+            results.push((file.label, problem));
             rules
         })
         .collect();
-    report(app, (!problems.is_empty()).then(|| problems.join(" / ")));
+    report_files(app, &results);
     rules
-}
-
-/// A file's rules as they were when read.
-struct Cache {
-    stamp: Option<(Option<SystemTime>, u64)>,
-    rules: Arc<Vec<Rule>>,
-    problem: Option<String>,
-}
-
-static CACHE: Lazy<Mutex<HashMap<PathBuf, Cache>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-
-/// The detail of the notice last raised, so a file that keeps failing to
-/// open doesn't pop the same notice on every dictation.
-static REPORTED: Mutex<Option<String>> = Mutex::new(None);
-
-fn report(app: &AppHandle, problem: Option<String>) {
-    let mut reported = REPORTED.lock().unwrap_or_else(PoisonError::into_inner);
-    if *reported == problem {
-        return;
-    }
-    match &problem {
-        Some(detail) => {
-            warn!("Replacement rules skipped: {detail}");
-            notices::raise_without_overlay(
-                app,
-                Notice::new(NoticeCode::ReplacementsSkipped, NoticeSource::Rules)
-                    .with_detail(detail.clone()),
-            );
-        }
-        None => notices::clear(app, NoticeSource::Rules),
-    }
-    *reported = problem;
-}
-
-/// The rules in one layer's file, read again only when the file changed, and
-/// what to tell the user about it. A missing file has no rules.
-fn file_rules(file: &LayerFile) -> (Arc<Vec<Rule>>, Option<String>) {
-    let stamp = fs::metadata(&file.path)
-        .ok()
-        .map(|meta| (meta.modified().ok(), meta.len()));
-    let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(cached) = cache.get(&file.path) {
-        if cached.stamp == stamp {
-            return (Arc::clone(&cached.rules), cached.problem.clone());
-        }
-    }
-    let (rules, problem) = match stamp.map(|_| fs::read(&file.path)) {
-        None => (Vec::new(), None),
-        Some(Ok(bytes)) => rules_from_bytes(file.label, bytes),
-        Some(Err(e)) => {
-            // A file being saved can fail to open: keep the rules read before
-            // and try again on the next dictation.
-            let problem = Some(format!("{}: {e}", file.label));
-            let rules = cache
-                .get(&file.path)
-                .map_or_else(Arc::default, |cached| Arc::clone(&cached.rules));
-            return (rules, problem);
-        }
-    };
-    info!(
-        "Loaded {} replacement rule(s) from {}",
-        rules.len(),
-        file.path.display()
-    );
-    let rules = Arc::new(rules);
-    cache.insert(
-        file.path.clone(),
-        Cache {
-            stamp,
-            rules: Arc::clone(&rules),
-            problem: problem.clone(),
-        },
-    );
-    (rules, problem)
-}
-
-/// The rules in a file's bytes, and what to tell the user if any were skipped.
-fn rules_from_bytes(name: &str, bytes: Vec<u8>) -> (Vec<Rule>, Option<String>) {
-    let content = match String::from_utf8(bytes) {
-        Ok(content) => content,
-        Err(e) => return (Vec::new(), Some(format!("{name}: {e}"))),
-    };
-    let parsed = parse(&content);
-    let problem = (!parsed.skipped.is_empty()).then(|| skipped_detail(name, &parsed.skipped));
-    (parsed.rules, problem)
-}
-
-/// `replacements.csv (2): 3, 7` — how many lines were skipped, and which.
-fn skipped_detail(name: &str, lines: &[usize]) -> String {
-    let list: Vec<String> = lines.iter().map(usize::to_string).collect();
-    format!("{name} ({}): {}", lines.len(), list.join(", "))
 }
 
 #[cfg(test)]
@@ -697,51 +576,6 @@ mod tests {
         assert_eq!(apply(&merged, "x", Mode::Text), "T");
     }
 
-    /// A rules file in a folder that goes away with the returned guard.
-    fn temp_file() -> (tempfile::TempDir, PathBuf) {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("replacements.csv");
-        (dir, path)
-    }
-
-    #[test]
-    fn a_missing_file_has_no_rules_and_nothing_to_report() {
-        let (_dir, path) = temp_file();
-        let file = LayerFile {
-            label: "user/replacements.csv",
-            path,
-        };
-        let (rules, problem) = file_rules(&file);
-        assert!(rules.is_empty());
-        assert!(problem.is_none());
-    }
-
-    #[test]
-    fn a_changed_file_is_read_again() {
-        let (_dir, path) = temp_file();
-        let file = LayerFile {
-            label: "user/replacements.csv",
-            path: path.clone(),
-        };
-        fs::write(&path, format!("{HEADER}a,b,,,,\n")).unwrap();
-        assert_eq!(file_rules(&file).0.len(), 1);
-        fs::write(&path, format!("{HEADER}a,b,,,,\nc,d,,,,\n")).unwrap();
-        assert_eq!(file_rules(&file).0.len(), 2);
-    }
-
-    #[test]
-    fn an_unreadable_file_is_reported_with_its_layer() {
-        let (_dir, path) = temp_file();
-        let file = LayerFile {
-            label: "standard/replacements.csv",
-            path: path.clone(),
-        };
-        fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
-        let (rules, problem) = file_rules(&file);
-        assert!(rules.is_empty());
-        assert!(problem.unwrap().starts_with("standard/replacements.csv: "));
-    }
-
     #[test]
     fn mode_column_picks_the_rules_for_a_mode() {
         let rows = "a,T,,text,,\nb,C,,command,,\nc,B,,both,,\nd,E,,,,\n";
@@ -772,7 +606,7 @@ mod tests {
             "OK FINE ML"
         );
         assert_eq!(
-            skipped_detail("replacements.csv", &parsed.skipped),
+            super::super::layer_file::skipped_detail("replacements.csv", &parsed.skipped),
             "replacements.csv (6): 3, 4, 5, 6, 9, 12"
         );
     }
@@ -837,22 +671,11 @@ mod tests {
     }
 
     #[test]
-    fn reading_a_file_reports_the_skipped_lines() {
-        let bytes = format!("{HEADER}a,A,,,,\nb,B,,never,,\n").into_bytes();
-        let (rules, problem) = rules_from_bytes("replacements.csv", bytes);
+    fn reading_a_file_gives_the_rules_and_the_skipped_lines() {
+        let (rules, skipped) = parse_rules(&format!("{HEADER}a,A,,,,\nb,B,,never,,\n"));
         assert_eq!(rules.len(), 1);
-        assert_eq!(problem.as_deref(), Some("replacements.csv (1): 3"));
-
-        let clean = format!("{HEADER}a,A,,,,\n").into_bytes();
-        assert_eq!(rules_from_bytes("replacements.csv", clean).1, None);
-    }
-
-    #[test]
-    fn a_file_that_is_not_utf8_gives_no_rules_and_a_report() {
-        let bytes = b"from,to\n\x83\x4e,x\n".to_vec();
-        let (rules, problem) = rules_from_bytes("replacements.csv", bytes);
-        assert!(rules.is_empty());
-        assert!(problem.unwrap().starts_with("replacements.csv: "));
+        assert_eq!(skipped, vec![3]);
+        assert!(parse_rules(&format!("{HEADER}a,A,,,,\n")).1.is_empty());
     }
 
     #[test]

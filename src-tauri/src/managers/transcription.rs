@@ -1144,7 +1144,9 @@ impl TranscriptionManager {
             language.intent(),
             language.source
         );
-        run_setup(info, settings, language)
+        // SpeakBreezy: the hint words from the vocabulary layers (speakbreezy/vocabulary.rs).
+        let settings = crate::speakbreezy::vocabulary::with_hint_words(&self.app_handle, settings);
+        run_setup(info, &settings, language)
     }
 
     /// The first window of speech in `audio`: silence is always cut out by

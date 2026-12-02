@@ -183,6 +183,9 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
         rows.push(row);
     }
 
+    let hint_words = super::vocabulary::with_hint_words(app, &settings)
+        .custom_words
+        .len();
     let total: usize = cases.iter().map(|c| c.terms.len()).sum();
     let exact: usize = rows.iter().map(|r| r.exact).sum();
     let ignore_case: usize = rows.iter().map(|r| r.ignore_case).sum();
@@ -207,7 +210,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
             "{}",
             serde_json::json!({
                 "model": model_id,
-                "custom_words": settings.custom_words.len(),
+                "hint_words": hint_words,
                 "terms": total,
                 "exact": exact,
                 "ignore_case": ignore_case,
@@ -218,9 +221,9 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
         );
     } else {
         println!(
-            "model={} custom_words={} cases={}",
+            "model={} hint_words={} cases={}",
             model_id,
-            settings.custom_words.len(),
+            hint_words,
             cases.len()
         );
         for r in &rows {

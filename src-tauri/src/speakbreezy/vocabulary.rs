@@ -1,0 +1,379 @@
+//! The vocabulary in layers (project, then the user's, then the standard one
+//! bundled with the app) and the hint words chosen from it for the speech
+//! model (docs/speakbreezy/02-architecture.md, "ヒント語の選び方").
+//!
+//! The words in Settings › Replacement rules › Vocabulary (upstream's custom
+//! words) count as the user's layer with `hint=true`, after its CSV rows.
+
+use std::collections::HashSet;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+
+use log::info;
+use once_cell::sync::Lazy;
+use tauri::AppHandle;
+
+use super::layer_file::{layer_files, read_cached, report_files, Cache};
+use super::replacements::csv_records;
+use crate::settings::AppSettings;
+
+const USER_FILE: &str = "user/vocabulary.csv";
+const STANDARD_FILE: &str = "resources/speakbreezy/standard/vocabulary.csv";
+const STANDARD_LABEL: &str = "standard/vocabulary.csv";
+
+/// Whisper's room for the vocabulary, in tokens (spike HD-022). transcribe-cpp
+/// keeps the words that fit, front first, and drops the rest (HD-023).
+pub const WHISPER_TOKEN_CAP: usize = 223;
+
+/// One readable row of `vocabulary.csv`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Term {
+    pub term: String,
+    /// `true`: always a hint word. `false`: never. `None`: by `count`.
+    pub hint: Option<bool>,
+    pub count: Option<u32>,
+}
+
+/// Reads `vocabulary.csv` (`term,hint,count,note`; RFC 4180, header row,
+/// optional BOM). Returns the terms and the 1-based lines that couldn't be
+/// read; blank lines are ignored.
+pub fn parse(content: &str) -> (Vec<Term>, Vec<usize>) {
+    let blank = |fields: &Option<Vec<String>>| {
+        fields
+            .as_ref()
+            .is_some_and(|f| f.iter().all(|v| v.trim().is_empty()))
+    };
+    let mut records = csv_records(content)
+        .into_iter()
+        .filter(|(_, fields)| !blank(fields));
+    let mut terms = Vec::new();
+    let mut skipped = Vec::new();
+    let Some((header_line, header)) = records.next() else {
+        return (terms, skipped);
+    };
+    let column = |name: &str| {
+        header
+            .as_ref()
+            .and_then(|names| names.iter().position(|n| n.trim() == name))
+    };
+    let (Some(term_col), hint_col, count_col) = (column("term"), column("hint"), column("count"))
+    else {
+        skipped.push(header_line);
+        skipped.extend(records.map(|(line, _)| line));
+        return (terms, skipped);
+    };
+    for (line, fields) in records {
+        match fields.and_then(|f| row(&f, term_col, hint_col, count_col)) {
+            Some(term) => terms.push(term),
+            None => skipped.push(line),
+        }
+    }
+    (terms, skipped)
+}
+
+fn row(
+    fields: &[String],
+    term_col: usize,
+    hint_col: Option<usize>,
+    count_col: Option<usize>,
+) -> Option<Term> {
+    let get = |column: Option<usize>| column.and_then(|i| fields.get(i)).map_or("", |v| v.trim());
+    let term = get(Some(term_col));
+    // A line break would split the word in the model's prompt.
+    if term.is_empty() || term.contains(['\r', '\n']) {
+        return None;
+    }
+    let hint = match get(hint_col).to_ascii_lowercase().as_str() {
+        "" => None,
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => return None,
+    };
+    let count = match get(count_col) {
+        "" => None,
+        n => Some(n.parse::<u32>().ok()?),
+    };
+    Some(Term {
+        term: term.to_string(),
+        hint,
+        count,
+    })
+}
+
+/// The layers' terms, highest first (project, user, standard), with each term
+/// once: the highest layer's row for it wins, and within a layer the first.
+/// Each comes with the index of its layer.
+pub fn merge_layers(layers: &[&[Term]]) -> Vec<(usize, Term)> {
+    let mut seen = HashSet::new();
+    let mut merged = Vec::new();
+    for (layer, terms) in layers.iter().enumerate() {
+        for term in terms.iter() {
+            if seen.insert(term.term.clone()) {
+                merged.push((layer, term.clone()));
+            }
+        }
+    }
+    merged
+}
+
+/// The hint words, in the order they go to the model:
+/// 1. `hint=true`, layer by layer (project, user, standard)
+/// 2. `hint` blank, by `count`, most first — the project layer only
+/// 3. `hint=false` never
+///
+/// `project` is the index of the project layer in `merged`, if there is one.
+pub fn select_hints(merged: &[(usize, Term)], project: Option<usize>) -> Vec<String> {
+    let mut hints: Vec<String> = merged
+        .iter()
+        .filter(|(_, t)| t.hint == Some(true))
+        .map(|(_, t)| t.term.clone())
+        .collect();
+    let mut counted: Vec<&Term> = merged
+        .iter()
+        .filter(|(layer, t)| Some(*layer) == project && t.hint.is_none())
+        .map(|(_, t)| t)
+        .collect();
+    // Stable: equal counts keep their row order.
+    counted.sort_by_key(|t| std::cmp::Reverse(t.count.unwrap_or(0)));
+    hints.extend(counted.into_iter().map(|t| t.term.clone()));
+    hints
+}
+
+/// A rough count of Whisper tokens for a term: a run of ASCII letters and
+/// digits per 4 characters, other ASCII 1 each, other characters 2 each (most
+/// kana and kanji are 1–3 byte-level tokens). Only for the log; the model's
+/// tokenizer decides what fits.
+pub fn estimate_tokens(term: &str) -> usize {
+    let mut tokens = 0;
+    let mut run: usize = 0;
+    for c in term.chars() {
+        if c.is_ascii_alphanumeric() {
+            run += 1;
+            continue;
+        }
+        tokens += run.div_ceil(4);
+        run = 0;
+        tokens += if c.is_ascii() { 1 } else { 2 };
+    }
+    tokens + run.div_ceil(4)
+}
+
+/// The words past the cap, by the estimate: each word after the first costs
+/// its tokens plus 1 for the ", " that joins them, plus 1 for the leading space.
+pub fn past_cap(hints: &[String], cap: usize) -> &[String] {
+    let mut used = 1;
+    for (i, term) in hints.iter().enumerate() {
+        used += estimate_tokens(term) + usize::from(i > 0);
+        if used > cap {
+            return &hints[i..];
+        }
+    }
+    &[]
+}
+
+/// Set once a missing standard file has been logged.
+static STANDARD_MISSING: AtomicBool = AtomicBool::new(false);
+
+static CACHE: Cache<Term> = Lazy::new(Mutex::default);
+
+/// Each layer's terms, highest first. The settings' custom words join the
+/// user's layer as `hint=true`, after its rows.
+fn layer_terms(app: &AppHandle, custom_words: &[String]) -> Vec<Arc<Vec<Term>>> {
+    let files = layer_files(
+        app,
+        USER_FILE,
+        STANDARD_FILE,
+        STANDARD_LABEL,
+        &STANDARD_MISSING,
+    );
+    let mut results = Vec::new();
+    let mut layers: Vec<Arc<Vec<Term>>> = files
+        .iter()
+        .map(|file| {
+            let (terms, problem) = read_cached(&CACHE, file, parse);
+            results.push((file.label, problem));
+            terms
+        })
+        .collect();
+    report_files(app, &results);
+    let words = custom_words.iter().filter_map(|w| {
+        let term = w.trim();
+        (!term.is_empty()).then(|| Term {
+            term: term.to_string(),
+            hint: Some(true),
+            count: None,
+        })
+    });
+    if let Some(user) = files.iter().position(|f| f.label == USER_FILE) {
+        let mut with_words = layers[user].as_ref().clone();
+        with_words.extend(words);
+        layers[user] = Arc::new(with_words);
+    } else {
+        layers.insert(0, Arc::new(words.collect()));
+    }
+    layers
+}
+
+/// `settings` with its custom words replaced by the hint words, for one
+/// transcription.
+pub fn with_hint_words(app: &AppHandle, settings: &AppSettings) -> AppSettings {
+    let layers = layer_terms(app, &settings.custom_words);
+    let slices: Vec<&[Term]> = layers.iter().map(|t| t.as_slice()).collect();
+    // No project layer yet (03-roadmap.md, Phase 2).
+    let hints = select_hints(&merge_layers(&slices), None);
+    let dropped = past_cap(&hints, WHISPER_TOKEN_CAP);
+    if dropped.is_empty() {
+        info!("Hint words: {}", hints.len());
+    } else {
+        info!(
+            "Hint words: {}; about {} may not fit Whisper's {} tokens: {}",
+            hints.len(),
+            dropped.len(),
+            WHISPER_TOKEN_CAP,
+            dropped.join(", ")
+        );
+    }
+    let mut settings = settings.clone();
+    settings.custom_words = hints;
+    settings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEADER: &str = "term,hint,count,note\n";
+
+    fn terms(rows: &str) -> Vec<Term> {
+        let (terms, skipped) = parse(&format!("{HEADER}{rows}"));
+        assert!(skipped.is_empty(), "skipped {skipped:?}");
+        terms
+    }
+
+    #[test]
+    fn reads_the_example_in_the_docs() {
+        let parsed = terms(
+            "useAuth,true,,Reactフック\npackage.json,,42,\nSuperwhisper,false,,製品名（LLM補正だけで拾う）\n",
+        );
+        assert_eq!(
+            parsed,
+            vec![
+                Term {
+                    term: "useAuth".into(),
+                    hint: Some(true),
+                    count: None
+                },
+                Term {
+                    term: "package.json".into(),
+                    hint: None,
+                    count: Some(42)
+                },
+                Term {
+                    term: "Superwhisper".into(),
+                    hint: Some(false),
+                    count: None
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn unreadable_rows_are_skipped_and_counted() {
+        let content = concat!(
+            "term,hint,count,note\n",
+            "ok,,,\n",
+            ",true,,\n",
+            "bad,maybe,,\n",
+            "bad,,many,\n",
+            "\n",
+            "\"two\nlines\",,,\n",
+            "fine,TRUE,7,\n",
+        );
+        let (parsed, skipped) = parse(content);
+        assert_eq!(skipped, vec![3, 4, 5, 7]);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[1].hint, Some(true));
+    }
+
+    #[test]
+    fn a_file_without_a_term_column_is_skipped_whole() {
+        let (parsed, skipped) = parse("word,hint\na,true\n");
+        assert!(parsed.is_empty());
+        assert_eq!(skipped, vec![1, 2]);
+    }
+
+    #[test]
+    fn the_hint_and_count_columns_are_optional() {
+        let (parsed, skipped) = parse("note,term\nx,useAuth\n");
+        assert!(skipped.is_empty());
+        assert_eq!(parsed[0].hint, None);
+    }
+
+    #[test]
+    fn a_higher_layer_wins_for_the_same_term() {
+        let project = terms("Claude,false,,\n");
+        let user = terms("Claude,true,,\nGit,true,,\nGit,false,,\n");
+        let standard = terms("Git,false,,\nRedis,true,,\n");
+        let merged = merge_layers(&[&project, &user, &standard]);
+        let names: Vec<_> = merged
+            .iter()
+            .map(|(l, t)| (*l, t.term.as_str(), t.hint))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                (0, "Claude", Some(false)),
+                (1, "Git", Some(true)),
+                (2, "Redis", Some(true)),
+            ]
+        );
+    }
+
+    #[test]
+    fn hints_are_true_terms_by_layer_then_project_terms_by_count() {
+        let project =
+            terms("p-true,true,,\np-few,,3,\np-none,,,\np-many,,40,\np-false,false,99,\n");
+        let user = terms("u-true,true,,\nu-blank,,100,\n");
+        let standard = terms("s-true,true,,\ns-blank,,500,\n");
+        let merged = merge_layers(&[&project, &user, &standard]);
+        assert_eq!(
+            select_hints(&merged, Some(0)),
+            vec!["p-true", "u-true", "s-true", "p-many", "p-few", "p-none"]
+        );
+        // Without a project layer, only the hint=true terms.
+        let merged = merge_layers(&[&user, &standard]);
+        assert_eq!(select_hints(&merged, None), vec!["u-true", "s-true"]);
+    }
+
+    #[test]
+    fn equal_counts_keep_their_row_order() {
+        let project = terms("b,,5,\na,,5,\nc,,9,\n");
+        let merged = merge_layers(&[&project]);
+        assert_eq!(select_hints(&merged, Some(0)), vec!["c", "b", "a"]);
+    }
+
+    #[test]
+    fn a_lower_true_term_hidden_by_a_higher_false_is_not_a_hint() {
+        let user = terms("Superwhisper,false,,\n");
+        let standard = terms("Superwhisper,true,,\n");
+        let merged = merge_layers(&[&user, &standard]);
+        assert!(select_hints(&merged, None).is_empty());
+    }
+
+    #[test]
+    fn token_estimates() {
+        assert_eq!(estimate_tokens("useAuth"), 2);
+        assert_eq!(estimate_tokens("package.json"), 4);
+        assert_eq!(estimate_tokens("GitHub Actions"), 5);
+        assert_eq!(estimate_tokens("クロード"), 8);
+    }
+
+    #[test]
+    fn words_past_the_cap_are_the_tail() {
+        let hints: Vec<String> = ["abcd", "abcd", "abcd"].map(String::from).to_vec();
+        // 1 (space) + 1, then +1+1 each: 2, 4, 6.
+        assert!(past_cap(&hints, 6).is_empty());
+        assert_eq!(past_cap(&hints, 5), &hints[2..]);
+        assert_eq!(past_cap(&hints, 1), &hints[..]);
+    }
+}
