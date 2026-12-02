@@ -697,19 +697,19 @@ mod tests {
         assert_eq!(apply(&merged, "x", Mode::Text), "T");
     }
 
-    fn temp_file(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("speakbreezy-rules-{}-{}", std::process::id(), name));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir.join("replacements.csv")
+    /// A rules file in a folder that goes away with the returned guard.
+    fn temp_file() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("replacements.csv");
+        (dir, path)
     }
 
     #[test]
     fn a_missing_file_has_no_rules_and_nothing_to_report() {
+        let (_dir, path) = temp_file();
         let file = LayerFile {
             label: "user/replacements.csv",
-            path: temp_file("missing"),
+            path,
         };
         let (rules, problem) = file_rules(&file);
         assert!(rules.is_empty());
@@ -718,7 +718,7 @@ mod tests {
 
     #[test]
     fn a_changed_file_is_read_again() {
-        let path = temp_file("changed");
+        let (_dir, path) = temp_file();
         let file = LayerFile {
             label: "user/replacements.csv",
             path: path.clone(),
@@ -731,7 +731,7 @@ mod tests {
 
     #[test]
     fn an_unreadable_file_is_reported_with_its_layer() {
-        let path = temp_file("unreadable");
+        let (_dir, path) = temp_file();
         let file = LayerFile {
             label: "standard/replacements.csv",
             path: path.clone(),
