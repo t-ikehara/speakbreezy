@@ -1079,7 +1079,7 @@
         "llmFailed": {
           "title": "使えます。直前の LLM 補正が失敗しました",
           "short": "LLM 補正が失敗",
-          "body": "直前の文は、補正なしで貼りました。次に話すときに、もう一度補正を試します。",
+          "body": "直前の文は、補正なしで貼りました。",
           "action": "LLM 補正を見る"
         },
         "rulesSkipped": {
@@ -1145,6 +1145,7 @@
         "sendsText": "文字起こしの文",
         "sendsPrompt": "補正の指示（プロンプト）",
         "toggle": "LLM で文を整える",
+        "experimentalTag": "試験中",
         "experimental": "作っている途中です。アプリ ＞ 開発 で試験中の機能をオンにすると試せます。",
         "keeps": "送らないもの",
         "keepsAudio": "音声",

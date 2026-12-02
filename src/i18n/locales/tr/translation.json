@@ -1079,7 +1079,7 @@
         "llmFailed": {
           "title": "Ready. The last LLM correction failed",
           "short": "LLM correction failed",
-          "body": "The last text was pasted without correction. It tries again the next time you speak.",
+          "body": "The last text was pasted without correction.",
           "action": "See LLM correction"
         },
         "rulesSkipped": {
@@ -1145,6 +1145,7 @@
         "sendsText": "The transcribed text",
         "sendsPrompt": "The correction instructions (prompt)",
         "toggle": "Polish the text with an LLM",
+        "experimentalTag": "Experimental",
         "experimental": "Still being built. Turn on experimental features under App > Development to try it.",
         "keeps": "Not sent",
         "keepsAudio": "Audio",

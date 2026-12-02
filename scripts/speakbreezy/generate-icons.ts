@@ -98,9 +98,9 @@ const tauri = (args: string[]) => {
   }
 };
 
-/** Rasterizes an SVG file to one PNG of the given size. */
 // Inside the repo (git-ignored build output), not the OS temp folder.
 const work = join(root, "src-tauri", "target", "speakbreezy-icons");
+/** Rasterizes an SVG file to one PNG of the given size. */
 const rasterize = (source: string, size: number): Buffer => {
   rmSync(work, { recursive: true, force: true });
   tauri([source, "-o", work, "-p", String(size)]);

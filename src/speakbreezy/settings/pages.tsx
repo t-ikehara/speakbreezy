@@ -251,7 +251,7 @@ export const HomePage: React.FC<GoTo> = ({ onPage }) => {
 export const HistoryPage: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Page title={t("speakbreezy.settings.nav.history")}>
+    <Page>
       <HistorySettings />
       <div className="mt-5">
         <Section title={t("speakbreezy.settings.history.keep")}>
@@ -381,6 +381,7 @@ export const ModelPage: React.FC = () => {
     status.kind === "downloadingUnusable";
   return (
     <Page title={t("speakbreezy.settings.nav.model")}>
+      <NoticeBand code="ModelLoadFailed" />
       {band && (
         <Band mark={status.mark} title={text.title}>
           <p>{text.body}</p>
@@ -477,7 +478,7 @@ export const LlmPage: React.FC = () => {
             off
             title={t("speakbreezy.settings.llm.toggle")}
             description={t("speakbreezy.settings.llm.experimental")}
-            right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
+            right={<Soon>{t("speakbreezy.settings.llm.experimentalTag")}</Soon>}
           />
         )}
         <div className="grid grid-cols-2 divide-x divide-line">
