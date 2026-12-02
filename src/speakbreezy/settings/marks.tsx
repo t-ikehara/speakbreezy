@@ -275,7 +275,7 @@ const ModeGlyph: React.FC<{ mode: Mode }> = ({ mode }) => {
       <path
         d={
           mode === "text"
-            ? "M1 6.5c1.3-3.2 2.7-3.2 4 0s2.7 3.2 4 0c.6-1.4 1.2-2 2-2"
+            ? "M2.7 1.8h6.6a1.5 1.5 0 0 1 1.5 1.5v5.4a1.5 1.5 0 0 1-1.5 1.5H2.7a1.5 1.5 0 0 1-1.5-1.5V3.3a1.5 1.5 0 0 1 1.5-1.5zM3.6 4.9h4.8M3.6 7.3h2.8"
             : "M1.5 2.5 5 6 1.5 9.5M6.5 10h4"
         }
         fill="none"
@@ -296,7 +296,7 @@ const useModeName = (mode: Mode) => {
 /** The large mode capsule (glyph and name), only on the Keys page. */
 export const ModeCapsule: React.FC<{ mode: Mode }> = ({ mode }) => (
   <span
-    className={`inline-flex h-6 min-w-[92px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-chip-line bg-pill ps-2 pe-2.5 text-sb-caption font-semibold ${MODE_COLOR[mode]}`}
+    className={`inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-chip-line bg-pill ps-2 pe-2.5 text-sb-caption font-semibold ${MODE_COLOR[mode]}`}
   >
     <ModeGlyph mode={mode} />
     {useModeName(mode)}
