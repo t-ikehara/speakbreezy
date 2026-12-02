@@ -468,6 +468,11 @@ mod headless_guard_tests {
 fn run_headless_transcription(app: &AppHandle, args: &CliArgs) -> i32 {
     use std::time::Instant;
 
+    // SpeakBreezy: the regression run (src-tauri/src/speakbreezy/regress.rs).
+    if let Some(expected) = &args.regress {
+        return crate::speakbreezy::regress::run(app, expected, args);
+    }
+
     // --list-devices: print registered compute devices (with indices) and exit.
     // Useful on multi-GPU machines to discover the index for --device-index.
     if args.list_devices {
@@ -846,8 +851,10 @@ pub fn run(cli_args: CliArgs) {
 
     // The headless path must run as its own instance (see the single-instance
     // note below), not forward to an already-running app.
-    let headless_mode =
-        cli_args.transcribe_file.is_some() || cli_args.list_devices || cli_args.list_models;
+    let headless_mode = cli_args.transcribe_file.is_some()
+        || cli_args.list_devices
+        || cli_args.list_models
+        || cli_args.regress.is_some();
 
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()

@@ -64,4 +64,15 @@ pub struct CliArgs {
     /// Emit --transcribe-file results as JSON.
     #[arg(long)]
     pub json: bool,
+
+    /// SpeakBreezy: run the regression test set in this CSV (id,text,terms)
+    /// headlessly, through dictation's rules and filler removal, print the
+    /// term counts and exit. Honors --model, --device-index and --json.
+    #[arg(long, value_name = "CSV")]
+    pub regress: Option<PathBuf>,
+
+    /// SpeakBreezy: the recordings for --regress (<id>.wav). Default: the
+    /// CSV's folder + audio/int.
+    #[arg(long, value_name = "DIR", requires = "regress")]
+    pub audio_dir: Option<PathBuf>,
 }
