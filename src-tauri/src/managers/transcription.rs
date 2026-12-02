@@ -1087,7 +1087,12 @@ impl TranscriptionManager {
             return Err(anyhow::anyhow!("Model is not loaded for transcription."));
         };
 
-        let settings = get_settings(&self.app_handle);
+        // SpeakBreezy: the hint words from the vocabulary layers, for the model
+        // and for background jobs' fuzzy correction (speakbreezy/vocabulary.rs).
+        let settings = crate::speakbreezy::vocabulary::with_hint_words(
+            &self.app_handle,
+            &get_settings(&self.app_handle),
+        );
         // Validate against the model that's actually loaded (which can differ
         // from settings.selected_model when a caller loaded a specific model —
         // e.g. the --transcribe-file path's --model), not the persisted
@@ -1148,9 +1153,7 @@ impl TranscriptionManager {
             language.intent(),
             language.source
         );
-        // SpeakBreezy: the hint words from the vocabulary layers (speakbreezy/vocabulary.rs).
-        let settings = crate::speakbreezy::vocabulary::with_hint_words(&self.app_handle, settings);
-        run_setup(info, &settings, language)
+        run_setup(info, settings, language)
     }
 
     /// The first window of speech in `audio`: silence is always cut out by

@@ -113,14 +113,17 @@ pub fn merge_layers(layers: &[&[Term]]) -> Vec<(usize, Term)> {
         for term in terms.iter() {
             let taken = match at.get(&term.term) {
                 None => Some(term.clone()),
-                Some(&i) => match &merged[i] {
-                    Some((_, first)) if first.hint.is_none() && term.hint.is_some() => {
-                        let mut first = merged[i].take().map(|(_, t)| t).unwrap();
-                        first.hint = term.hint;
-                        Some(first)
+                Some(&i) => {
+                    let blank = matches!(&merged[i], Some((_, first)) if first.hint.is_none());
+                    if blank && term.hint.is_some() {
+                        merged[i].take().map(|(_, mut first)| {
+                            first.hint = term.hint;
+                            first
+                        })
+                    } else {
+                        None
                     }
-                    _ => None,
-                },
+                }
             };
             if let Some(t) = taken {
                 at.insert(t.term.clone(), merged.len());
@@ -395,6 +398,31 @@ mod tests {
         // Within one layer too: a blank CSV row and a true custom word.
         let user = terms("Claude,,,\nClaude,true,,\n");
         assert_eq!(select_hints(&merge_layers(&[&user]), None), vec!["Claude"]);
+    }
+
+    #[test]
+    fn the_first_row_that_sets_a_hint_decides_and_later_rows_are_ignored() {
+        // Blank, blank, then true three layers down.
+        let project = terms("x,,5,\n");
+        let user = terms("x,,,\n");
+        let standard = terms("x,true,,\n");
+        let merged = merge_layers(&[&project, &user, &standard]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].0, 2);
+        assert_eq!(merged[0].1.hint, Some(true));
+        // The count stays the first row's.
+        assert_eq!(merged[0].1.count, Some(5));
+        // Blank, true, then false: the true decides.
+        let project = terms("y,,,\n");
+        let user = terms("y,true,,\n");
+        let standard = terms("y,false,,\n");
+        let merged = merge_layers(&[&project, &user, &standard]);
+        assert_eq!(select_hints(&merged, Some(0)), vec!["y"]);
+        // Two blanks in one layer, then true.
+        let user = terms("z,,,\nz,,,\nz,true,,\n");
+        let merged = merge_layers(&[&user]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(select_hints(&merged, None), vec!["z"]);
     }
 
     #[test]

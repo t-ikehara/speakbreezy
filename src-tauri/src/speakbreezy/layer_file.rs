@@ -119,10 +119,20 @@ pub fn skipped_detail(label: &str, lines: &[usize]) -> String {
     format!("{label} ({}): {}", lines.len(), list.join(", "))
 }
 
+/// Where a file goes in the notice: replacement rules, then vocabulary; in
+/// each, the layers highest first (project, user, standard).
+fn order(label: &str) -> (bool, usize) {
+    let layer = ["projects/", "user/", "standard/"]
+        .iter()
+        .position(|prefix| label.starts_with(prefix))
+        .unwrap_or(3);
+    (label.ends_with("vocabulary.csv"), layer)
+}
+
 /// Each file's current problem, and the notice last raised for them all.
 #[derive(Default)]
 struct Reported {
-    /// In the order the files were first reported (layer order).
+    /// In `order`.
     by_file: Vec<(&'static str, String)>,
     shown: Option<String>,
 }
@@ -146,6 +156,7 @@ pub fn report_files(app: &AppHandle, results: &[(&'static str, Option<String>)])
             (None, None) => {}
         }
     }
+    reported.by_file.sort_by_key(|(label, _)| order(label));
     let combined = (!reported.by_file.is_empty()).then(|| {
         reported
             .by_file
@@ -195,6 +206,26 @@ mod tests {
     }
 
     static TEST_CACHE: Cache<String> = Lazy::new(Mutex::default);
+
+    #[test]
+    fn the_notice_lists_rules_then_vocabulary_by_layer() {
+        let mut labels = vec![
+            "standard/vocabulary.csv",
+            "user/vocabulary.csv",
+            "standard/replacements.csv",
+            "user/replacements.csv",
+        ];
+        labels.sort_by_key(|l| order(l));
+        assert_eq!(
+            labels,
+            vec![
+                "user/replacements.csv",
+                "standard/replacements.csv",
+                "user/vocabulary.csv",
+                "standard/vocabulary.csv",
+            ]
+        );
+    }
 
     #[test]
     fn a_missing_file_holds_nothing() {
