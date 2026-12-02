@@ -20,36 +20,28 @@ export const Button: React.FC<ButtonProps> = ({
   size = "md",
   ...props
 }) => {
+  // SpeakBreezy: Windows 11's buttons in our palette (mocks/settings-v3.html).
   const baseClasses =
-    "font-medium rounded-lg border focus:outline-none transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer";
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-ctl border transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:border-dashed disabled:bg-transparent disabled:text-ink-3 cursor-pointer";
 
   const variantClasses = {
     primary:
-      "text-on-ui bg-background-ui border-background-ui hover:bg-background-ui/80 hover:border-background-ui/80 focus:ring-1 focus:ring-background-ui",
-    "primary-soft":
-      "text-text bg-logo-primary/20 border-transparent hover:bg-logo-primary/20 focus:ring-1 focus:ring-logo-primary",
-    secondary:
-      "bg-wash border-line hover:bg-logo-primary/20 hover:border-logo-primary focus:outline-none",
-    // For screens where secondary's grey fill reads as disabled (onboarding)
-    outline:
-      "text-text bg-background border-line-strong hover:border-plum focus-visible:ring-1 focus-visible:ring-logo-primary",
-    // Secondary's neutral resting look, but hover/focus use the semantic
-    // --color-warning token (theme.css) instead of the pink accent — for
-    // buttons sitting on warning surfaces like SecureInputWarning
-    warning:
-      "text-text bg-wash border-line hover:bg-warning-wash hover:border-warning focus:ring-1 focus:ring-warning",
+      "font-semibold text-on-accent bg-accent border-accent hover:bg-accent-hover hover:border-accent-hover",
+    "primary-soft": "text-text bg-sel border-transparent hover:bg-wash",
+    secondary: "text-text bg-ctl border-line-strong hover:bg-wash",
+    outline: "text-text bg-ctl border-line-strong hover:bg-wash",
+    warning: "text-text bg-ctl border-line-strong hover:bg-wash",
     danger:
-      "text-background bg-error border-error hover:bg-error/80 hover:border-error/80 focus:ring-1 focus:ring-error",
+      "font-semibold text-on-accent bg-error border-error hover:bg-error/85",
     "danger-ghost":
       "text-error border-transparent hover:bg-error-wash focus:bg-error-wash",
-    ghost:
-      "text-current border-transparent hover:bg-wash hover:border-logo-primary focus:bg-line",
+    ghost: "text-current border-transparent hover:bg-wash",
   };
 
   const sizeClasses = {
-    sm: "px-2 py-1 text-xs",
-    md: "px-4 py-[5px] text-sm",
-    lg: "px-4 py-2 text-base",
+    sm: "min-h-8 px-3 py-[5px] text-sb-body",
+    md: "min-h-8 px-3 py-[5px] text-sb-body",
+    lg: "min-h-10 px-4 py-2 text-sb-body",
   };
 
   return (

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpeakBreezy ロゴ案 B：ひと吹き</title>
+<style>
+:root{
+  --bg:#F6F5F3; --panel:#FFFFFF; --line:#DAD7D2; --t1:#1E1D1B; --t2:#5F5C57;
+  --fuji:#6C5C7F; --fuji-d:#C6B6D8; --ink:#1A1A1A;
+  --tb-l:#F3F3F3; --tb-d:#1F1F1F; --fg-l:#1B1B1B; --fg-d:#FFFFFF;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t1);font:14px/22px "Segoe UI Variable Text","Segoe UI","Yu Gothic UI","Meiryo",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:32px 24px 80px}
+h1{font:600 24px/32px "Segoe UI Variable Display","Segoe UI","Yu Gothic UI",sans-serif;margin:0 0 4px}
+h2{font:600 17px/24px "Segoe UI Variable Display","Segoe UI","Yu Gothic UI",sans-serif;margin:44px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
+h3{font:600 13px/20px "Segoe UI","Yu Gothic UI",sans-serif;margin:18px 0 6px;color:var(--t1)}
+p{margin:0 0 8px;max-width:78ch}
+.note{color:var(--t2);font-size:12.5px;line-height:19px}
+.lead p{font-size:14px;line-height:23px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.hero{display:flex;gap:40px;align-items:center;flex-wrap:wrap}
+.hero .big{width:224px;height:224px;display:grid;place-items:center;border-radius:6px}
+.cands{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cand{border:1px solid var(--line);border-radius:6px;padding:12px;background:#fff}
+.cand.pick{border-color:var(--fuji);box-shadow:inset 0 0 0 1px var(--fuji)}
+.cand .pair{display:flex;gap:14px;align-items:center;height:56px}
+.cand b{font-weight:600}
+.bar{display:flex;align-items:center;justify-content:flex-end;border-radius:4px;overflow:hidden;width:max-content;max-width:100%}
+.bar.l{background:var(--tb-l);color:var(--fg-l);border:1px solid #D0D0D0}
+.bar.d{background:var(--tb-d);color:var(--fg-d);border:1px solid #1F1F1F}
+.bar .cell{display:grid;place-items:center;flex:none}
+.bar .ours{background:rgba(127,127,127,.16);border-radius:3px}
+.bar svg{display:block}
+.bar .clock{white-space:nowrap;text-align:right;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif}
+.bars{display:grid;gap:8px}
+.sizeTag{font:600 12px/16px "Segoe UI",sans-serif;color:var(--t2);width:44px;flex:none}
+.barRow{display:flex;gap:8px;align-items:center}
+.zooms{display:flex;gap:16px;flex-wrap:wrap}
+.zooms figure,.tiles figure{margin:0}
+figcaption{font-size:12px;line-height:18px;color:var(--t2);margin-top:4px}
+canvas{display:block;image-rendering:pixelated}
+.tiles{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+.onbg{display:inline-flex;gap:12px;align-items:center;padding:10px 14px;border-radius:4px}
+.onbg svg{display:block}
+.wordmark{display:inline-flex;align-items:center;font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:600;letter-spacing:-0.01em}
+.wm-row{display:flex;gap:48px;flex-wrap:wrap;align-items:center}
+.wm-box{padding:20px 28px;border-radius:6px}
+table.t{border-collapse:collapse;font-size:12.5px;line-height:18px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:4px 12px 4px 0;text-align:left;vertical-align:top}
+table.t th{font-weight:600;color:var(--t2)}
+details{margin-top:12px}
+summary{cursor:pointer;font-size:13px}
+pre{font:11px/16px "Cascadia Mono",Consolas,monospace;white-space:pre-wrap;word-break:break-all;background:#F1EFEC;border-radius:4px;padding:10px;margin:8px 0 0;max-height:320px;overflow:auto}
+.warnDpr{display:none;background:#FFF4CE;border:1px solid #E5C36A;border-radius:4px;padding:8px 12px;margin:12px 0;font-size:13px}
+@media (max-width:900px){.cands{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<h1>ロゴ案 B：ひと吹き</h1>
+<p class="note">SpeakBreezy のトレイの印・アプリのアイコン・名前との組み。出発点は「Breezy（そよ風・気軽さ）」。</p>
+
+<section class="lead" style="margin-top:20px">
+<p>風を「線の束」ではなく、<b>太い一筆</b>にした。左下で太く始まり、ひと山を越え、浅く沈んでから右上へ抜けて、細くなって終わる。話すときの息が口元で濃く、離れるほど薄く軽くなる形で、今の印（v3）の「右へ行くほど弱まって離れていく」を、棒の並びではなく1本の流れで言い直している。</p>
+<p>軽さは細さではなく、<b>右上がりの傾きと、太さの減り方</b>で出す。16px でも一番細いところが 2 画素あり、中に隙間（抜き）がないので、つぶれるところがない。</p>
+<p>形は波ダッシュ「〜」の仲間でもある。ターミナルの <code>~</code>、話した言葉が1行の文字になって流れていくこと、の裏付けになる。ただし先に決めたのは 16px の影の形で、意味は後から付けた。</p>
+<p>右下の 1/4 はほぼ空く（細い終わりの浅い谷が上をかすめるだけ）。警告の三角と、ダウンロードの矢印は、そこに重ねる。</p>
+</section>
+
+<div class="warnDpr" id="warnDpr"></div>
+
+<h2>本命の印</h2>
+<div class="hero">
+  <div class="big" style="background:#fff;border:1px solid var(--line);color:var(--ink)" id="heroL"></div>
+  <div class="big" style="background:#1F1F1F;color:#fff" id="heroD"></div>
+  <div style="flex:1;min-width:260px">
+    <p>作りは3つの数だけ：外の箱（幅 14：高さ 8）、始まりの太さ（箱の高さの半分）、終わりの太さ（始まりの半分）。芯の線は、右上がりに傾けた正弦の 1 周期強（山が先、谷が後）。両端は丸い。</p>
+    <p class="note">山の上の端、始まりの下の端、左右の端は、どの大きさでも画素の境目に合わせている。曲線なので縁には中間の濃さの画素が出るが、上下左右のいちばん外の辺はにじまない。</p>
+  </div>
+</div>
+
+<h3>同じ出発点で比べた形</h3>
+<div class="cands" id="cands"></div>
+
+<h2>トレイ</h2>
+<p class="note">実際の画素で出している（表示の拡大率が 150% なら、24 と書いた行が画面の 24 画素）。ブラウザのズームは 100% で。並びは左から：∧、常駐アプリを模した灰色の見本 4 つ（雲・角丸の板・盾・丸）、<b>今の印（v3）</b>、<b>この案：ふだん／警告／ダウンロード中</b>（薄い地を敷いた 3 つ）、マイク使用中、Wi-Fi、音量、電池、時計。v3 は説明文の数字（16px で高さ 11・8・6・4）から起こした近似。</p>
+<div class="row">
+  <div class="panel"><h3 style="margin-top:0">ライトのタスクバー</h3><div class="bars" id="barsL"></div></div>
+  <div class="panel"><h3 style="margin-top:0">ダークのタスクバー</h3><div class="bars" id="barsD"></div></div>
+</div>
+<table class="t" id="spec" style="margin-top:14px"></table>
+<p class="note" style="margin-top:8px">状態を示す印は右下の 7/16 の正方形に置き、まわりを 1 画素（16px のとき）抜いて印から離す。警告は黄の三角に墨の「!」、ダウンロード中はタスクバーの文字の色の下向き矢印と受け皿の線。録音中はトレイを変えない。</p>
+
+<h2>升目の確かめ</h2>
+<p class="note">16 を 12 倍、24 を 8 倍。上の段がふだん、下の段が警告とダウンロード中（16）。SVG をその大きさで画素にしたものを拡大している。</p>
+<div class="zooms" id="zooms"></div>
+
+<h2>アプリのアイコン</h2>
+<p class="note">灰みの藤（#6C5C7F）の角丸の板に、白い印。.ico は地で色を変えられないので、板で明るい地・暗い地のどちらにも立たせる。板の藤は彩度が低く、印は板の幅の 3/4 を占める白い太い波なので、青紫の板に白い字や吹き出しを置いた会議・チャットの印とは、色み（灰色寄り）と中の形（字でも吹き出しでもない）で分かれる。</p>
+<div class="panel">
+  <div class="tiles" id="appTiles"></div>
+  <h3>明るい地・暗い地（タイトルバー、Alt+Tab、黒）</h3>
+  <div style="display:flex;gap:12px;flex-wrap:wrap" id="appOn"></div>
+  <h3>升目（16 を 10 倍、24 を 7 倍）</h3>
+  <div class="zooms" id="appZoom"></div>
+  <h3>板を墨にした場合（比べるため）</h3>
+  <div style="display:flex;gap:12px;flex-wrap:wrap" id="appInk"></div>
+  <p class="note" style="margin-top:8px">墨の板は v3 と同じで無難だが、黒い地では板が消えて白い波だけになる（それでも形は立つ）。藤の板は黒い地でも板の輪郭が残り、設定画面の主の色とつながるので、藤を本命にした。</p>
+</div>
+
+<h2>大きいもの・名前と並べたもの</h2>
+<div class="wm-row" data-css-px>
+  <div class="wm-box" style="background:#fff;border:1px solid var(--line);color:var(--ink)" id="wmL"></div>
+  <div class="wm-box" style="background:#1F1F1F;color:#fff" id="wmD"></div>
+</div>
+<div class="wm-row" style="margin-top:16px" id="wmSmall"></div>
+<p class="note" style="margin-top:10px">名前は Segoe UI Variable Display の 600、1色。印と名前の間は印の幅の 0.3 倍。板なしの印は文字の色。印は字の行の上下の中央にそろえている。</p>
+
+<h2>書き出し用の絵</h2>
+<p class="note">どの絵も、このページの関数が作る SVG の path（1 色、塗りだけ）。大きさごとに箱と太さを画素で決めている。path は細かい四角形と両端の円を重ねたもの（塗りの規則は nonzero）なので、実装では輪郭を1つにまとめるか、この大きさで画素にして .ico にする。</p>
+<details><summary>大きさごとの path を見る</summary><pre id="dump"></pre></details>
+</main>
+
+<script>
+(function(){
+"use strict";
+var D = window.devicePixelRatio || 1;
+function css(n){ return (n / D); }
+
+/* ---- 印の形：箱 [x0,y0,x1,y1] と、始まり・終わりの太さ（画素）から path を作る ---- */
+var SHAPE = { u0:-0.12, u1:0.97, tilt:0.9, pow:0.8, warp:1 };
+function outline(c, wL, wR){
+  var N = 56, L = [], R = [], P = [], i, t, u;
+  function f(u){ return (SHAPE.flip ? 1 : -1)*Math.sin(2*Math.PI*u) - SHAPE.tilt*(u-0.5)*2; }
+  function pt(t){ u = SHAPE.u0 + (SHAPE.u1-SHAPE.u0)*Math.pow(t, SHAPE.warp); return [c.x0 + (c.x1-c.x0)*t, c.ym + c.a*f(u)]; }
+  for(i=0;i<=N;i++){
+    t = i/N;
+    var p = pt(t), q0 = pt(Math.max(0,t-0.004)), q1 = pt(Math.min(1,t+0.004));
+    var dx = q1[0]-q0[0], dy = q1[1]-q0[1], len = Math.hypot(dx,dy); dx/=len; dy/=len;
+    var w = wL + (wR-wL)*Math.pow(t, SHAPE.pow), r = w/2;
+    P.push({p:p, tx:dx, ty:dy, r:r});
+    L.push([p[0]+dy*r, p[1]-dx*r]);
+    R.push([p[0]-dy*r, p[1]+dx*r]);
+  }
+  var quads = [];
+  for(i=0;i<N;i++) quads.push([L[i],L[i+1],R[i+1],R[i]]);
+  [P[0],P[N]].forEach(function(e){ var c=[],j; for(j=0;j<24;j++){ var a=2*Math.PI*j/24; c.push([e.p[0]+Math.cos(a)*e.r, e.p[1]+Math.sin(a)*e.r]); } quads.push(c); });
+  var out = L.slice(), e = P[N], s = P[0], j, a;
+  for(j=1;j<10;j++){ a = Math.PI*j/10; out.push([e.p[0] + Math.cos(a)*e.ty*e.r + Math.sin(a)*e.tx*e.r, e.p[1] - Math.cos(a)*e.tx*e.r + Math.sin(a)*e.ty*e.r]); }
+  for(i=N;i>=0;i--) out.push(R[i]);
+  for(j=1;j<10;j++){ a = Math.PI*j/10; out.push([s.p[0] - Math.cos(a)*s.ty*s.r - Math.sin(a)*s.tx*s.r, s.p[1] + Math.cos(a)*s.tx*s.r - Math.sin(a)*s.ty*s.r]); }
+  out.quads = quads;
+  return out;
+}
+function bbox(pts){
+  var b = [1e9,1e9,-1e9,-1e9];
+  pts.forEach(function(p){ if(p[0]<b[0])b[0]=p[0]; if(p[1]<b[1])b[1]=p[1]; if(p[0]>b[2])b[2]=p[0]; if(p[1]>b[3])b[3]=p[1]; });
+  return b;
+}
+var cache = {};
+function markPath(box, wL, wR){
+  var key = box.join(",")+"|"+wL+"|"+wR;
+  if(cache[key]) return cache[key];
+  var c = { x0:box[0]+wL/2, x1:box[2]-wR/2, ym:(box[1]+box[3])/2, a:(box[3]-box[1]-(wL+wR)/2)/3 };
+  var pts, b, k;
+  for(k=0;k<40;k++){
+    pts = outline(c, wL, wR); b = bbox(pts);
+    c.x0 += box[0]-b[0]; c.x1 += box[2]-b[2];
+    c.a *= 1 + ((box[3]-box[1]) - (b[3]-b[1])) / Math.max(1,(b[3]-b[1]) - (wL+wR)/2);
+    c.ym += (box[1]+box[3])/2 - (b[1]+b[3])/2;
+  }
+  pts = outline(c, wL, wR);
+  var d = pts.quads.map(function(q){
+    var ar = 0, i; for(i=0;i<q.length;i++){ var p0=q[i], p1=q[(i+1)%q.length]; ar += p0[0]*p1[1]-p1[0]*p0[1]; }
+    if(ar < 0) q = q.slice().reverse();
+    return q.map(function(p,i){ return (i?"L":"M") + p[0].toFixed(2) + " " + p[1].toFixed(2); }).join("") + "Z";
+  }).join("");
+  cache[key] = d; return d;
+}
+
+/* ---- 大きさごとの決め ---- */
+var TRAY = {
+  16:{box:[1,4,15,12],  wL:4, wR:2},
+  20:{box:[1,5,19,15],  wL:5, wR:2.5},
+  24:{box:[2,6,22,18],  wL:6, wR:3},
+  32:{box:[2,8,30,24],  wL:8, wR:4}
+};
+var APP = {
+  16:{box:[2,4,14,12],   wL:3.5, wR:2,   r:3},
+  24:{box:[3,7,21,17],   wL:4.5, wR:2.5, r:5},
+  32:{box:[4,9,28,23],   wL:6,   wR:3.5, r:7},
+  48:{box:[6,14,42,34],  wL:9,   wR:5,   r:10},
+  256:{box:[32,72,224,184], wL:48, wR:28, r:56}
+};
+function traySpec(s){
+  if(TRAY[s]) return TRAY[s];
+  return {box:[s/16, 4*s/16, 15*s/16, 12*s/16], wL:s*0.25, wR:s*0.125};
+}
+
+/* ---- 状態の印（右下 7/16） ---- */
+function badge(s, state, theme){
+  var k = s/16, fg = theme==="d" ? "#FFFFFF" : "#1B1B1B";
+  function n(v){ return (Math.round(v*k*2)/2); }
+  if(state==="warn"){
+    var tri = "M"+n(12.5)+" "+n(9)+"L"+n(16)+" "+n(15.5)+"L"+n(9)+" "+n(15.5)+"Z";
+    return { cut: '<path d="'+tri+'" stroke="#000" stroke-width="'+(2*k)+'" stroke-linejoin="round"/>',
+      draw: '<path d="'+tri+'" fill="'+(theme==="d"?"#FFC83D":"#E8A600")+'" stroke="'+(theme==="d"?"#FFC83D":"#E8A600")+'" stroke-width="'+(0.8*k)+'" stroke-linejoin="round"/>'+
+            '<rect x="'+n(12)+'" y="'+n(11)+'" width="'+n(1)+'" height="'+n(2.5)+'" fill="#1B1B1B"/><rect x="'+n(12)+'" y="'+n(14)+'" width="'+n(1)+'" height="'+n(1)+'" fill="#1B1B1B"/>' };
+  }
+  if(state==="dl"){
+    var arr = "M"+n(12)+" "+n(8.5)+"H"+n(14)+"V"+n(11)+"H"+n(16)+"L"+n(13)+" "+n(14)+"L"+n(10)+" "+n(11)+"H"+n(12)+"Z";
+    var tray = '<rect x="'+n(10)+'" y="'+n(15)+'" width="'+n(6)+'" height="'+n(1)+'"';
+    return { cut: '<path d="'+arr+'" stroke="#000" stroke-width="'+(2*k)+'" stroke-linejoin="round"/>'+tray+' stroke="#000" stroke-width="'+(2*k)+'"/>',
+      draw: '<path d="'+arr+'" fill="'+fg+'"/>'+tray+' fill="'+fg+'"/>' };
+  }
+  return null;
+}
+var uid = 0;
+function svgOpen(s, show){ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+show+'" height="'+show+'" viewBox="0 0 '+s+' '+s+'">'; }
+function trayMark(s, theme, state, show, color){
+  var sp = traySpec(s), fg = color || (theme==="d" ? "#FFFFFF" : "#1B1B1B");
+  var d = markPath(sp.box, sp.wL, sp.wR), b = badge(s, state, theme), id = "m"+(uid++);
+  var h = svgOpen(s, show==null ? css(s) : show);
+  if(b){
+    h += '<mask id="'+id+'" maskUnits="userSpaceOnUse" x="0" y="0" width="'+s+'" height="'+s+'"><rect width="'+s+'" height="'+s+'" fill="#fff"/>'+b.cut+'</mask>';
+    h += '<path d="'+d+'" fill="'+fg+'" mask="url(#'+id+')"/>'+b.draw;
+  } else h += '<path d="'+d+'" fill="'+fg+'"/>';
+  return h + '</svg>';
+}
+function v3Mark(s, theme, show){
+  var k = s/16, fg = theme==="d" ? "#FFFFFF" : "#1B1B1B", h = svgOpen(s, show==null ? css(s) : show);
+  [[1,4,2,11],[5,2,2,8],[9,1,2,6],[12,1,2,4]].forEach(function(r){
+    var x = Math.round(r[0]*k), w = Math.max(2,Math.round(r[2]*k)), y = Math.round(r[1]*k), hh = Math.round(r[3]*k);
+    h += '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+hh+'" fill="'+fg+'"/>';
+  });
+  return h + '</svg>';
+}
+function appIcon(s, show, plate){
+  var sp = APP[s];
+  if(!sp){ var k = s/32, a = APP[32]; sp = {box:a.box.map(function(v){return v*k;}), wL:a.wL*k, wR:a.wR*k, r:a.r*k}; }
+  return svgOpen(s, show==null ? css(s) : show) +
+    '<rect width="'+s+'" height="'+s+'" rx="'+sp.r+'" fill="'+(plate||"#6C5C7F")+'"/>' +
+    '<path d="'+markPath(sp.box, sp.wL, sp.wR)+'" fill="#FFFFFF"/></svg>';
+}
+
+/* ---- タスクバーのほかの印（形の傾向だけ。16 の升で描いて拡大する） ---- */
+function gen(s, inner, show){ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+css(s)+'" height="'+css(s)+'" viewBox="0 0 16 16" fill="none">'+inner+'</svg>'; }
+var SYS = {
+  chev: function(c){ return '<path d="M4 10l4-4 4 4" stroke="'+c+'" stroke-width="1.2"/>'; },
+  cloud: function(c){ return '<path d="M4.5 12.5a3 3 0 0 1-.4-5.97A4 4 0 0 1 11.8 6 3.3 3.3 0 0 1 12 12.5z" fill="'+c+'"/>'; },
+  tile: function(c){ return '<rect x="2" y="2" width="12" height="12" rx="3" fill="'+c+'"/><rect x="5" y="5" width="6" height="1.6" fill="#fff" opacity=".7"/><rect x="7.2" y="5" width="1.6" height="6" fill="#fff" opacity=".7"/>'; },
+  shield: function(c){ return '<path d="M8 1.5l5.5 2v4c0 3.4-2.3 5.8-5.5 7-3.2-1.2-5.5-3.6-5.5-7v-4z" fill="'+c+'"/>'; },
+  disc: function(c){ return '<circle cx="8" cy="8" r="6.2" fill="'+c+'"/><path d="M5 9.5c1.8 1.6 4.2 1.6 6 0" stroke="#fff" stroke-width="1.2" opacity=".7"/>'; },
+  mic: function(c){ return '<rect x="6" y="1.5" width="4" height="8" rx="2" fill="'+c+'"/><path d="M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7V14.5" stroke="'+c+'" stroke-width="1.1"/>'; },
+  wifi: function(c){ return '<path d="M1.2 6.2a10 10 0 0 1 13.6 0M3.5 8.7a6.6 6.6 0 0 1 9 0M5.8 11.1a3.3 3.3 0 0 1 4.4 0" stroke="'+c+'" stroke-width="1.2"/><circle cx="8" cy="13.2" r="1" fill="'+c+'"/>'; },
+  vol: function(c){ return '<path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="'+c+'"/><path d="M10 5.8a3.2 3.2 0 0 1 0 4.4M11.8 4a5.8 5.8 0 0 1 0 8" stroke="'+c+'" stroke-width="1.1"/>'; },
+  batt: function(c){ return '<rect x="1.5" y="4.5" width="11.5" height="7" rx="1.6" stroke="'+c+'" stroke-width="1"/><rect x="3" y="6" width="6.5" height="4" rx=".6" fill="'+c+'"/><rect x="13.6" y="6.5" width="1.2" height="3" rx=".6" fill="'+c+'"/>'; }
+};
+function bar(s, theme){
+  var fg = theme==="d" ? "#FFFFFF" : "#1B1B1B", gray = theme==="d" ? "#9A9A9A" : "#7A7A7A";
+  var pad = css(Math.round(s/4)), cw = css(s + Math.round(s/2)), h = css(s*3);
+  function cell(inner, ours){ return '<span class="cell'+(ours?' ours':'')+'" style="width:'+cw+'px;height:'+css(s*2)+'px">'+inner+'</span>'; }
+  var html = '<div class="bar '+theme+'" style="height:'+h+'px;padding:0 '+pad+'px">';
+  html += cell(gen(s, SYS.chev(fg)));
+  ["cloud","tile","shield","disc"].forEach(function(k){ html += cell(gen(s, SYS[k](gray))); });
+  html += cell(v3Mark(s, theme));
+  ["", "warn", "dl"].forEach(function(st){ html += cell(trayMark(s, theme, st), true); });
+  ["mic","wifi","vol","batt"].forEach(function(k){ html += cell(gen(s, SYS[k](fg))); });
+  html += '<span class="clock" style="font-size:'+css(s*0.75)+'px;line-height:'+css(s)+'px;padding-left:'+pad+'px">10:42<br>2026/12/02</span>';
+  return html + '</div>';
+}
+function bars(el, theme){
+  var h = "";
+  [16,20,24,32].forEach(function(s){ h += '<div class="barRow"><span class="sizeTag">'+s+'px</span>'+bar(s, theme)+'</div>'; });
+  el.innerHTML = h;
+}
+
+/* ---- 升目：SVG をその大きさで画素にして拡大する ---- */
+function zoom(host, svg, s, z, bg, cap){
+  var fig = document.createElement("figure"), cv = document.createElement("canvas");
+  cv.width = s*z; cv.height = s*z; cv.style.width = (s*z)+"px"; cv.style.height = (s*z)+"px";
+  fig.appendChild(cv); var fc = document.createElement("figcaption"); fc.textContent = cap; fig.appendChild(fc); host.appendChild(fig);
+  var img = new Image();
+  img.onload = function(){
+    var t = document.createElement("canvas"); t.width = s; t.height = s;
+    var tc = t.getContext("2d"); tc.fillStyle = bg; tc.fillRect(0,0,s,s); tc.drawImage(img, 0, 0, s, s);
+    var c = cv.getContext("2d"); c.imageSmoothingEnabled = false; c.drawImage(t, 0, 0, s*z, s*z);
+    c.strokeStyle = "rgba(128,128,128,.45)"; c.lineWidth = 1; c.beginPath();
+    for(var i=0;i<=s;i++){ var p = Math.min(s*z-0.5, i*z+0.5); c.moveTo(p,0); c.lineTo(p,s*z); c.moveTo(0,p); c.lineTo(s*z,p); }
+    c.stroke();
+  };
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg.replace(/width="[^"]*" height="[^"]*"/, 'width="'+s+'" height="'+s+'"'));
+}
+
+/* ---- 組み立て ---- */
+function $(id){ return document.getElementById(id); }
+if(Math.abs(D - Math.round(D*4)/4) > 0.01){
+  $("warnDpr").style.display = "block";
+  $("warnDpr").textContent = "いまの devicePixelRatio は " + D.toFixed(3) + "。ブラウザのズームが 100% でないと、小さい絵が画素に合いません。";
+}
+$("heroL").innerHTML = trayMark(160, "l", "", 176, "currentColor");
+$("heroD").innerHTML = trayMark(160, "d", "", 176, "currentColor");
+
+(function(){
+  function pair(svgFn){ return '<div class="pair">'+svgFn(48)+svgFn(16)+'</div>'; }
+  function raw(inner){ return function(sz){ return '<svg xmlns="http://www.w3.org/2000/svg" width="'+(sz===16?css(16):sz)+'" height="'+(sz===16?css(16):sz)+'" viewBox="0 0 16 16" fill="none">'+inner+'</svg>'; }; }
+  var curl = raw('<path d="M1.5 10.5H10a3.2 3.2 0 1 0-3.2-3.2" stroke="#1A1A1A" stroke-width="2.6" stroke-linecap="round"/>');
+  var puff = raw('<circle cx="10" cy="6.5" r="4.6" fill="#1A1A1A"/><path d="M5.5 7C5.4 10.8 4 13 1.5 14.6 6.2 14.6 10.2 13 12.8 10z" fill="#1A1A1A"/>');
+  var dipD = (function(){ var keep = SHAPE; SHAPE = { u0:-0.08, u1:0.92, tilt:0.3, pow:0.8, warp:0.78, flip:1 }; var d = markPath([1,4,15,12.001], 4, 2); SHAPE = keep; return d; })();
+  var dip = raw('<path d="'+dipD+'" fill="#1A1A1A"/>');
+  var ours = function(sz){ return sz===16 ? trayMark(16,"l","") : trayMark(48,"l","",48); };
+  $("cands").innerHTML =
+    '<div class="cand">'+pair(curl)+'<p><b>a. 巻いた風の線</b></p><p class="note">先を巻くと風だと一目で分かるが、それは天気のアプリの「風」の印そのもの。巻きの中の抜きが 16px で 2 画素しか取れず、つぶれやすい。見送り。</p></div>'+
+    '<div class="cand">'+pair(puff)+'<p><b>b. 息のかたまりと尾</b></p><p class="note">塊なので 16px で一番強い。ただ丸＋尖った尾は、吹き出し（チャットの印）としずくに読まれる。丸い頭と細い尾の組みは、別の生き物にも見える。見送り。</p></div>'+
+    '<div class="cand">'+pair(dip)+'<p><b>c. 谷から始まる波</b></p><p class="note">同じ一筆を、沈んでから上がる向きにしたもの。右下はきれいに空くが、16px ではチェック（✓＝済み）に読まれる。見送り。</p></div>'+
+    '<div class="cand pick">'+pair(ours)+'<p><b>d. ひと吹き（本命）</b></p><p class="note">山から始めて右上へ抜ける向き。頭を作らず、太さをなだらかに減らす。塊の強さは b に劣るが、扇・雲・吹き出し・棒・チェックのどれにも寄らない。</p></div>';
+})();
+
+bars($("barsL"), "l"); bars($("barsD"), "d");
+
+(function(){
+  var h = '<tr><th>大きさ</th><th>印の箱（左・上・右・下）</th><th>余白（左右／上／下）</th><th>始まりの太さ</th><th>終わりの太さ</th></tr>';
+  [16,20,24,32].forEach(function(s){ var t = TRAY[s], b = t.box;
+    h += '<tr><td>'+s+'（'+(s/16*100)+'%）</td><td>'+b.join("・")+'</td><td>'+b[0]+'／'+b[1]+'／'+(s-b[3])+'</td><td>'+t.wL+'</td><td>'+t.wR+'</td></tr>'; });
+  $("spec").innerHTML = h;
+})();
+
+(function(){
+  var z = $("zooms");
+  zoom(z, trayMark(16,"l",""), 16, 12, "#F3F3F3", "16・ライト");
+  zoom(z, trayMark(16,"d",""), 16, 12, "#1F1F1F", "16・ダーク");
+  zoom(z, trayMark(24,"l",""), 24, 8, "#F3F3F3", "24・ライト");
+  zoom(z, trayMark(24,"d",""), 24, 8, "#1F1F1F", "24・ダーク");
+  zoom(z, trayMark(16,"d","warn"), 16, 12, "#1F1F1F", "16・警告");
+  zoom(z, trayMark(16,"l","warn"), 16, 12, "#F3F3F3", "16・警告（ライト）");
+  zoom(z, trayMark(16,"d","dl"), 16, 12, "#1F1F1F", "16・ダウンロード中");
+  zoom(z, v3Mark(16,"d"), 16, 12, "#1F1F1F", "比べる：今の印（v3）16");
+})();
+
+(function(){
+  var h = "";
+  [256,48,32,24,16].forEach(function(s){ h += '<figure>'+appIcon(s)+'<figcaption>'+s+'</figcaption></figure>'; });
+  $("appTiles").innerHTML = h;
+  function on(bg, fg, border, label){
+    var a = '<span class="onbg" style="background:'+bg+';color:'+fg+(border?';border:1px solid '+border:'')+'">';
+    [48,32,24,16].forEach(function(s){ a += appIcon(s); });
+    return a + (label?'<span style="font-size:'+css(12*Math.max(1,D))+'px">SpeakBreezy</span>':'') + '</span>';
+  }
+  $("appOn").innerHTML = on("#F3F3F3","#1B1B1B","#C8C8C8",true) + on("#FFFFFF","#1B1B1B","#C8C8C8") + on("#202020","#FFFFFF",null,true) + on("#2C2C2C","#FFFFFF") + on("#000000","#FFFFFF");
+  var z = $("appZoom");
+  zoom(z, appIcon(16), 16, 10, "#F3F3F3", "16・明るい地");
+  zoom(z, appIcon(16), 16, 10, "#000000", "16・黒い地");
+  zoom(z, appIcon(24), 24, 7, "#F3F3F3", "24・明るい地");
+  zoom(z, appIcon(24), 24, 7, "#000000", "24・黒い地");
+  function ink(bg, border){ var a = '<span class="onbg" style="background:'+bg+(border?';border:1px solid '+border:'')+'">';
+    [48,32,24,16].forEach(function(s){ a += appIcon(s, null, "#1A1A1A"); }); return a + '</span>'; }
+  $("appInk").innerHTML = ink("#F3F3F3","#C8C8C8") + ink("#202020") + ink("#000000");
+})();
+
+(function(){
+  function wm(markPx, fontPx, plate){
+    var m = plate ? appIcon(64, markPx) : trayMark(64, "l", "", markPx, "currentColor");
+    return '<span class="wordmark" style="font-size:'+fontPx+'px;line-height:'+Math.round(fontPx*1.25)+'px;gap:'+Math.round(markPx*0.3)+'px">'+m+'<span>SpeakBreezy</span></span>';
+  }
+  $("wmL").innerHTML = wm(56, 40, false);
+  $("wmD").innerHTML = wm(56, 40, false);
+  $("wmSmall").innerHTML =
+    '<div class="wm-box" style="background:#fff;border:1px solid var(--line);color:var(--ink)">'+wm(44, 32, true)+'</div>'+
+    '<div class="wm-box" style="background:#1F1F1F;color:#fff">'+wm(44, 32, true)+'</div>'+
+    '<div class="wm-box" style="background:#fff;border:1px solid var(--line);color:var(--ink)">'+wm(20, 14, false)+'</div>'+
+    '<div class="wm-box" style="background:#fff;border:1px solid var(--line);color:var(--fuji)">'+wm(32, 24, false)+'</div>';
+})();
+
+(function(){
+  var t = "";
+  [16,20,24,32].forEach(function(s){ var sp = TRAY[s]; t += "トレイ " + s + " (viewBox 0 0 "+s+" "+s+")\n" + markPath(sp.box, sp.wL, sp.wR) + "\n\n"; });
+  [16,24,32,48,256].forEach(function(s){ var sp = APP[s]; t += "アイコン " + s + " (板 rx="+sp.r+", #6C5C7F。印は #FFFFFF)\n" + markPath(sp.box, sp.wL, sp.wR) + "\n\n"; });
+  $("dump").textContent = t;
+})();
+})();
+</script>
+</body>
+</html>

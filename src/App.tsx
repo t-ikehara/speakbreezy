@@ -14,7 +14,6 @@ import {
 } from "tauri-plugin-macos-permissions-api";
 import "./App.css";
 import SecureInputWarning from "./components/SecureInputWarning";
-import Footer from "./components/footer";
 import { OnboardingFlow } from "./components/onboarding/OnboardingFlow";
 import ModelMigration from "./components/onboarding/ModelMigration";
 import {
@@ -27,10 +26,8 @@ import {
 } from "./components/onboarding/onboardingStore";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { FileDropOverlay } from "./components/FileDropOverlay";
-import {
-  SettingsNav,
-  type SettingsPage,
-} from "./speakbreezy/settings/SettingsNav";
+import { SettingsNav, StatusLine } from "./speakbreezy/settings/SettingsNav";
+import type { SettingsPage } from "./speakbreezy/settings/pages";
 import { SettingsBody } from "./speakbreezy/settings/SettingsBody";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
@@ -59,7 +56,7 @@ function App() {
   // is still on disk: they must update it before the app can transcribe.
   const [migrationModelId, setMigrationModelId] = useState<string | null>(null);
   // SpeakBreezy: our settings pages (src/speakbreezy/settings).
-  const [currentSection, setCurrentSection] = useState<SettingsPage>("keys");
+  const [currentSection, setCurrentSection] = useState<SettingsPage>("home");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
   const { settings, updateSetting } = useSettings();
   const direction = getLanguageDirection(i18n.language);
@@ -300,16 +297,20 @@ function App() {
         <ErrorBoundary context="What's New">
           <WhatsNewGate />
         </ErrorBoundary>
-        {/* Main content area that takes remaining space */}
-        <div className="flex-1 flex overflow-hidden">
+        {/* SpeakBreezy: our window (mocks/settings-v3.html): pages on the left,
+            the state in one line above every page but home. */}
+        <div className="flex flex-1 overflow-hidden bg-background font-sb text-sb-body text-text">
           <SettingsNav page={currentSection} onPage={setCurrentSection} />
-          {/* Scrollable content area */}
-          <div className="flex-1 flex flex-col overflow-hidden">
+          <div className="flex min-w-0 flex-1 flex-col border-s border-line">
+            {currentSection !== "home" && (
+              <StatusLine
+                page={currentSection}
+                onPage={setCurrentSection}
+                onShowHistory={showHistory}
+              />
+            )}
             <div ref={settingsScrollRef} className="flex-1 overflow-y-auto">
-              {/* Models fills the window: its table scrolls, not the page. */}
-              <div
-                className={`flex flex-col items-center px-9 py-5 gap-4 ${currentSection === "models" ? "h-full" : ""}`}
-              >
+              <div className="flex flex-col gap-4 ps-5 pe-6 pt-2 pb-6">
                 <SecureInputWarning />
                 <SettingsBody
                   page={currentSection}
@@ -324,8 +325,6 @@ function App() {
             </div>
           </div>
         </div>
-        {/* Fixed footer at bottom */}
-        <Footer onShowHistory={showHistory} />
         <FileDropOverlay onDropped={showHistory} />
       </div>
     );

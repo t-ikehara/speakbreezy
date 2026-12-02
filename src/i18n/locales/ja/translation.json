@@ -1007,87 +1007,165 @@
   "speakbreezy": {
     "settings": {
       "more": "詳細",
+      "rarely": "めったに変えない設定",
       "on": "オン",
       "off": "オフ",
-      "soon": "準備中",
-      "ready": "使えます",
-      "noModel": "モデルがありません",
+      "soon": "まだありません",
       "nav": {
-        "keys": "キーとモード",
-        "voice": "音声とモデル",
-        "words": "ことば",
-        "llm": "LLM 補正",
-        "command": "コマンド",
-        "paste": "貼り付け",
+        "label": "設定のページ",
+        "home": "ホーム",
         "history": "履歴",
+        "keys": "キーとモード",
+        "mic": "マイクと音",
+        "model": "言語とモデル",
+        "rules": "置換ルール",
+        "llm": "LLM 補正",
+        "paste": "貼り方",
         "app": "アプリ"
       },
+      "mode": {
+        "text": "テキスト",
+        "cmd": "コマンド",
+        "shell": "シェル",
+        "label": "{{name}}モード"
+      },
+      "mark": {
+        "ok": "使える",
+        "busy": "進行中",
+        "warn": "警告",
+        "fail": "失敗"
+      },
+      "status": {
+        "goFix": "直しに行く",
+        "ok": {
+          "title": "使えます",
+          "body": "キーを押して話すと、フォーカスのある入力欄に文を貼ります。"
+        },
+        "noModel": {
+          "title": "モデルがありません",
+          "body": "音声認識のモデルを1つ入れると、使えるようになります。",
+          "action": "モデルを選ぶ"
+        },
+        "downloadingUsable": {
+          "title": "使えます",
+          "body": "{{name}} をダウンロードしています（{{done}} / {{total}} MB）。"
+        },
+        "downloadingUnusable": {
+          "title": "ダウンロードが終わると使えます",
+          "short": "まだ使えません",
+          "body": "{{name}} をダウンロードしています（{{done}} / {{total}} MB）。",
+          "action": "モデルの一覧を見る"
+        },
+        "noMic": {
+          "title": "マイクが見つかりません",
+          "body": "マイクをつなぐか、別のマイクを選んでください。",
+          "action": "マイクを選ぶ"
+        },
+        "micDenied": {
+          "title": "マイクが許可されていません",
+          "short": "マイクが未許可です",
+          "body": "Windows の設定で、デスクトップ アプリにマイクを許可してください。",
+          "action": "直し方を見る"
+        },
+        "llmFailed": {
+          "title": "使えます。LLM 補正は止まっています",
+          "short": "LLM 補正が停止中",
+          "body": "直前の文は、補正なしで貼りました。",
+          "action": "LLM 補正を見る"
+        },
+        "rulesSkipped": {
+          "title": "使えます。読めないルールがあります",
+          "short": "読めないルールがあります",
+          "body": "読めない行だけを飛ばし、ほかのルールは効いています。",
+          "action": "置換ルールを見る"
+        }
+      },
+      "home": {
+        "current": "いまの設定",
+        "key": "話すキー",
+        "model": "モデル",
+        "mic": "マイク",
+        "none": "なし",
+        "micDefault": "既定のマイク",
+        "promises": "いつも守ること",
+        "promisesCount": "{{n}}件",
+        "soonTitle": "コマンドと ! シェルは準備中",
+        "soonBody": "いま使えるモードは、テキストだけです"
+      },
       "keys": {
-        "modes": "モード",
-        "command": "コマンド",
-        "commandLater": "1行のコマンドにして、ターミナルに入れる。Phase 3 で「変換」に割り当てる予定",
-        "shell": "! シェル",
-        "shellLater": "先頭に ! を付ける。Phase 3 で「Shift＋変換」に割り当てる予定",
+        "modes": "モードのキー",
+        "modesAside": "押すキーでモードが決まります",
+        "cmd": "日本語の指示を、1行のコマンドにする",
+        "cmdKey": "変換",
+        "shell": "先頭に ! を付けて貼る",
+        "shellKey": "Shift ＋ 変換",
         "note": "どのモードでも Enter は押しません。",
         "pressing": "押し方",
         "overlay": "録音中の表示",
-        "more": "長押しの時間、キーの診断"
+        "command": "コマンドモード",
+        "commandMacro": "commands.csv のマクロに合ったものだけを、1行のコマンドにします",
+        "commandNoMatch": "合うものがなければ「一致なし」と出して、何も貼りません",
+        "commandEnter": "Enter は押しません",
+        "commandShell": "シェルの種類（PowerShell 7／Git Bash）",
+        "trouble": "うまくいかないとき"
       },
-      "voice": {
+      "mic": {
         "mic": "マイク",
-        "recognition": "認識",
-        "model": "モデル",
-        "modelLocal": "{{name}}。この PC の中で文字にする",
-        "modelList": "モデルの一覧",
-        "sound": "音",
+        "sound": "開始と終了の音",
         "more": "入力チャンネル、無音の除去、長い録音"
       },
-      "models": {
+      "model": {
+        "languages": "話す言語",
+        "shared": "モデルのファイルは Handy と共有しています。ここで消すと、Handy からも消えます。",
         "more": "GPU、メモリから外すまでの時間、言語の扱い"
       },
-      "words": {
-        "lead": "文字起こしのあとに、ことばを直すルールです。",
-        "rules": "置換ルール",
-        "userLayer": "自分用",
-        "userLayerPath": "アプリのフォルダの user\\replacements.csv",
-        "openFolder": "フォルダを開く",
-        "layersLater": "プロジェクトと標準のルール、語彙、取り込みは Phase 2 で作ります。",
-        "vocabulary": "語彙"
+      "rules": {
+        "layers": "ルールの層",
+        "layersAside": "上にあるものが先に効きます",
+        "project": "プロジェクト",
+        "projectDetail": "作業中のフォルダーごとのルール",
+        "user": "自分用",
+        "userPath": "アプリのフォルダーの user\\replacements.csv",
+        "openFolder": "フォルダーを開く",
+        "standard": "標準",
+        "standardDetail": "アプリに付いてくるルール",
+        "other": "そのほか"
       },
       "llm": {
-        "lead": "オンラインのとき、文字起こしの文を LLM で整えてから貼ります。",
         "sends": "送るもの",
         "sendsText": "文字起こしの文",
         "sendsWords": "語彙の語の一覧",
         "keeps": "送らないもの",
         "keepsAudio": "音声",
-        "keepsFiles": "コードやファイルの中身、貼り先の文字"
-      },
-      "command": {
-        "soonTitle": "コマンドモードは準備中です",
-        "soonBody": "日本語の指示を、commands.csv のマクロで1行のコマンドにして、ターミナルに入れるモードです。合うマクロがないときは「一致なし」と出します。Enter は押さないので、確かめてから実行します。"
+        "keepsFiles": "コード、ファイルの中身",
+        "keepsTarget": "貼り先に書いてある文字",
+        "failNote": "補正が失敗しても（キーが違う、時間切れ）、補正なしの文は貼れています。そのため失敗ではなく警告として知らせます。"
       },
       "paste": {
-        "how": "貼り方",
+        "how": "貼る方法",
         "scriptNote": "外部スクリプトを選ぶと、貼り先のずれは確かめません（スクリプトが自分で貼るため）。",
-        "guards": "標準で守ること",
-        "guardTarget": "貼り先がずれたら貼らない",
-        "guardTargetDetail": "録音を始めたウィンドウと違うときは、コピーだけして知らせる。外部スクリプトのときは除く",
-        "guardOneLine": "ターミナルには1行で貼る",
-        "guardOneLineDetail": "Windows Terminal、PowerShell、Git Bash、mintty など。VS Code の統合ターミナルはエディタと見分けられないので除く",
-        "guardClipboard": "貼ったあと、クリップボードを元に戻す",
-        "guardClipboardDetail": "コピーしていた文は残ります",
-        "guardEnter": "Enter は押さない",
-        "guardEnterDetail": "どの貼り方でも",
+        "promises": "いつも守ること",
+        "promisesAside": "{{n}}件。変えられません",
         "more": "貼る前後の待ち時間、確実な貼り付け、入力の道具"
       },
+      "promise": {
+        "enter": "Enter は押しません",
+        "enterDetail": "どのモードでも、実行するのは目で確かめたあなたです",
+        "target": "貼り先のウィンドウが録音を始めたときと違ったら、貼らずにコピーして知らせます",
+        "targetDetail": "例外：貼る方法が「外部スクリプト」のとき",
+        "oneLine": "ターミナルには1行で貼り、貼ったあとクリップボードを元に戻します",
+        "oneLineDetail": "例外：VS Code の統合ターミナルは、エディタと見分けられないので1行の対象外です",
+        "audio": "音声はこの PC の外に出しません。標準では保存もしません",
+        "llm": "LLM 補正に送るのは、文字起こしの文と語彙の語の一覧だけです",
+        "llmDetail": "LLM 補正は標準ではオフです。",
+        "llmLink": "LLM 補正を見る"
+      },
       "history": {
-        "keep": "残し方",
-        "more": "残す件数"
+        "keep": "残し方"
       },
       "app": {
         "start": "起動",
-        "more": "試験中の機能"
+        "dev": "開発"
       }
     }
   }

@@ -33,7 +33,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   );
 
   const containerClasses = grouped
-    ? "py-2"
+    ? "px-3.5 py-2"
     : "px-4 py-2 rounded-lg border border-line";
 
   if (layout === "stacked") {
@@ -41,9 +41,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
       return (
         <div className={containerClasses}>
           <div className="flex items-center gap-2 mb-2">
-            <h3
-              className={`text-sm font-medium ${disabled ? "opacity-50" : ""}`}
-            >
+            <h3 className={`text-sb-body ${disabled ? "text-ink-3" : ""}`}>
               {title}
             </h3>
             {info}
@@ -56,10 +54,12 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
     return (
       <div className={containerClasses}>
         <div className="mb-2">
-          <h3 className={`text-sm font-medium ${disabled ? "opacity-50" : ""}`}>
+          <h3 className={`text-sb-body ${disabled ? "text-ink-3" : ""}`}>
             {title}
           </h3>
-          <p className={`text-xs text-ink-3 ${disabled ? "opacity-50" : ""}`}>
+          <p
+            className={`text-sb-caption text-ink-2 ${disabled ? "text-ink-3" : ""}`}
+          >
             {description}
           </p>
         </div>
@@ -71,7 +71,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   // Horizontal layout (default)
   const horizontalContainerClasses = `${
     grouped
-      ? "flex items-center justify-between min-h-11 py-1.5"
+      ? "flex items-center justify-between gap-3 min-h-12 px-3.5 py-2"
       : "flex items-center justify-between min-h-12 px-4 p-2 rounded-lg border border-line"
   }${grow ? " gap-4" : ""}`;
   const titleClasses = grow ? "max-w-2/3 shrink-0" : "max-w-2/3";
@@ -84,9 +84,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
       <div className={horizontalContainerClasses}>
         <div className={titleClasses}>
           <div className="flex items-center gap-2">
-            <h3
-              className={`text-sm font-medium ${disabled ? "opacity-50" : ""}`}
-            >
+            <h3 className={`text-sb-body ${disabled ? "text-ink-3" : ""}`}>
               {title}
             </h3>
             {info}
@@ -100,10 +98,12 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   return (
     <div className={horizontalContainerClasses}>
       <div className={titleClasses}>
-        <h3 className={`text-sm font-medium ${disabled ? "opacity-50" : ""}`}>
+        <h3 className={`text-sb-body ${disabled ? "text-ink-3" : ""}`}>
           {title}
         </h3>
-        <p className={`text-xs text-ink-3 ${disabled ? "opacity-50" : ""}`}>
+        <p
+          className={`text-sb-caption text-ink-2 ${disabled ? "text-ink-3" : ""}`}
+        >
           {description}
         </p>
       </div>

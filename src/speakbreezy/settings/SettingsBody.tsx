@@ -1,18 +1,19 @@
+// The page the settings window shows (mocks/settings-v3.html).
 import React from "react";
 import { DebugSettings } from "@/components/settings";
 import type { OnboardingStep } from "@/components/onboarding/onboardingStore";
 import {
   AppPage,
-  CommandPage,
   HistoryPage,
+  HomePage,
   KeysPage,
   LlmPage,
-  ModelsPage,
+  MicPage,
+  ModelPage,
   PastePage,
-  VoicePage,
-  WordsPage,
+  RulesPage,
+  type SettingsPage,
 } from "./pages";
-import type { SettingsPage } from "./SettingsNav";
 
 export interface DebugHandlers {
   onPreviewOnboarding: (step: OnboardingStep) => void;
@@ -20,29 +21,28 @@ export interface DebugHandlers {
   onRunModelMigration: () => void;
 }
 
-/** The page the table of contents points at. */
 export const SettingsBody: React.FC<{
   page: SettingsPage;
   onPage: (page: SettingsPage) => void;
   debug: DebugHandlers;
 }> = ({ page, onPage, debug }) => {
   switch (page) {
-    case "keys":
-      return <KeysPage />;
-    case "voice":
-      return <VoicePage onPage={onPage} />;
-    case "models":
-      return <ModelsPage onPage={onPage} />;
-    case "words":
-      return <WordsPage />;
-    case "llm":
-      return <LlmPage />;
-    case "command":
-      return <CommandPage />;
-    case "paste":
-      return <PastePage />;
+    case "home":
+      return <HomePage onPage={onPage} />;
     case "history":
       return <HistoryPage />;
+    case "keys":
+      return <KeysPage />;
+    case "mic":
+      return <MicPage />;
+    case "model":
+      return <ModelPage />;
+    case "rules":
+      return <RulesPage />;
+    case "llm":
+      return <LlmPage />;
+    case "paste":
+      return <PastePage onPage={onPage} />;
     case "app":
       return <AppPage />;
     case "debug":

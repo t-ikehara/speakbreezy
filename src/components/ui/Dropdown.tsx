@@ -54,9 +54,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
   }, []);
 
   // The trigger's hover; in the menu, hover is grey so it never looks chosen.
-  const hover =
-    tone === "neutral" ? "hover:bg-wash" : "hover:bg-logo-primary/10";
-  const chosen = tone === "neutral" ? "bg-line" : "bg-logo-primary/15";
+  const hover = tone === "neutral" ? "hover:bg-wash" : "hover:bg-wash";
+  const chosen = tone === "neutral" ? "bg-sel" : "bg-sel";
 
   const selectedOption = options.find(
     (option) => option.value === selectedValue,
@@ -90,10 +89,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
       <button
         type="button"
         ref={triggerRef}
-        className={`px-2 py-[5px] text-sm font-semibold bg-wash border border-line-strong rounded-md min-w-[200px] w-full text-start grid grid-cols-[1fr_auto] gap-2 items-center transition-all duration-150 ${
+        className={`min-h-8 ps-3 pe-2 py-[5px] text-sb-body bg-ctl border border-line-strong rounded-ctl min-w-[200px] w-full text-start grid grid-cols-[1fr_auto] gap-2.5 items-center transition-colors duration-150 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
           disabled
-            ? "opacity-50 cursor-not-allowed"
-            : `${hover} cursor-pointer ${tone === "neutral" ? "hover:border-ink-3" : "hover:border-logo-primary"}`
+            ? "cursor-not-allowed border-dashed bg-transparent text-ink-3"
+            : `${hover} cursor-pointer`
         }`}
         onClick={handleToggle}
         disabled={disabled}
@@ -101,7 +100,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       >
         <span className="truncate">{selectedOption?.label || placeholder}</span>
         <svg
-          className={`w-4 h-4 transition-transform duration-200 ${isOpen ? "transform rotate-180" : ""}`}
+          className={`w-3 h-3 text-ink-2 transition-transform duration-200 ${isOpen ? "transform rotate-180" : ""}`}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -116,7 +115,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       </button>
       {isOpen && !disabled && (
         <div
-          className={`absolute ${placement === "above" ? "bottom-full mb-1" : "top-full mt-1"} bg-background border border-line rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto p-1 ${
+          className={`absolute ${placement === "above" ? "bottom-full mb-1" : "top-full mt-1"} bg-fly border border-line-strong rounded-win shadow-fly z-50 max-h-60 overflow-y-auto p-1 ${
             menuClassName ?? "left-0 right-0"
           }`}
         >
@@ -131,10 +130,12 @@ export const Dropdown: React.FC<DropdownProps> = ({
                 <button
                   key={option.value}
                   type="button"
-                  className={`flex w-full items-center gap-2 rounded-md px-2 text-sm text-start transition-colors duration-150 ${
+                  className={`flex w-full items-center gap-2 rounded-ctl px-2.5 text-sb-body text-start transition-colors duration-150 ${
                     option.description ? "py-2" : "py-1.5"
                   } ${isChosen ? chosen : "hover:bg-wash"} ${
-                    option.disabled ? "opacity-50 cursor-not-allowed" : ""
+                    option.disabled
+                      ? "cursor-not-allowed border-dashed bg-transparent text-ink-3"
+                      : ""
                   }`}
                   onClick={() => handleSelect(option.value)}
                   disabled={option.disabled}

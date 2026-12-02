@@ -1,106 +1,202 @@
-// Small pieces the SpeakBreezy settings pages share (mocks/settings-v2.html).
+// Pieces the SpeakBreezy settings pages share (mocks/settings-v3.html).
 import React, { useState } from "react";
-import { useTranslation } from "react-i18next";
-import { ChevronRight } from "lucide-react";
+import { Icon, Mark, type IconName, type MarkKind } from "./marks";
 
-/** A page's title, with an optional control on its right. */
-export const PageTitle: React.FC<{
-  title: string;
-  lead?: string;
-  right?: React.ReactNode;
-}> = ({ title, lead, right }) => (
-  <header className="space-y-0.5">
-    <div className="flex items-center gap-3">
-      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-      {right && <div className="ms-auto flex items-center gap-2">{right}</div>}
-    </div>
-    {lead && <p className="text-sm text-ink-2">{lead}</p>}
-  </header>
+/** The page's title: 28px, Display. */
+export const PageTitle: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => (
+  <h1 className="mt-1 mb-4 font-sb-display text-sb-title font-semibold">
+    {children}
+  </h1>
 );
 
-/** A row that only states something (no setting behind it). */
-export const InfoRow: React.FC<{
-  title: string;
-  description?: string;
-  icon?: React.ReactNode;
-  right?: React.ReactNode;
-}> = ({ title, description, icon, right }) => (
-  <div className="flex items-center gap-3 min-h-11 py-1.5">
-    {icon && (
-      <span className="grid place-items-center size-6 shrink-0 rounded-md bg-wash text-ink-2">
-        {icon}
-      </span>
+/** A section: a heading and its card of rows. */
+export const Section: React.FC<{
+  title?: string;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}> = ({ title, aside, children }) => (
+  <section className="mt-5 first-of-type:mt-0">
+    {title && (
+      <h2 className="mb-1.5 flex items-center gap-2 text-sb-body font-semibold">
+        {title}
+        {aside && (
+          <span className="text-sb-caption font-normal text-ink-2">
+            {aside}
+          </span>
+        )}
+      </h2>
     )}
-    <div className="min-w-0 flex-1">
-      <h3 className="text-sm font-medium">{title}</h3>
-      {description && <p className="text-xs text-ink-3">{description}</p>}
+    <div className="divide-y divide-line rounded-ctl border border-card-line bg-card">
+      {children}
     </div>
-    {right && <div className="shrink-0">{right}</div>}
+  </section>
+);
+
+/** A note under a section, in the quiet 12px text. */
+export const Note: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <p className="mx-0.5 mt-1.5 text-sb-caption text-ink-2">{children}</p>
+);
+
+/** A row that states something, with what goes on its right. */
+export const Row: React.FC<{
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  lead?: React.ReactNode;
+  right?: React.ReactNode;
+  /** Not built yet: the name is quiet and the right side says why. */
+  off?: boolean;
+}> = ({ title, description, lead, right, off }) => (
+  <div className="flex min-h-12 items-center gap-3 px-3.5 py-2">
+    {lead}
+    <div className="min-w-0 flex-1">
+      <p className={off ? "text-ink-3" : undefined}>{title}</p>
+      {description && (
+        <p className="text-sb-caption text-ink-2">{description}</p>
+      )}
+    </div>
+    {right && (
+      <div className="flex max-w-[62%] shrink-0 flex-wrap items-center justify-end gap-2 text-end">
+        {right}
+      </div>
+    )}
   </div>
 );
 
-/** A small grey label, such as "Coming soon". */
-export const Tag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <span className="rounded-full bg-wash px-2 py-0.5 text-xs text-ink-2">
-    {children}
-  </span>
+/** A row that goes to another page. */
+export const LinkRow: React.FC<{
+  icon?: IconName;
+  lead?: React.ReactNode;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  value?: React.ReactNode;
+  onClick: () => void;
+}> = ({ icon, lead, title, description, value, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-start first:rounded-t-ctl last:rounded-b-ctl hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+  >
+    {icon && <Icon name={icon} />}
+    {lead}
+    <span className="min-w-0 flex-1">
+      <span className="block">{title}</span>
+      {description && (
+        <span className="block text-sb-caption text-ink-2">{description}</span>
+      )}
+    </span>
+    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2 text-end">
+      {value}
+      <Icon name="chevronRight" size={12} />
+    </span>
+  </button>
 );
 
 /**
- * The folded "More" at the end of a page, for settings rarely touched. The
+ * The folded "Details" at the end of a page, for settings rarely touched. The
  * summary names what's inside, so it can be found without opening it.
  */
 export const Details: React.FC<{
+  title: string;
   summary: string;
   children: React.ReactNode;
-}> = ({ summary, children }) => {
-  const { t } = useTranslation();
+}> = ({ title, summary, children }) => {
   const [open, setOpen] = useState(false);
   return (
-    <div className="border-b border-line">
+    <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 py-3 text-sm text-ink-2 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-logo-primary rounded"
+        className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-ctl px-3.5 py-2 text-start hover:bg-wash focus:outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
-        <ChevronRight
-          size={14}
-          className={`transition-transform ${open ? "rotate-90" : ""}`}
-        />
-        {t("speakbreezy.settings.more")}
-        {!open && (
-          <span className="ms-auto truncate text-xs text-ink-3">{summary}</span>
-        )}
+        <span className="min-w-0 flex-1">
+          <span className="block">{title}</span>
+          <span className="block text-sb-caption text-ink-2">{summary}</span>
+        </span>
+        <span
+          className={`transition-transform duration-[120ms] motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+        >
+          <Icon name="chevronDown" size={12} />
+        </span>
       </button>
-      {open && <div className="divide-y divide-line pb-1">{children}</div>}
+      {open && (
+        <div className="divide-y divide-line border-t border-line ps-3.5">
+          {children}
+        </div>
+      )}
     </div>
   );
 };
 
-/** A notice band at the top of a page or under a row. */
-export const StateBand: React.FC<{
-  level: "warning" | "error" | "info";
+/** A notice band at the top of a page: plain (in progress), warning or failure. */
+export const Band: React.FC<{
+  mark: MarkKind;
   title: string;
-  body?: string;
+  children?: React.ReactNode;
   action?: React.ReactNode;
-}> = ({ level, title, body, action }) => {
+}> = ({ mark, title, children, action }) => {
   const tone =
-    level === "warning"
-      ? "bg-warning-wash text-warning"
-      : level === "error"
-        ? "bg-error-wash text-error"
-        : "bg-wash text-text";
+    mark === "warn"
+      ? "border-warn-line bg-warning-wash"
+      : mark === "fail"
+        ? "border-error bg-error-wash"
+        : "border-line-strong bg-card";
   return (
     <div
-      role={level === "info" ? "status" : "alert"}
-      className={`flex items-start gap-3 rounded-md px-3 py-2.5 text-sm ${tone}`}
+      role={mark === "warn" || mark === "fail" ? "alert" : "status"}
+      className={`mb-2 flex items-start gap-3 rounded-ctl border py-3 ps-3.5 pe-3 ${tone}`}
     >
+      <Mark kind={mark} />
       <div className="min-w-0 flex-1">
         <p className="font-semibold">{title}</p>
-        {body && <p className="text-ink-2">{body}</p>}
+        {children}
+        {action && <div className="mt-2 flex flex-wrap gap-2">{action}</div>}
       </div>
-      {action && <div className="self-center shrink-0">{action}</div>}
     </div>
   );
 };
+
+/** A promise the app keeps: a lock and no switch. */
+export const Pledge: React.FC<{
+  children: React.ReactNode;
+  detail?: React.ReactNode;
+}> = ({ children, detail }) => (
+  <li className="flex items-start gap-2.5 py-1">
+    <span className="mt-0.5">
+      <Mark kind="lock" />
+    </span>
+    <div>
+      {children}
+      {detail && (
+        <span className="block text-sb-caption text-ink-2">{detail}</span>
+      )}
+    </div>
+  </li>
+);
+
+export const Pledges: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => <ul className="px-3.5 pt-1.5 pb-2">{children}</ul>;
+
+/** "Not yet": a dashed tag for something planned. */
+export const Soon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="inline-flex h-5 items-center whitespace-nowrap rounded-ctl border border-dashed border-line-strong px-1.5 text-sb-caption font-normal text-ink-2">
+    {children}
+  </span>
+);
+
+/** A text link in the wisteria. */
+export const TextButton: React.FC<{
+  onClick: () => void;
+  children: React.ReactNode;
+}> = ({ onClick, children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="cursor-pointer rounded-sm text-accent underline underline-offset-2 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+  >
+    {children}
+  </button>
+);

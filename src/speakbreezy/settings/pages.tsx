@@ -1,18 +1,24 @@
-// The SpeakBreezy settings pages (mocks/settings-v2.html). They arrange
-// upstream's setting rows by what the user is doing; where each of today's
-// settings went is the table at the end of the mock.
+// The SpeakBreezy settings pages (mocks/settings-v3.html). Our layout and
+// pieces around upstream's setting rows, which still read and write the
+// settings.
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { type } from "@tauri-apps/plugin-os";
-import { ShieldCheck } from "lucide-react";
+import type { NoticeCode } from "@/bindings";
 import { commands } from "@/bindings";
+import { useOsType } from "@/hooks/useOsType";
 import { useSettings } from "@/hooks/useSettings";
-import { useModelStore } from "@/stores/modelStore";
-import { SettingsGroup } from "@/components/ui/SettingsGroup";
+import { formatKeyCombination } from "@/lib/utils/keyboard";
+import { noticeDisplay } from "@/lib/notices";
+import { isChinese } from "@/lib/utils/languageSuggestions";
+import { useNoticeStore } from "@/stores/noticeStore";
+import NoticeChip from "@/components/footer/NoticeChip";
 import { Button } from "@/components/ui/Button";
+import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import {
   AboutSettings,
   AudioFeedback,
+  AutostartToggle,
   ChannelSelector,
   ChineseScriptSetting,
   CustomWords,
@@ -30,10 +36,8 @@ import {
   ShortcutActivationSetting,
   ShortcutInput,
   ShowOverlay,
-  AutostartToggle,
   StartHidden,
 } from "@/components/settings";
-import { isChinese } from "@/lib/utils/languageSuggestions";
 import { ModelSettingsCard } from "@/components/settings/general/ModelSettingsCard";
 import { MuteWhileRecording } from "@/components/settings/MuteWhileRecording";
 import { VolumeSlider } from "@/components/settings/VolumeSlider";
@@ -55,269 +59,190 @@ import { KeyboardDiagnostic } from "@/components/settings/debug/KeyboardDiagnost
 import { PasteDelay } from "@/components/settings/debug/PasteDelay";
 import { ReliablePasteToggle } from "@/components/settings/debug/ReliablePaste";
 import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
-import { Details, InfoRow, PageTitle, Tag } from "./parts";
-import type { SettingsPage } from "./SettingsNav";
+import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
+import {
+  Band,
+  Details,
+  LinkRow,
+  Note,
+  PageTitle,
+  Pledge,
+  Pledges,
+  Row,
+  Section,
+  Soon,
+  TextButton,
+} from "./parts";
+import { useStatus, useStatusText } from "./status";
 
-const row = { descriptionMode: "tooltip", grouped: true } as const;
+export type SettingsPage =
+  | "home"
+  | "history"
+  | "keys"
+  | "mic"
+  | "model"
+  | "rules"
+  | "llm"
+  | "paste"
+  | "app"
+  | "debug";
+
+type GoTo = { onPage: (page: SettingsPage) => void };
+
+const row = { descriptionMode: "inline", grouped: true } as const;
 
 const useExperimental = () => {
   const { getSetting } = useSettings();
   return getSetting("experimental_enabled") ?? false;
 };
 
-const Page: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="w-full max-w-3xl space-y-6">{children}</div>
+const Page: React.FC<{ title?: string; children: React.ReactNode }> = ({
+  title,
+  children,
+}) => (
+  <div className="w-full pb-6">
+    {title && <PageTitle>{title}</PageTitle>}
+    {children}
+  </div>
 );
 
-export const KeysPage: React.FC = () => {
+/** The notice behind a status, as a band at the top of its page. */
+const NoticeBand: React.FC<{ code: NoticeCode }> = ({ code }) => {
   const { t } = useTranslation();
-  const experimental = useExperimental();
-  const isLinux = type() === "linux";
+  const notice = useNoticeStore((s) => s.notices.find((n) => n.code === code));
+  if (!notice) return null;
+  const display = noticeDisplay(code);
   return (
-    <Page>
-      <PageTitle title={t("speakbreezy.settings.nav.keys")} />
-      <SettingsGroup title={t("speakbreezy.settings.keys.modes")}>
-        <ShortcutInput shortcutId="transcribe" grouped />
-        <InfoRow
-          title={t("speakbreezy.settings.keys.command")}
-          description={t("speakbreezy.settings.keys.commandLater")}
-          right={<Tag>{t("speakbreezy.settings.soon")}</Tag>}
-        />
-        <InfoRow
-          title={t("speakbreezy.settings.keys.shell")}
-          description={t("speakbreezy.settings.keys.shellLater")}
-          right={<Tag>{t("speakbreezy.settings.soon")}</Tag>}
-        />
-      </SettingsGroup>
-      <p className="-mt-4 text-xs text-ink-3">
-        {t("speakbreezy.settings.keys.note")}
-      </p>
-      <SettingsGroup title={t("speakbreezy.settings.keys.pressing")}>
-        <ShortcutActivationSetting {...row} />
-        {/* Cancel shortcut stays hidden on Linux (upstream: dynamic shortcut instability). */}
-        {!isLinux && <ShortcutInput shortcutId="cancel" grouped />}
-      </SettingsGroup>
-      <SettingsGroup title={t("speakbreezy.settings.keys.overlay")}>
-        <ShowOverlay {...row} />
-      </SettingsGroup>
-      <Details summary={t("speakbreezy.settings.keys.more")}>
-        <HoldThreshold {...row} />
-        {experimental && <KeyboardImplementationSelector {...row} />}
-        <KeyboardDiagnostic />
-      </Details>
-    </Page>
+    <Band
+      mark={notice.level === "error" ? "fail" : "warn"}
+      title={t(display.title)}
+    >
+      {display.explanation && <p>{display.explanation(t)}</p>}
+      {notice.detail && (
+        <p className="text-sb-caption text-ink-2">{notice.detail}</p>
+      )}
+    </Band>
   );
 };
 
-export const VoicePage: React.FC<{ onPage: (p: SettingsPage) => void }> = ({
-  onPage,
-}) => {
-  const { t } = useTranslation();
-  const { audioFeedbackEnabled, getSetting } = useSettings();
-  const { currentModel, models } = useModelStore();
-  const experimental = useExperimental();
-  const model = models.find((m) => m.id === currentModel);
-  // Only for Chinese speakers, or anyone who already picked a script (as upstream).
-  const speaksChinese =
-    (getSetting("spoken_languages") ?? []).some(isChinese) ||
-    (getSetting("chinese_script") ?? "as_transcribed") !== "as_transcribed";
-  return (
-    <Page>
-      <PageTitle title={t("speakbreezy.settings.nav.voice")} />
-      <SettingsGroup title={t("speakbreezy.settings.voice.mic")}>
-        <MicrophoneSelector {...row} />
-        <MuteWhileRecording {...row} />
-      </SettingsGroup>
-      <SettingsGroup title={t("speakbreezy.settings.voice.recognition")}>
-        <PreferredLanguages {...row} />
-        {speaksChinese && <ChineseScriptSetting {...row} />}
-        <InfoRow
-          title={t("speakbreezy.settings.voice.model")}
-          description={
-            model
-              ? t("speakbreezy.settings.voice.modelLocal", { name: model.name })
-              : t("speakbreezy.settings.noModel")
-          }
-          right={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onPage("models")}
-            >
-              {t("speakbreezy.settings.voice.modelList")}
-            </Button>
-          }
-        />
-      </SettingsGroup>
-      <SettingsGroup title={t("speakbreezy.settings.voice.sound")}>
-        <AudioFeedback {...row} />
-        <OutputDeviceSelector {...row} disabled={!audioFeedbackEnabled} />
-        <VolumeSlider disabled={!audioFeedbackEnabled} />
-      </SettingsGroup>
-      <Details summary={t("speakbreezy.settings.voice.more")}>
-        <ChannelSelector {...row} />
-        <VoiceActivityDetection {...row} />
-        <LongFormChunking {...row} />
-        {experimental && <VadBackendSelector {...row} />}
-        {experimental && <LazyStreamClose {...row} />}
-        {experimental && <AirPodsMode {...row} />}
-      </Details>
-    </Page>
-  );
-};
+/** What "keep" promises, written once for Home's count and the Paste page. */
+const PROMISES = [
+  ["enter", "enterDetail"],
+  ["target", "targetDetail"],
+  ["oneLine", "oneLineDetail"],
+  ["audio", null],
+  ["llm", "llmDetail"],
+] as const;
 
-export const ModelsPage: React.FC<{ onPage: (p: SettingsPage) => void }> = ({
-  onPage,
-}) => {
-  const { t } = useTranslation();
-  const experimental = useExperimental();
-  return (
-    <div className="flex h-full w-full max-w-3xl flex-col gap-4">
-      <button
-        type="button"
-        onClick={() => onPage("voice")}
-        className="self-start text-xs text-ink-3 hover:text-text cursor-pointer"
-      >
-        ‹ {t("speakbreezy.settings.nav.voice")}
-      </button>
-      <ModelSettingsCard />
-      <div className="min-h-0 flex-1">
-        <ModelsSettings onChangeLanguages={() => onPage("voice")} />
-      </div>
-      <Details summary={t("speakbreezy.settings.models.more")}>
-        <ModelUnloadTimeoutSetting {...row} />
-        {experimental && <AccelerationSelector {...row} />}
-        {experimental && <LanguageDetection {...row} />}
-      </Details>
-    </div>
-  );
-};
-
-export const WordsPage: React.FC = () => {
-  const { t } = useTranslation();
-  return (
-    <Page>
-      <PageTitle
-        title={t("speakbreezy.settings.nav.words")}
-        lead={t("speakbreezy.settings.words.lead")}
-      />
-      <SettingsGroup title={t("speakbreezy.settings.words.rules")}>
-        <InfoRow
-          title={t("speakbreezy.settings.words.userLayer")}
-          description={t("speakbreezy.settings.words.userLayerPath")}
-          right={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => commands.openAppDataDir()}
-            >
-              {t("speakbreezy.settings.words.openFolder")}
-            </Button>
-          }
-        />
-        <FillerWordRemoval {...row} />
-      </SettingsGroup>
-      <p className="-mt-4 text-xs text-ink-3">
-        {t("speakbreezy.settings.words.layersLater")}
-      </p>
-      <SettingsGroup title={t("speakbreezy.settings.words.vocabulary")}>
-        <CustomWords {...row} />
-      </SettingsGroup>
-    </Page>
-  );
-};
-
-export const LlmPage: React.FC = () => {
+export const HomePage: React.FC<GoTo> = ({ onPage }) => {
   const { t } = useTranslation();
   const { getSetting } = useSettings();
-  const enabled = getSetting("post_process_enabled") ?? false;
+  const osType = useOsType();
+  const status = useStatus();
+  const text = useStatusText(status);
+  const binding = getSetting("bindings")?.transcribe?.current_binding ?? "";
+  const mic = getSetting("selected_microphone");
+  const percent =
+    status.download && status.download.totalMb > 0
+      ? Math.round(
+          (status.download.downloadedMb / status.download.totalMb) * 100,
+        )
+      : null;
   return (
     <Page>
-      <PageTitle
-        title={t("speakbreezy.settings.nav.llm")}
-        lead={t("speakbreezy.settings.llm.lead")}
-      />
-      <div className="grid grid-cols-2 gap-6 rounded-md border border-line-strong px-4 py-3 text-sm">
-        <div>
-          <h2 className="mb-1 font-semibold">
-            {t("speakbreezy.settings.llm.sends")}
-          </h2>
-          <ul className="list-disc ps-4 text-ink-2">
-            <li>{t("speakbreezy.settings.llm.sendsText")}</li>
-            <li>{t("speakbreezy.settings.llm.sendsWords")}</li>
-          </ul>
-        </div>
-        <div>
-          <h2 className="mb-1 font-semibold">
-            {t("speakbreezy.settings.llm.keeps")}
-          </h2>
-          <ul className="list-disc ps-4 text-ink-2">
-            <li>{t("speakbreezy.settings.llm.keepsAudio")}</li>
-            <li>{t("speakbreezy.settings.llm.keepsFiles")}</li>
-          </ul>
+      <div className="flex items-start gap-4 pt-2">
+        <span className="-mt-0.5">
+          <Mark kind={status.mark} size={40} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-sb-display text-sb-title font-semibold">
+            {text.title}
+          </h1>
+          <p className="mt-1 text-ink-2">{text.body}</p>
+          {percent !== null && (
+            <div
+              role="progressbar"
+              aria-valuenow={percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="mt-2.5 h-1 overflow-hidden rounded-full bg-line-strong"
+            >
+              <div
+                className="h-full rounded-full bg-text"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {status.page && text.action && (
+              <Button variant="primary" onClick={() => onPage(status.page!)}>
+                {text.action}
+              </Button>
+            )}
+            <NoticeChip />
+          </div>
         </div>
       </div>
-      <SettingsGroup>
-        <PostProcessingToggle {...row} />
-      </SettingsGroup>
-      {enabled && <PostProcessingSettings />}
-    </Page>
-  );
-};
 
-export const CommandPage: React.FC = () => {
-  const { t } = useTranslation();
-  return (
-    <Page>
-      <PageTitle title={t("speakbreezy.settings.nav.command")} />
-      <div className="rounded-md bg-wash px-4 py-3 text-sm">
-        <p className="font-semibold">
-          {t("speakbreezy.settings.command.soonTitle")}
-        </p>
-        <p className="text-ink-2">
-          {t("speakbreezy.settings.command.soonBody")}
-        </p>
+      <div className="mt-6">
+        <Section title={t("speakbreezy.settings.home.current")}>
+          <LinkRow
+            icon="keyboard"
+            title={t("speakbreezy.settings.home.key")}
+            value={
+              binding ? (
+                <KeyCap>{formatKeyCombination(binding, osType)}</KeyCap>
+              ) : (
+                t("speakbreezy.settings.home.none")
+              )
+            }
+            onClick={() => onPage("keys")}
+          />
+          <LinkRow
+            icon="globe"
+            title={t("speakbreezy.settings.home.model")}
+            value={status.modelName ?? t("speakbreezy.settings.home.none")}
+            onClick={() => onPage("model")}
+          />
+          <LinkRow
+            icon="mic"
+            title={t("speakbreezy.settings.home.mic")}
+            value={
+              !mic || mic === "default"
+                ? t("speakbreezy.settings.home.micDefault")
+                : mic
+            }
+            onClick={() => onPage("mic")}
+          />
+        </Section>
       </div>
-    </Page>
-  );
-};
-
-export const PastePage: React.FC = () => {
-  const { t } = useTranslation();
-  const guard = (key: string) => (
-    <InfoRow
-      icon={<ShieldCheck size={14} />}
-      title={t(`speakbreezy.settings.paste.${key}`)}
-      description={t(`speakbreezy.settings.paste.${key}Detail`)}
-    />
-  );
-  return (
-    <Page>
-      <PageTitle title={t("speakbreezy.settings.nav.paste")} />
-      <SettingsGroup title={t("speakbreezy.settings.paste.how")}>
-        <PasteMethodSetting {...row} />
-        <AppendTrailingSpace {...row} />
-      </SettingsGroup>
-      <p className="-mt-4 text-xs text-ink-3">
-        {t("speakbreezy.settings.paste.scriptNote")}
-      </p>
-      <SettingsGroup title={t("speakbreezy.settings.paste.guards")}>
-        {guard("guardTarget")}
-        {guard("guardOneLine")}
-        {guard("guardClipboard")}
-        {guard("guardEnter")}
-      </SettingsGroup>
-      <Details summary={t("speakbreezy.settings.paste.more")}>
-        <PasteDelay {...row} />
-        <PasteDelay
-          {...row}
-          settingKey="paste_delay_after_ms"
-          labelKey="settings.debug.pasteDelayAfter.title"
-          descriptionKey="settings.debug.pasteDelayAfter.description"
-        />
-        <ReliablePasteToggle {...row} />
-        <TypingToolSetting {...row} />
-      </Details>
+      <div className="mt-3">
+        <Section>
+          <LinkRow
+            lead={<Mark kind="lock" />}
+            title={t("speakbreezy.settings.home.promises")}
+            value={t("speakbreezy.settings.home.promisesCount", {
+              n: PROMISES.length,
+            })}
+            onClick={() => onPage("paste")}
+          />
+        </Section>
+      </div>
+      <div className="mt-3">
+        <Section>
+          <LinkRow
+            title={t("speakbreezy.settings.home.soonTitle")}
+            description={t("speakbreezy.settings.home.soonBody")}
+            value={
+              <>
+                <ModeChip mode="cmd" />
+                <ModeChip mode="shell" />
+              </>
+            }
+            onClick={() => onPage("keys")}
+          />
+        </Section>
+      </div>
     </Page>
   );
 };
@@ -327,13 +252,313 @@ export const HistoryPage: React.FC = () => {
   return (
     <Page>
       <HistorySettings />
-      <SettingsGroup title={t("speakbreezy.settings.history.keep")}>
-        <RecordingRetentionPeriodSelector {...row} />
-        <KeepRecordings {...row} />
-      </SettingsGroup>
-      <Details summary={t("speakbreezy.settings.history.more")}>
-        <HistoryLimit {...row} />
-      </Details>
+      <div className="mt-5">
+        <Section title={t("speakbreezy.settings.history.keep")}>
+          <RecordingRetentionPeriodSelector {...row} />
+          <HistoryLimit {...row} />
+          <KeepRecordings {...row} />
+        </Section>
+      </div>
+    </Page>
+  );
+};
+
+export const KeysPage: React.FC = () => {
+  const { t } = useTranslation();
+  const experimental = useExperimental();
+  const isLinux = type() === "linux";
+  return (
+    <Page title={t("speakbreezy.settings.nav.keys")}>
+      <Section
+        title={t("speakbreezy.settings.keys.modes")}
+        aside={t("speakbreezy.settings.keys.modesAside")}
+      >
+        <ShortcutInput shortcutId="transcribe" {...row} />
+        <Row
+          off
+          lead={<ModeCapsule mode="cmd" />}
+          title={t("speakbreezy.settings.keys.cmd")}
+          right={
+            <>
+              <Soon>{t("speakbreezy.settings.soon")}</Soon>
+              <KeyCap>{t("speakbreezy.settings.keys.cmdKey")}</KeyCap>
+            </>
+          }
+        />
+        <Row
+          off
+          lead={<ModeCapsule mode="shell" />}
+          title={t("speakbreezy.settings.keys.shell")}
+          right={
+            <>
+              <Soon>{t("speakbreezy.settings.soon")}</Soon>
+              <KeyCap>{t("speakbreezy.settings.keys.shellKey")}</KeyCap>
+            </>
+          }
+        />
+      </Section>
+      <Note>{t("speakbreezy.settings.keys.note")}</Note>
+      <Section title={t("speakbreezy.settings.keys.pressing")}>
+        <ShortcutActivationSetting {...row} />
+        <HoldThreshold {...row} />
+        {/* Cancel shortcut stays hidden on Linux (upstream: dynamic shortcut instability). */}
+        {!isLinux && <ShortcutInput shortcutId="cancel" {...row} />}
+      </Section>
+      <Section title={t("speakbreezy.settings.keys.overlay")}>
+        <ShowOverlay {...row} />
+      </Section>
+      <Section
+        title={t("speakbreezy.settings.keys.command")}
+        aside={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
+      >
+        <Pledges>
+          <Pledge>{t("speakbreezy.settings.keys.commandMacro")}</Pledge>
+          <Pledge>{t("speakbreezy.settings.keys.commandNoMatch")}</Pledge>
+          <Pledge>{t("speakbreezy.settings.keys.commandEnter")}</Pledge>
+        </Pledges>
+        <Row
+          off
+          title={t("speakbreezy.settings.keys.commandShell")}
+          right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
+        />
+      </Section>
+      <Section title={t("speakbreezy.settings.keys.trouble")}>
+        <KeyboardDiagnostic />
+        {experimental && <KeyboardImplementationSelector {...row} />}
+      </Section>
+    </Page>
+  );
+};
+
+export const MicPage: React.FC = () => {
+  const { t } = useTranslation();
+  const { audioFeedbackEnabled } = useSettings();
+  const experimental = useExperimental();
+  return (
+    <Page title={t("speakbreezy.settings.nav.mic")}>
+      <NoticeBand code="NoMicrophone" />
+      <NoticeBand code="MicPermissionDenied" />
+      <Section title={t("speakbreezy.settings.mic.mic")}>
+        <MicrophoneSelector {...row} />
+        <MuteWhileRecording {...row} />
+      </Section>
+      <Section title={t("speakbreezy.settings.mic.sound")}>
+        <AudioFeedback {...row} />
+        <OutputDeviceSelector {...row} disabled={!audioFeedbackEnabled} />
+        <VolumeSlider disabled={!audioFeedbackEnabled} />
+      </Section>
+      <Section title={t("speakbreezy.settings.more")}>
+        <Details
+          title={t("speakbreezy.settings.rarely")}
+          summary={t("speakbreezy.settings.mic.more")}
+        >
+          <ChannelSelector {...row} />
+          <VoiceActivityDetection {...row} />
+          <LongFormChunking {...row} />
+          {experimental && <VadBackendSelector {...row} />}
+          {experimental && <LazyStreamClose {...row} />}
+          {experimental && <AirPodsMode {...row} />}
+        </Details>
+      </Section>
+    </Page>
+  );
+};
+
+export const ModelPage: React.FC = () => {
+  const { t } = useTranslation();
+  const { getSetting } = useSettings();
+  const experimental = useExperimental();
+  const status = useStatus();
+  const text = useStatusText(status);
+  // Only for Chinese speakers, or anyone who already picked a script (as upstream).
+  const speaksChinese =
+    (getSetting("spoken_languages") ?? []).some(isChinese) ||
+    (getSetting("chinese_script") ?? "as_transcribed") !== "as_transcribed";
+  const band =
+    status.kind === "noModel" ||
+    status.kind === "downloadingUsable" ||
+    status.kind === "downloadingUnusable";
+  return (
+    <Page title={t("speakbreezy.settings.nav.model")}>
+      {band && (
+        <Band mark={status.mark} title={text.title}>
+          <p>{text.body}</p>
+        </Band>
+      )}
+      <Section title={t("speakbreezy.settings.model.languages")}>
+        <PreferredLanguages {...row} />
+        {speaksChinese && <ChineseScriptSetting {...row} />}
+      </Section>
+      <div className="mt-5">
+        <ModelSettingsCard />
+      </div>
+      <div className="mt-5 flex h-[560px] min-h-0 flex-col">
+        <ModelsSettings />
+      </div>
+      <Note>{t("speakbreezy.settings.model.shared")}</Note>
+      <Section title={t("speakbreezy.settings.more")}>
+        <Details
+          title={t("speakbreezy.settings.rarely")}
+          summary={t("speakbreezy.settings.model.more")}
+        >
+          <ModelUnloadTimeoutSetting {...row} />
+          {experimental && <AccelerationSelector {...row} />}
+          {experimental && <LanguageDetection {...row} />}
+        </Details>
+      </Section>
+    </Page>
+  );
+};
+
+export const RulesPage: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <Page title={t("speakbreezy.settings.nav.rules")}>
+      <NoticeBand code="ReplacementsSkipped" />
+      <Section
+        title={t("speakbreezy.settings.rules.layers")}
+        aside={t("speakbreezy.settings.rules.layersAside")}
+      >
+        <Row
+          off
+          title={t("speakbreezy.settings.rules.project")}
+          description={t("speakbreezy.settings.rules.projectDetail")}
+          right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
+        />
+        <Row
+          title={t("speakbreezy.settings.rules.user")}
+          description={t("speakbreezy.settings.rules.userPath")}
+          right={
+            <Button variant="outline" onClick={() => commands.openAppDataDir()}>
+              {t("speakbreezy.settings.rules.openFolder")}
+            </Button>
+          }
+        />
+        <Row
+          off
+          title={t("speakbreezy.settings.rules.standard")}
+          description={t("speakbreezy.settings.rules.standardDetail")}
+          right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
+        />
+      </Section>
+      <Section title={t("speakbreezy.settings.rules.other")}>
+        <FillerWordRemoval {...row} />
+        <CustomWords {...row} />
+      </Section>
+    </Page>
+  );
+};
+
+export const LlmPage: React.FC = () => {
+  const { t } = useTranslation();
+  const { getSetting } = useSettings();
+  const enabled = getSetting("post_process_enabled") ?? false;
+  const list = (items: string[], kind: "yes" | "no") => (
+    <ul className="mt-1.5">
+      {items.map((item) => (
+        <li key={item} className="flex gap-2 py-0.5">
+          <Mark kind={kind} />
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <Page title={t("speakbreezy.settings.nav.llm")}>
+      <NoticeBand code="PostProcessFailed" />
+      <Section>
+        <PostProcessingToggle {...row} />
+        <div className="grid grid-cols-2 divide-x divide-line">
+          <div className="px-3.5 py-3">
+            <p className="font-semibold">
+              {t("speakbreezy.settings.llm.sends")}
+            </p>
+            {list(
+              [
+                t("speakbreezy.settings.llm.sendsText"),
+                t("speakbreezy.settings.llm.sendsWords"),
+              ],
+              "yes",
+            )}
+          </div>
+          <div className="px-3.5 py-3">
+            <p className="font-semibold">
+              {t("speakbreezy.settings.llm.keeps")}
+            </p>
+            {list(
+              [
+                t("speakbreezy.settings.llm.keepsAudio"),
+                t("speakbreezy.settings.llm.keepsFiles"),
+                t("speakbreezy.settings.llm.keepsTarget"),
+              ],
+              "no",
+            )}
+          </div>
+        </div>
+      </Section>
+      {enabled && (
+        <div className="mt-5">
+          <PostProcessingSettings />
+        </div>
+      )}
+      <Note>{t("speakbreezy.settings.llm.failNote")}</Note>
+    </Page>
+  );
+};
+
+export const PastePage: React.FC<GoTo> = ({ onPage }) => {
+  const { t } = useTranslation();
+  return (
+    <Page title={t("speakbreezy.settings.nav.paste")}>
+      <Section title={t("speakbreezy.settings.paste.how")}>
+        <PasteMethodSetting {...row} />
+        <AppendTrailingSpace {...row} />
+      </Section>
+      <Note>{t("speakbreezy.settings.paste.scriptNote")}</Note>
+      <Section
+        title={t("speakbreezy.settings.paste.promises")}
+        aside={t("speakbreezy.settings.paste.promisesAside", {
+          n: PROMISES.length,
+        })}
+      >
+        <Pledges>
+          {PROMISES.map(([key, detail]) => (
+            <Pledge
+              key={key}
+              detail={
+                key === "llm" ? (
+                  <>
+                    {t("speakbreezy.settings.promise.llmDetail")}{" "}
+                    <TextButton onClick={() => onPage("llm")}>
+                      {t("speakbreezy.settings.promise.llmLink")}
+                    </TextButton>
+                  </>
+                ) : detail ? (
+                  t(`speakbreezy.settings.promise.${detail}`)
+                ) : undefined
+              }
+            >
+              {t(`speakbreezy.settings.promise.${key}`)}
+            </Pledge>
+          ))}
+        </Pledges>
+      </Section>
+      <Section title={t("speakbreezy.settings.more")}>
+        <Details
+          title={t("speakbreezy.settings.rarely")}
+          summary={t("speakbreezy.settings.paste.more")}
+        >
+          <PasteDelay {...row} />
+          <PasteDelay
+            {...row}
+            settingKey="paste_delay_after_ms"
+            labelKey="settings.debug.pasteDelayAfter.title"
+            descriptionKey="settings.debug.pasteDelayAfter.description"
+          />
+          <ReliablePasteToggle {...row} />
+          <TypingToolSetting {...row} />
+        </Details>
+      </Section>
     </Page>
   );
 };
@@ -341,17 +566,18 @@ export const HistoryPage: React.FC = () => {
 export const AppPage: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <Page>
-      <PageTitle title={t("speakbreezy.settings.nav.app")} />
-      <SettingsGroup title={t("speakbreezy.settings.app.start")}>
+    <Page title={t("speakbreezy.settings.nav.app")}>
+      <Section title={t("speakbreezy.settings.app.start")}>
         <AutostartToggle {...row} />
         <StartHidden {...row} />
         <ShowTrayIcon {...row} />
-      </SettingsGroup>
-      <AboutSettings />
-      <Details summary={t("speakbreezy.settings.app.more")}>
-        <ExperimentalToggle {...row} />
-      </Details>
+      </Section>
+      <div className="mt-5 space-y-5">
+        <AboutSettings />
+        <SettingsGroup title={t("speakbreezy.settings.app.dev")}>
+          <ExperimentalToggle {...row} />
+        </SettingsGroup>
+      </div>
     </Page>
   );
 };
