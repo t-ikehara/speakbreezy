@@ -3,7 +3,7 @@
 //! notice for the lines any of them couldn't read
 //! (docs/speakbreezy/02-architecture.md, "保存場所").
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -122,7 +122,8 @@ pub fn skipped_detail(label: &str, lines: &[usize]) -> String {
 /// Each file's current problem, and the notice last raised for them all.
 #[derive(Default)]
 struct Reported {
-    by_file: BTreeMap<&'static str, String>,
+    /// In the order the files were first reported (layer order).
+    by_file: Vec<(&'static str, String)>,
     shown: Option<String>,
 }
 
@@ -135,16 +136,21 @@ static REPORTED: Lazy<Mutex<Reported>> = Lazy::new(Mutex::default);
 pub fn report_files(app: &AppHandle, results: &[(&'static str, Option<String>)]) {
     let mut reported = REPORTED.lock().unwrap_or_else(PoisonError::into_inner);
     for (label, problem) in results {
-        match problem {
-            Some(detail) => reported.by_file.insert(label, detail.clone()),
-            None => reported.by_file.remove(label),
-        };
+        let at = reported.by_file.iter().position(|(l, _)| l == label);
+        match (problem, at) {
+            (Some(detail), Some(i)) => reported.by_file[i].1 = detail.clone(),
+            (Some(detail), None) => reported.by_file.push((label, detail.clone())),
+            (None, Some(i)) => {
+                reported.by_file.remove(i);
+            }
+            (None, None) => {}
+        }
     }
     let combined = (!reported.by_file.is_empty()).then(|| {
         reported
             .by_file
-            .values()
-            .cloned()
+            .iter()
+            .map(|(_, detail)| detail.as_str())
             .collect::<Vec<_>>()
             .join(" / ")
     });

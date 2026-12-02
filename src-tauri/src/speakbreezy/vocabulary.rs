@@ -5,7 +5,7 @@
 //! The words in Settings › Replacement rules › Vocabulary (upstream's custom
 //! words) count as the user's layer with `hint=true`, after its CSV rows.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -102,18 +102,33 @@ fn row(
 
 /// The layers' terms, highest first (project, user, standard), with each term
 /// once: the highest layer's row for it wins, and within a layer the first.
-/// Each comes with the index of its layer.
+/// A blank `hint` says nothing, so it doesn't hide a lower row's `true` or
+/// `false`: the first row that sets one decides it, and the term then belongs
+/// to that row's layer. Each comes with the index of its layer.
 pub fn merge_layers(layers: &[&[Term]]) -> Vec<(usize, Term)> {
-    let mut seen = HashSet::new();
-    let mut merged = Vec::new();
+    let mut at: HashMap<String, usize> = HashMap::new();
+    // A term moved to a lower row leaves `None` where it was.
+    let mut merged: Vec<Option<(usize, Term)>> = Vec::new();
     for (layer, terms) in layers.iter().enumerate() {
         for term in terms.iter() {
-            if seen.insert(term.term.clone()) {
-                merged.push((layer, term.clone()));
+            let taken = match at.get(&term.term) {
+                None => Some(term.clone()),
+                Some(&i) => match &merged[i] {
+                    Some((_, first)) if first.hint.is_none() && term.hint.is_some() => {
+                        let mut first = merged[i].take().map(|(_, t)| t).unwrap();
+                        first.hint = term.hint;
+                        Some(first)
+                    }
+                    _ => None,
+                },
+            };
+            if let Some(t) = taken {
+                at.insert(t.term.clone(), merged.len());
+                merged.push(Some((layer, t)));
             }
         }
     }
-    merged
+    merged.into_iter().flatten().collect()
 }
 
 /// The hint words, in the order they go to the model:
@@ -123,11 +138,13 @@ pub fn merge_layers(layers: &[&[Term]]) -> Vec<(usize, Term)> {
 ///
 /// `project` is the index of the project layer in `merged`, if there is one.
 pub fn select_hints(merged: &[(usize, Term)], project: Option<usize>) -> Vec<String> {
-    let mut hints: Vec<String> = merged
+    let mut chosen: Vec<&(usize, Term)> = merged
         .iter()
         .filter(|(_, t)| t.hint == Some(true))
-        .map(|(_, t)| t.term.clone())
         .collect();
+    // A term may take its `true` from a lower layer than its first row.
+    chosen.sort_by_key(|(layer, _)| *layer);
+    let mut hints: Vec<String> = chosen.into_iter().map(|(_, t)| t.term.clone()).collect();
     let mut counted: Vec<&Term> = merged
         .iter()
         .filter(|(layer, t)| Some(*layer) == project && t.hint.is_none())
@@ -358,6 +375,26 @@ mod tests {
         let standard = terms("Superwhisper,true,,\n");
         let merged = merge_layers(&[&user, &standard]);
         assert!(select_hints(&merged, None).is_empty());
+    }
+
+    #[test]
+    fn a_blank_hint_above_does_not_hide_a_lower_true_or_false() {
+        // A note-only row in the user's layer keeps the standard true.
+        let user = terms("GitHub,,,メモ\nSuperwhisper,,,\n");
+        let standard = terms("Redis,true,,\nGitHub,true,,\nSuperwhisper,false,,\n");
+        let merged = merge_layers(&[&user, &standard]);
+        assert_eq!(select_hints(&merged, None), vec!["Redis", "GitHub"]);
+        // A counted project row keeps the user's true, in the user's place.
+        let project = terms("p,true,,\nuseAuth,,3,\nq,,9,\n");
+        let user = terms("u,true,,\nuseAuth,true,,\n");
+        let merged = merge_layers(&[&project, &user]);
+        assert_eq!(
+            select_hints(&merged, Some(0)),
+            vec!["p", "u", "useAuth", "q"]
+        );
+        // Within one layer too: a blank CSV row and a true custom word.
+        let user = terms("Claude,,,\nClaude,true,,\n");
+        assert_eq!(select_hints(&merge_layers(&[&user]), None), vec!["Claude"]);
     }
 
     #[test]

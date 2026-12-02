@@ -1019,7 +1019,11 @@ impl TranscriptionManager {
             Some(outcome) => outcome,
             None => self.decode_batch(audio)?,
         };
-        let settings = get_settings(&self.app_handle);
+        // SpeakBreezy: fuzzy correction works from the same hint words.
+        let settings = crate::speakbreezy::vocabulary::with_hint_words(
+            &self.app_handle,
+            &get_settings(&self.app_handle),
+        );
         let language = outcome
             .setup
             .spoken_language(outcome.model_detected_language.as_deref());
