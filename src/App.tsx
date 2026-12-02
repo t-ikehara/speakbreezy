@@ -14,7 +14,6 @@ import {
 } from "tauri-plugin-macos-permissions-api";
 import "./App.css";
 import SecureInputWarning from "./components/SecureInputWarning";
-import Footer from "./components/footer";
 import { OnboardingFlow } from "./components/onboarding/OnboardingFlow";
 import ModelMigration from "./components/onboarding/ModelMigration";
 import {
@@ -25,10 +24,11 @@ import {
   clearOnboardingProgress,
   type OnboardingStep as OnboardingPreviewStep,
 } from "./components/onboarding/onboardingStore";
-import { DebugSettings, ModelsSettings } from "./components/settings";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { FileDropOverlay } from "./components/FileDropOverlay";
-import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
+import { SettingsNav, StatusLine } from "./speakbreezy/settings/SettingsNav";
+import type { SettingsPage } from "./speakbreezy/settings/pages";
+import { SettingsBody } from "./speakbreezy/settings/SettingsBody";
 import { WhatsNewGate } from "./components/whats-new";
 import { useSettings } from "./hooks/useSettings";
 import { useSettingsStore } from "./stores/settingsStore";
@@ -45,33 +45,6 @@ type OnboardingStep =
   | "replaceModel"
   | "done";
 
-const renderSettingsContent = (
-  section: SidebarSection,
-  onPreviewOnboarding: (step: OnboardingPreviewStep) => void,
-  onRunOnboarding: () => void,
-  onRunModelMigration: () => void,
-  onSectionChange: (section: SidebarSection) => void,
-) => {
-  if (section === "models") {
-    return (
-      <ModelsSettings onChangeLanguages={() => onSectionChange("general")} />
-    );
-  }
-  if (section === "debug") {
-    return (
-      <DebugSettings
-        onPreviewOnboarding={onPreviewOnboarding}
-        onRunOnboarding={onRunOnboarding}
-        onRunModelMigration={onRunModelMigration}
-      />
-    );
-  }
-
-  const ActiveComponent =
-    SECTIONS_CONFIG[section]?.component || SECTIONS_CONFIG.general.component;
-  return <ActiveComponent />;
-};
-
 function App() {
   const { t, i18n } = useTranslation();
   const [onboardingStep, setOnboardingStep] = useState<OnboardingStep | null>(
@@ -82,8 +55,8 @@ function App() {
   // Set when a returning user's selected model is a retired (ONNX) model that
   // is still on disk: they must update it before the app can transcribe.
   const [migrationModelId, setMigrationModelId] = useState<string | null>(null);
-  const [currentSection, setCurrentSection] =
-    useState<SidebarSection>("general");
+  // SpeakBreezy: our settings pages (src/speakbreezy/settings).
+  const [currentSection, setCurrentSection] = useState<SettingsPage>("home");
   const showHistory = useCallback(() => setCurrentSection("history"), []);
   const { settings, updateSetting } = useSettings();
   const direction = getLanguageDirection(i18n.language);
@@ -99,6 +72,13 @@ function App() {
   useLayoutEffect(() => {
     settingsScrollRef.current?.scrollTo({ top: 0 });
   }, [currentSection]);
+
+  // The Debug page goes when debug mode is turned off while it shows.
+  useEffect(() => {
+    if (currentSection === "debug" && !settings?.debug_mode) {
+      setCurrentSection("home");
+    }
+  }, [currentSection, settings?.debug_mode]);
 
   useEffect(() => {
     checkOnboardingStatus();
@@ -324,33 +304,34 @@ function App() {
         <ErrorBoundary context="What's New">
           <WhatsNewGate />
         </ErrorBoundary>
-        {/* Main content area that takes remaining space */}
-        <div className="flex-1 flex overflow-hidden">
-          <Sidebar
-            activeSection={currentSection}
-            onSectionChange={setCurrentSection}
-          />
-          {/* Scrollable content area */}
-          <div className="flex-1 flex flex-col overflow-hidden">
+        {/* SpeakBreezy: our window (mocks/settings-v3.html): pages on the left,
+            the state in one line above every page but home. */}
+        <div className="flex flex-1 overflow-hidden bg-background font-sb text-sb-body text-text">
+          <SettingsNav page={currentSection} onPage={setCurrentSection} />
+          <div className="flex min-w-0 flex-1 flex-col border-s border-line">
+            {currentSection !== "home" && (
+              <StatusLine
+                page={currentSection}
+                onPage={setCurrentSection}
+                onShowHistory={showHistory}
+              />
+            )}
             <div ref={settingsScrollRef} className="flex-1 overflow-y-auto">
-              {/* Models fills the window: its table scrolls, not the page. */}
-              <div
-                className={`flex flex-col items-center p-4 gap-4 ${currentSection === "models" ? "h-full" : ""}`}
-              >
+              <div className="flex flex-col gap-4 ps-5 pe-6 pt-2 pb-6">
                 <SecureInputWarning />
-                {renderSettingsContent(
-                  currentSection,
-                  setOnboardingPreview,
-                  runOnboarding,
-                  runModelMigration,
-                  setCurrentSection,
-                )}
+                <SettingsBody
+                  page={currentSection}
+                  onPage={setCurrentSection}
+                  debug={{
+                    onPreviewOnboarding: setOnboardingPreview,
+                    onRunOnboarding: runOnboarding,
+                    onRunModelMigration: runModelMigration,
+                  }}
+                />
               </div>
             </div>
           </div>
         </div>
-        {/* Fixed footer at bottom */}
-        <Footer onShowHistory={showHistory} />
         <FileDropOverlay onDropped={showHistory} />
       </div>
     );

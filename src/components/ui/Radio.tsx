@@ -9,8 +9,8 @@ interface RadioProps {
 export const Radio: React.FC<RadioProps> = ({ checked, className = "" }) => (
   <span
     aria-hidden="true"
-    className={`grid place-items-center shrink-0 size-[18px] rounded-full border-[1.5px] text-white ${
-      checked ? "border-background-ui bg-background-ui" : "border-line-strong"
+    className={`grid place-items-center shrink-0 size-5 rounded-full border text-on-ui ${
+      checked ? "border-accent bg-accent" : "border-line-strong bg-ctl"
     } ${className}`}
   >
     {checked && (

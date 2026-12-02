@@ -39,22 +39,21 @@ type NonCreatableProps = {
 
 export type SelectProps = BaseProps & (CreatableProps | NonCreatableProps);
 
-const baseBackground = "var(--color-wash)";
-const hoverBackground =
-  "color-mix(in srgb, var(--color-logo-primary) 10%, transparent)";
-const focusBackground =
-  "color-mix(in srgb, var(--color-logo-primary) 20%, transparent)";
+// SpeakBreezy: the combo box of mocks/settings-v3.html.
+const baseBackground = "var(--sb-ctl)";
+const hoverBackground = "var(--color-wash)";
+const focusBackground = "var(--sb-ctl)";
 const neutralBorder = "var(--color-line-strong)";
 
 const selectStyles: StylesConfig<SelectOption, false> = {
   control: (base, state) => ({
     ...base,
-    minHeight: 40,
-    borderRadius: 6,
+    minHeight: 32,
+    borderRadius: 4,
     borderColor: state.isFocused ? "var(--color-logo-primary)" : neutralBorder,
     boxShadow: state.isFocused ? "0 0 0 1px var(--color-logo-primary)" : "none",
     backgroundColor: state.isFocused ? focusBackground : baseBackground,
-    fontSize: "0.875rem",
+    fontSize: 14,
     color: "var(--color-text)",
     transition: "all 150ms ease",
     ":hover": {
@@ -65,7 +64,7 @@ const selectStyles: StylesConfig<SelectOption, false> = {
   valueContainer: (base) => ({
     ...base,
     paddingInline: 10,
-    paddingBlock: 6,
+    paddingBlock: 2,
   }),
   input: (base) => ({
     ...base,
@@ -92,15 +91,16 @@ const selectStyles: StylesConfig<SelectOption, false> = {
   menu: (provided) => ({
     ...provided,
     zIndex: 30,
-    backgroundColor: "var(--color-background)",
+    backgroundColor: "var(--sb-fly)",
+    borderRadius: 8,
     color: "var(--color-text)",
-    border: "1px solid var(--color-line)",
-    boxShadow: "0 10px 30px rgba(15, 15, 15, 0.2)",
+    border: "1px solid var(--color-line-strong)",
+    boxShadow: "var(--sb-shadow-fly)",
   }),
   option: (base, state) => ({
     ...base,
     backgroundColor: state.isSelected
-      ? focusBackground
+      ? "var(--sb-sel)"
       : state.isFocused
         ? hoverBackground
         : "transparent",

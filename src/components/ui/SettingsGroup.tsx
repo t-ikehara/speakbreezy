@@ -12,19 +12,18 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
   children,
 }) => {
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {title && (
-        <div className="px-4">
-          <h2 className="text-xs font-medium text-ink-3 uppercase tracking-wide">
-            {title}
-          </h2>
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sb-body font-semibold">{title}</h2>
           {description && (
-            <p className="text-xs text-ink-3 mt-1">{description}</p>
+            <p className="text-sb-caption text-ink-2">{description}</p>
           )}
         </div>
       )}
-      <div className="bg-background border border-line rounded-lg overflow-visible">
-        <div className="divide-y divide-line">{children}</div>
+      {/* SpeakBreezy: one card, rows divided by rules (mocks/settings-v3.html). */}
+      <div className="divide-y divide-line rounded-ctl border border-card-line bg-card">
+        {children}
       </div>
     </div>
   );

@@ -1003,5 +1003,182 @@
     "learnMore": "Bu nasıl düzeltilir",
     "recorderBlocked": "Şu anda kısayol kaydedilemiyor — macOS Secure Input tuş olaylarını engelliyor. Önce Secure Input uyarısını giderin.",
     "dismiss": "Kapat"
+  },
+  "speakbreezy": {
+    "settings": {
+      "more": "More",
+      "rarely": "Rarely changed",
+      "on": "On",
+      "off": "Off",
+      "soon": "Not yet",
+      "nav": {
+        "label": "Settings pages",
+        "home": "Home",
+        "history": "History",
+        "keys": "Keys and modes",
+        "mic": "Microphone and sound",
+        "model": "Language and model",
+        "rules": "Replacement rules",
+        "llm": "LLM correction",
+        "paste": "Pasting",
+        "app": "App"
+      },
+      "mode": {
+        "text": "Text",
+        "cmd": "Command",
+        "shell": "Shell",
+        "label": "{{name}} mode"
+      },
+      "mark": {
+        "ok": "Ready",
+        "busy": "In progress",
+        "warn": "Warning",
+        "fail": "Failed"
+      },
+      "status": {
+        "goFix": "Fix it",
+        "checking": {
+          "title": "Checking",
+          "body": "Loading the settings and models."
+        },
+        "modelFailed": {
+          "title": "The model can't be loaded",
+          "body": "Choose another model, or download it again.",
+          "action": "See the models"
+        },
+        "ok": {
+          "title": "Ready",
+          "body": "Press the key and speak; the text is pasted into the focused field."
+        },
+        "noModel": {
+          "title": "No model",
+          "body": "Add a speech recognition model to start.",
+          "action": "Choose a model"
+        },
+        "downloadingUsable": {
+          "title": "Ready",
+          "body": "Downloading {{name}} ({{done}} / {{total}} MB)."
+        },
+        "downloadingUnusable": {
+          "title": "Ready when the download finishes",
+          "short": "Not ready yet",
+          "body": "Downloading {{name}} ({{done}} / {{total}} MB).",
+          "action": "See the models"
+        },
+        "noMic": {
+          "title": "No microphone found",
+          "body": "Connect a microphone or choose another one.",
+          "action": "Choose a microphone"
+        },
+        "micDenied": {
+          "title": "Microphone not allowed",
+          "short": "Microphone not allowed",
+          "body": "In Windows Settings, let desktop apps use the microphone.",
+          "action": "See how to fix"
+        },
+        "llmFailed": {
+          "title": "Ready. The last LLM correction failed",
+          "short": "LLM correction failed",
+          "body": "The last text was pasted without correction.",
+          "action": "See LLM correction"
+        },
+        "rulesSkipped": {
+          "title": "Ready. Some rules can't be read",
+          "short": "Some rules can't be read",
+          "body": "What couldn't be read isn't used. Check the Replacement rules page.",
+          "action": "See the rules"
+        }
+      },
+      "home": {
+        "current": "Current settings",
+        "key": "Key to speak",
+        "model": "Model",
+        "mic": "Microphone",
+        "none": "None",
+        "micDefault": "Default microphone",
+        "promises": "Always kept",
+        "promisesCount": "{{n}}",
+        "soonTitle": "Command and ! shell are coming",
+        "soonBody": "Only the text mode works for now"
+      },
+      "keys": {
+        "modes": "Mode keys",
+        "modesAside": "The key you press picks the mode",
+        "cmd": "Turns an instruction into a one-line command",
+        "cmdKey": "Henkan",
+        "shell": "Pastes with ! in front",
+        "shellKey": "Shift + Henkan",
+        "note": "No mode presses Enter.",
+        "pressing": "How to press",
+        "overlay": "While recording",
+        "command": "Command mode",
+        "commandMacro": "Only text that matches a macro in commands.csv becomes a one-line command",
+        "commandNoMatch": "Without a match, it shows “No match” and pastes nothing",
+        "commandEnter": "Enter is never pressed",
+        "commandShell": "Shell (PowerShell 7 / Git Bash)",
+        "trouble": "When it doesn't work"
+      },
+      "mic": {
+        "mic": "Microphone",
+        "sound": "Start and stop sounds",
+        "more": "Input channel, silence removal, long recordings"
+      },
+      "model": {
+        "languages": "Languages you speak",
+        "shared": "Model files are shared with Handy. Deleting one here deletes it from Handy too.",
+        "more": "GPU, time before unloading, language handling"
+      },
+      "rules": {
+        "layers": "Rule layers",
+        "layersAside": "Upper layers apply first",
+        "project": "Project",
+        "projectDetail": "Rules for each working folder",
+        "user": "Yours",
+        "userPath": "user\\replacements.csv in the app folder",
+        "openFolder": "Open folder",
+        "standard": "Standard",
+        "standardDetail": "Rules that come with the app",
+        "other": "Other"
+      },
+      "llm": {
+        "sends": "Sent",
+        "sendsText": "The transcribed text",
+        "sendsPrompt": "The correction instructions (prompt)",
+        "toggle": "Polish the text with an LLM",
+        "experimentalTag": "Experimental",
+        "experimental": "Still being built. Turn on experimental features under App > Development to try it.",
+        "keeps": "Not sent",
+        "keepsAudio": "Audio",
+        "keepsFiles": "Code and file contents (except what you write into the instructions)",
+        "keepsTarget": "Text in the target field",
+        "failNote": "If correction fails (wrong key, timeout), the uncorrected text is still pasted, so it shows as a warning, not a failure."
+      },
+      "paste": {
+        "how": "How to paste",
+        "scriptNote": "With an external script, the target window isn't checked (the script pastes by itself).",
+        "promises": "Always kept",
+        "promisesAside": "{{n}}. These can't be changed",
+        "more": "Delays before and after pasting, reliable paste, typing tool"
+      },
+      "promise": {
+        "enter": "Enter is never pressed",
+        "enterDetail": "In every mode, you run it after checking it yourself",
+        "target": "If the window changed since recording started, the text is copied and you're told, not pasted",
+        "targetDetail": "Except when pasting with an external script",
+        "oneLine": "Terminals get one line",
+        "oneLineDetail": "Except VS Code's integrated terminal, which can't be told apart from the editor",
+        "audio": "Audio never leaves this PC, and isn't saved by default",
+        "llm": "LLM correction gets only the transcribed text and the correction instructions",
+        "llmDetail": "LLM correction is off by default.",
+        "llmLink": "See LLM correction"
+      },
+      "history": {
+        "keep": "Keeping"
+      },
+      "app": {
+        "start": "Startup",
+        "dev": "Development"
+      }
+    }
   }
 }

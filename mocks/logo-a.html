@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpeakBreezy ロゴ案 A：置かれた文字とキャレット</title>
+<style>
+:root{
+  --page:#F2F2F3; --panel:#FFFFFF; --line:#D6D6DA; --t1:#1B1B1F; --t2:#5C5C66;
+  --ink:#1A1A1A; --fuji:#6C5C7F; --fuji-d:#C6B6D8;
+}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;background:var(--page);color:var(--t1);font-family:"Segoe UI Variable Text","Segoe UI","Yu Gothic UI","Meiryo",sans-serif;line-height:1.6}
+main{max-width:1120px;margin:0 auto;padding:32px 24px 80px}
+h1{font-family:"Segoe UI Variable Display","Segoe UI","Yu Gothic UI",sans-serif;font-weight:600;font-size:24px;line-height:32px;margin:0 0 12px}
+h2{font-family:"Segoe UI Variable Display","Segoe UI","Yu Gothic UI",sans-serif;font-weight:600;font-size:18px;line-height:24px;margin:48px 0 8px;padding-top:16px;border-top:1px solid var(--line)}
+h3{font-weight:600;font-size:13px;line-height:20px;margin:24px 0 8px;color:var(--t1)}
+p{margin:0 0 8px}
+.lead{font-size:15px;line-height:26px;max-width:46em}
+.note{font-size:12.5px;line-height:20px;color:var(--t2);max-width:60em}
+svg{display:block;flex:none}
+.hero{display:flex;gap:40px;align-items:center;flex-wrap:wrap;margin-top:24px}
+.hero-mark{background:var(--ink);color:#fff;padding:36px 40px;border-radius:4px}
+.hero-mark.light{background:#fff;color:var(--ink);border:1px solid var(--line)}
+@keyframes blink{0%,55%{opacity:1}56%,100%{opacity:0}}
+.blink .k{animation:blink 1.06s steps(1,end) infinite}
+@media (prefers-reduced-motion:reduce){.blink .k{animation:none}}
+.cmp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:8px}
+@media (max-width:860px){.cmp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cmp figure{margin:0}
+.cmp .chip{display:flex;align-items:center;gap:16px;background:var(--ink);color:#fff;padding:16px;border-radius:4px}
+.cmp figcaption{font-size:12.5px;line-height:20px;color:var(--t2);margin-top:8px}
+.cmp figcaption b{color:var(--t1);font-weight:600;display:block}
+.cmp .pick .chip{outline:2px solid var(--fuji);outline-offset:2px}
+.bars{display:grid;gap:8px;justify-items:start}
+.bar{display:flex;align-items:center;border-radius:2px}
+.bar.dark{background:#1F1F1F;color:#FFFFFF}
+.bar.light{background:#F3F3F3;color:#1B1B1B;box-shadow:inset 0 0 0 1px #C9C9C9}
+.bar .cell{display:flex;align-items:center;justify-content:center}
+.bar .cell.me{position:relative}
+.bar .cell.me::after{content:"";position:absolute;left:25%;right:25%;bottom:0;height:2px;background:var(--fuji-d)}
+.bar.light .cell.me::after{background:var(--fuji)}
+.bar .clock{white-space:nowrap;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;line-height:1.3;text-align:right}
+.bar .lbl{font-size:11px;color:#8A8A92;width:44px;flex:none;text-align:center}
+.states{display:flex;gap:24px;flex-wrap:wrap;margin-top:4px}
+.states .bar{padding:0 4px}
+.cap{font-size:11.5px;line-height:16px;color:var(--t2);margin-top:4px}
+.zoom{display:flex;gap:16px;flex-wrap:wrap}
+.zoom figure{margin:0}
+.zoom figcaption{font-size:11.5px;line-height:16px;color:var(--t2);margin-top:4px}
+.tiles{display:flex;gap:20px;align-items:flex-end;flex-wrap:wrap}
+.tiles figure{margin:0;display:grid;justify-items:center;gap:6px}
+.tiles figcaption{font-size:11.5px;line-height:16px;color:var(--t2)}
+.grounds{display:grid;gap:8px;margin-top:8px}
+.ground{display:flex;gap:20px;align-items:center;padding:14px 20px;border-radius:2px;font-size:12px}
+.ground .nm{margin-left:-12px}
+.wm{display:flex;gap:48px;align-items:center;flex-wrap:wrap}
+.wordmark{display:inline-flex;align-items:center;font-family:"Segoe UI Variable Display","Segoe UI",sans-serif;font-weight:600;letter-spacing:-0.01em;color:var(--ink)}
+.wmbox{padding:28px 32px;border-radius:4px;background:#fff;border:1px solid var(--line)}
+.wmbox.dark{background:var(--ink);border-color:var(--ink)}
+.wmbox.dark .wordmark{color:#fff}
+table{border-collapse:collapse;font-size:12.5px;margin-top:8px}
+th,td{border:1px solid var(--line);padding:4px 10px;text-align:left;font-weight:400;background:#fff}
+th{color:var(--t2)}
+td{font-variant-numeric:tabular-nums}
+code{font-family:Consolas,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>ロゴ案 A：置かれた文字とキャレット</h1>
+<p class="lead">入力欄の側にある形だけで作った。確定の直前に入力欄で見えているもの、つまり置かれたばかりの1文字（全角のマス）、その下の変換中の下線、右に立つキャレットの3つで組む。</p>
+<p class="lead">塗りの四角は「いま文字になった声」。下線は「まだ確定していない」、つまり Enter は人が押すこと。キャレットは「貼る先はカーソルのある場所」。</p>
+<p class="lead">トレイは細い線の印が並ぶ場所なので、塗りの四角が1つあることが 16px での目印になる。キャレットは上下に横棒を付けた I ビームにして、音量や電波の棒と分ける。</p>
+
+<div class="hero">
+  <div class="hero-mark blink" id="hero-d"></div>
+  <div class="hero-mark light" id="hero-l"></div>
+</div>
+<p class="note" style="margin-top:8px">左のキャレットだけ点滅させている（製品のトレイでは動かさない。設定画面の題などで使える動き）。</p>
+
+<h2>同じ出発点で比べた形</h2>
+<div class="cmp" id="cmp"></div>
+
+<h2>トレイ</h2>
+<p class="note">小さい絵は、数字どおりの実際の画素で出している（表示の拡大率が 150% の画面では、24 と書いた絵が画面の 24 画素）。ブラウザのズームは 100% で見る。今の表示は <b id="dprnote"></b>。下に藤色の印が付いているのがこの案、その左が今の印（v3。この比較のために写したもの）。灰色は、ほかの常駐アプリの形の傾向（雲、盾、角丸の板、丸）。右はマイク使用中、Wi-Fi、音量、電池。</p>
+<h3>ダークのタスクバー（16・20・24・32）</h3>
+<div class="bars" id="bars-dark"></div>
+<h3>ライトのタスクバー（16・20・24・32）</h3>
+<div class="bars" id="bars-light"></div>
+
+<h3>状態：ふだん／警告／ダウンロード中</h3>
+<div id="states" style="display:grid;gap:12px"></div>
+<p class="note" style="margin-top:8px">状態の印は右下に置き、そのときだけキャレットの下半分を引っ込める（上の横棒と軸の上半分は残す）。四角と下線は欠けない。警告の三角は黄（ダーク #FFD23F、ライト #D99A00）に墨の「!」。ダウンロードの矢印はタスクバーの文字の色で、下に受けの線を付けて、キャレットの軸の続きに見えないようにした。</p>
+
+<h2>升目の確かめ</h2>
+<h3>16（12 倍）</h3>
+<div class="zoom" id="zoom16"></div>
+<h3>24（8 倍）</h3>
+<div class="zoom" id="zoom24"></div>
+<h3>寸法（画素。左上が 0,0）</h3>
+<table id="dims"></table>
+<p class="note" style="margin-top:8px">どの大きさでも、線と間は整数の画素。四角は辺の半分の大きさの正方形。下線は四角と同じ幅で、四角との間は 16・20 で 1、24 で 2、32 で 2。キャレットは四角より上へ 2〜4、下線より下へ 1〜2 出る。端は丸めない。</p>
+
+<h2>アプリのアイコン</h2>
+<div class="tiles" id="tiles"></div>
+<p class="note" style="margin-top:12px">板は墨（#1A1A1A）、印は白。明るい地では板が、暗い地では白い印が形を保つ。32 以上は内側に 1 画素の灰色の縁（黒い地で板の端が分かるように）。16 は板の中に描き直した絵（四角 6、下線 2、キャレットの軸 2）。24 はトレイの 16 の絵、32 はトレイの 24 の絵、48 はトレイの 32 の絵を板の中央に置いたもの。256 は 32 の 8 倍。</p>
+<h3>明るい地・暗い地に置く（タイトルバー、Alt+Tab、黒）</h3>
+<div class="grounds" id="grounds"></div>
+<h3>板の色を比べた（48・24・16）</h3>
+<div class="grounds" id="plates"></div>
+<p class="note" style="margin-top:8px">灰みの藤の板も立つが、16px では紫の板に白い印というだけで、会議や開発の道具の紫のアイコンの仲間に入る。墨の板のほうが、トレイの印（1色）とのつながりも強いので、墨を本命にした。</p>
+
+<h2>大きいもの・名前と並べたもの</h2>
+<div class="wm">
+  <div id="big"></div>
+  <div style="display:grid;gap:12px">
+    <div class="wmbox"><span class="wordmark" id="wm1" style="font-size:34px;line-height:40px"></span></div>
+    <div class="wmbox dark"><span class="wordmark" id="wm2" style="font-size:34px;line-height:40px"></span></div>
+    <div class="wmbox"><span class="wordmark" id="wm3" style="font-size:34px;line-height:40px"></span></div>
+    <div class="wmbox" style="padding:12px 16px"><span class="wordmark" id="wm4" style="font-size:14px;line-height:20px;letter-spacing:0"></span></div>
+  </div>
+</div>
+<p class="note" style="margin-top:8px">名前は Segoe UI Variable Display の 600、1色。板なしの印は文字の色の1色で、キャレットの高さを大文字の高さより少し高くそろえる。印と名前の間は、印の幅の 0.3 倍。</p>
+</main>
+
+<script>
+/* 印の絵。b=四角, u=下線, c=キャレットの軸 [x,y,w,h]、s=横棒 [x,w,h] */
+const TRAY = {
+  16:{b:[1,3,8,8],   u:[1,12,8,2],  c:[12,1,2,14], s:[11,4,1]},
+  20:{b:[1,4,10,10], u:[1,15,10,2], c:[15,1,2,18], s:[13,6,2]},
+  24:{b:[1,4,12,12], u:[1,18,12,3], c:[18,1,3,22], s:[16,7,2]},
+  32:{b:[2,6,16,16], u:[2,24,16,4], c:[24,2,4,28], s:[22,8,2]}
+};
+const APP16 = {b:[3,4,6,6], u:[3,11,6,2], c:[11,2,2,12], s:[10,4,1]};
+const shift = (g,d) => ({b:[g.b[0]+d,g.b[1]+d,g.b[2],g.b[3]], u:[g.u[0]+d,g.u[1]+d,g.u[2],g.u[3]], c:[g.c[0]+d,g.c[1]+d,g.c[2],g.c[3]], s:[g.s[0]+d,g.s[1],g.s[2]]});
+const APP = {
+  16:{g:APP16, rx:3, edge:false},
+  24:{g:shift(TRAY[16],4), rx:5, edge:false},
+  32:{g:shift(TRAY[24],4), rx:7, edge:true},
+  48:{g:shift(TRAY[32],8), rx:10, edge:true}
+};
+const WARN = {dark:'#FFD23F', light:'#D99A00'};
+const FG = {dark:'#FFFFFF', light:'#1B1B1B'};
+
+const dpr = () => window.devicePixelRatio || 1;
+const dev = n => (n / dpr());
+const rect = (a, cls, fill) => `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}"${cls?` class="${cls}"`:''}${fill?` fill="${fill}"`:''}/>`;
+
+function markRects(g, cutY){
+  const [cx,cy,cw,ch] = g.c, [sx,sw,sh] = g.s;
+  let o = rect(g.b) + rect(g.u);
+  if (cutY == null) o += `<g class="k">${rect([cx,cy,cw,ch])}${rect([sx,cy,sw,sh])}${rect([sx,cy+ch-sh,sw,sh])}</g>`;
+  else o += rect([cx,cy,cw,cutY-cy]) + rect([sx,cy,sw,sh]);
+  return o;
+}
+function badge(S, state, theme){
+  const bx = Math.round(S*9/16), bs = S - bx;
+  if (state === 'warn'){
+    const cx = bx + bs/2, w = Math.max(1, Math.round(S/16)), bh = Math.max(2, Math.floor(bs*0.4)), by = bx + Math.round(bs*0.3), gap = 1;
+    const x = Math.floor(cx - w/2 + 0.001), dh = by+bh+gap+w <= S-1 ? w : 1;
+    return `<polygon shape-rendering="geometricPrecision" points="${cx},${bx} ${S},${S} ${bx},${S}" fill="${WARN[theme]}"/>`
+      + rect([x,by,w,bh],null,'#1A1A1A') + rect([x,by+bh+gap,w,dh],null,'#1A1A1A');
+  }
+  const t = S >= 24 ? 2 : 1, x0 = bx + Math.floor((bs - t)/2), tip = S - t - 1, hn = Math.round(bs*0.3);
+  let o = rect([x0, bx, t, tip - bx]);
+  for (let i=1;i<=hn;i++){ const y = tip - i - t, h = t > 1 ? t + 1 : 1; o += rect([x0-i, y, 1, h]) + rect([x0+t-1+i, y, 1, h]); }
+  return o + rect([x0-hn, S-t, t+hn*2, t]);
+}
+function trayMark(S, state, theme){
+  const g = TRAY[S];
+  const cut = state ? Math.round(S*9/16) - 2 : null;
+  return `<svg width="${dev(S)}" height="${dev(S)}" viewBox="0 0 ${S} ${S}" fill="currentColor" shape-rendering="crispEdges" role="img" aria-label="SpeakBreezy">${markRects(g,cut)}${state?badge(S,state,theme):''}</svg>`;
+}
+function bareMark(S, cssPx, extra=''){
+  return `<svg width="${cssPx}" height="${cssPx}" viewBox="0 0 ${S} ${S}" fill="currentColor" shape-rendering="crispEdges" ${extra}>${markRects(TRAY[S])}</svg>`;
+}
+function appIcon(S, outPx, plate='#1A1A1A', cssPx){
+  const a = APP[S], w = cssPx ?? dev(outPx ?? S);
+  const sw = S / (w * dpr());
+  const edge = a.edge ? `<rect x="${sw/2}" y="${sw/2}" width="${S-sw}" height="${S-sw}" rx="${a.rx-sw/2}" fill="none" stroke="#FFFFFF" stroke-opacity=".28" stroke-width="${sw}"/>` : '';
+  return `<svg width="${w}" height="${w}" viewBox="0 0 ${S} ${S}" role="img" aria-label="SpeakBreezy"><rect width="${S}" height="${S}" rx="${a.rx}" fill="${plate}"/>${edge}<g fill="#FFFFFF" shape-rendering="crispEdges">${markRects(a.g)}</g></svg>`;
+}
+
+/* 今の印（v3）の写し：16 の升目。ほかの大きさは拡大 */
+function v3Mark(S){
+  const r = [[2,4,2,11],[6,2,2,8],[10,1,2,6],[13,1,2,4]];
+  return `<svg width="${dev(S)}" height="${dev(S)}" viewBox="0 0 16 16" fill="currentColor"${S%16===0?' shape-rendering="crispEdges"':''}>${r.map(a=>rect(a)).join('')}</svg>`;
+}
+/* まわりの印：形の傾向だけ */
+const SYS = {
+  chev:'<path d="M4.5 10l3.5-3.5 3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  cloud:'<path d="M4.6 12.2a3 3 0 0 1-.4-5.9 4 4 0 0 1 7.7.9 2.6 2.6 0 0 1-.2 5z" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  shield:'<path d="M8 1.6l5.2 1.9v4c0 3.3-2.2 5.7-5.2 6.9-3-1.2-5.2-3.6-5.2-6.9v-4z" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  tile:'<rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="currentColor"/><rect x="5" y="5" width="6" height="1.6" fill="#1F1F1F" opacity=".55"/><rect x="7.2" y="5" width="1.6" height="6.4" fill="#1F1F1F" opacity=".55"/>',
+  blob:'<path d="M8 1.5a6.5 6.5 0 1 1-3.3 12.1L1.8 14.4l.8-2.9A6.5 6.5 0 0 1 8 1.5z" fill="currentColor"/>',
+  mic:'<rect x="5.9" y="1.5" width="4.2" height="8" rx="2.1" fill="currentColor"/><path d="M3.6 7.6a4.4 4.4 0 0 0 8.8 0M8 12v2.6" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  wifi:'<path d="M1.6 6.4a9.2 9.2 0 0 1 12.8 0M3.9 8.8a5.9 5.9 0 0 1 8.2 0M6.1 11.1a2.8 2.8 0 0 1 3.8 0" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="8" cy="13.2" r=".9" fill="currentColor"/>',
+  vol:'<path d="M1.8 6.2h2.4L7.6 3.4v9.2L4.2 9.8H1.8z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 5.8a3.2 3.2 0 0 1 0 4.4M11.9 3.9a6 6 0 0 1 0 8.2" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  batt:'<rect x="1.1" y="4.6" width="12" height="6.8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="2.9" y="6.4" width="6.4" height="3.2" rx=".5" fill="currentColor"/><rect x="13.7" y="6.8" width="1.4" height="2.4" rx=".6" fill="currentColor"/>'
+};
+const sys = (n,S,color) => `<svg width="${dev(S)}" height="${dev(S)}" viewBox="0 0 16 16"${color?` style="color:${color}"`:''}>${SYS[n]}</svg>`;
+
+function taskbar(S, theme){
+  const gray = theme==='dark' ? '#8E8E93' : '#7A7A80';
+  const cw = dev(Math.round(S*1.5)), h = dev(S*3);
+  const cell = (inner, me) => `<span class="cell${me?' me':''}" style="width:${cw}px;height:${h}px">${inner}</span>`;
+  return `<div class="bar ${theme}" style="height:${h}px;padding:0 ${dev(S/2)}px">
+    <span class="lbl">${S}</span>
+    ${cell(sys('chev',S))}${cell(sys('cloud',S,gray))}${cell(sys('shield',S,gray))}${cell(sys('tile',S,gray))}${cell(sys('blob',S,gray))}
+    ${cell(v3Mark(S))}${cell(trayMark(S,null,theme),true)}
+    ${cell(sys('mic',S))}${cell(sys('wifi',S))}${cell(sys('vol',S))}${cell(sys('batt',S))}
+    <span class="clock" style="font-size:${dev(S*0.75)}px;padding-left:${dev(S/2)}px">14:32<br>2026/12/02</span>
+  </div>`;
+}
+function stateBar(S, theme){
+  const cw = dev(Math.round(S*1.5)), h = dev(S*2.5);
+  const cell = inner => `<span class="cell" style="width:${cw}px;height:${h}px">${inner}</span>`;
+  return `<div><div class="bar ${theme}" style="height:${h}px">${cell(sys('wifi',S))}${cell(trayMark(S,null,theme))}${cell(trayMark(S,'warn',theme))}${cell(trayMark(S,'dl',theme))}${cell(sys('vol',S))}</div><div class="cap">${S}</div></div>`;
+}
+function zoomed(S, z, state, theme){
+  const g = TRAY[S], cut = state ? Math.round(S*9/16) - 2 : null, W = S*z;
+  let grid = '';
+  for (let i=0;i<=S;i++) grid += `<path d="M${i} 0V${S}M0 ${i}H${S}" stroke="${theme==='dark'?'#fff':'#000'}" stroke-opacity="${i%4===0?.34:.14}" stroke-width="${1/z}" fill="none" shape-rendering="crispEdges"/>`;
+  const names = {null:'ふだん', warn:'警告', dl:'ダウンロード中'};
+  return `<figure><svg width="${W}" height="${W}" viewBox="0 0 ${S} ${S}" style="background:${theme==='dark'?'#1F1F1F':'#F3F3F3'};color:${FG[theme]}"><g fill="currentColor" shape-rendering="crispEdges">${markRects(g,cut)}${state?badge(S,state,theme):''}</g>${grid}</svg><figcaption>${names[state]}・${theme==='dark'?'ダーク':'ライト'}</figcaption></figure>`;
+}
+
+/* 比べた形（16 の升目） */
+const CMP = [
+  {t:'I ビームだけ', d:'入力のカーソルそのもの。細すぎてトレイで沈み、英字の I にも読める。', r:[[7,1,2,14],[5,1,6,1],[5,14,6,1]]},
+  {t:'下線＋キャレット', d:'形は立つが、鏡文字の L、角の記号、Enter の「⏎」の仲間に見える。Enter を押さないアプリには逆の合図。', r:[[1,12,9,2],[12,1,2,14],[11,1,4,1],[11,14,4,1]]},
+  {t:'空のマス＋下線＋キャレット', d:'「これから入る位置」。枠だけの四角はチェックボックスや窓に読まれ、1 画素の線が増えてまわりの線の印に埋もれる。', r:[[1,3,8,1],[1,10,8,1],[1,3,1,8],[8,3,1,8],[1,12,8,2],[12,1,2,14],[11,1,4,1],[11,14,4,1]]},
+  {t:'本命：塗りのマス＋下線＋キャレット', d:'「置かれた瞬間」。塗りの四角が目印になり、下線が四角を文字にし、I ビームが棒の並びと分ける。', pick:true, r:null}
+];
+function cmpFig(c){
+  const inner = c.r ? c.r.map(a=>rect(a)).join('') : markRects(TRAY[16]);
+  const s = px => `<svg width="${px}" height="${px}" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges">${inner}</svg>`;
+  return `<figure${c.pick?' class="pick"':''}><div class="chip">${s(64)}${s(dev(24))}${s(dev(16))}</div><figcaption><b>${c.t}</b>${c.d}</figcaption></figure>`;
+}
+
+function render(){
+  const $ = id => document.getElementById(id);
+  $('dprnote').textContent = `拡大率 ${Math.round(dpr()*100)}%（devicePixelRatio ${dpr()}）`;
+  $('hero-d').innerHTML = bareMark(32,160);
+  $('hero-l').innerHTML = bareMark(32,160);
+  $('cmp').innerHTML = CMP.map(cmpFig).join('');
+  for (const th of ['dark','light']) $('bars-'+th).innerHTML = [16,20,24,32].map(S=>taskbar(S,th)).join('');
+  $('states').innerHTML = ['dark','light'].map(th=>`<div class="states">${[16,20,24,32].map(S=>stateBar(S,th)).join('')}</div>`).join('');
+  for (const [S,z] of [[16,12],[24,8]]) $('zoom'+S).innerHTML = zoomed(S,z,null,'dark')+zoomed(S,z,null,'light')+zoomed(S,z,'warn','dark')+zoomed(S,z,'dl','light');
+  $('dims').innerHTML = '<tr><th>大きさ</th><th>四角 x,y,幅,高さ</th><th>下線</th><th>キャレットの軸</th><th>横棒 x,幅,高さ（上下の端）</th><th>状態のときの軸の下端</th></tr>'
+    + Object.entries(TRAY).map(([S,g])=>`<tr><td>${S}</td><td>${g.b.join(', ')}</td><td>${g.u.join(', ')}</td><td>${g.c.join(', ')}</td><td>${g.s.join(', ')}</td><td>y &lt; ${Math.round(S*9/16)-2}</td></tr>`).join('')
+    + `<tr><td>アプリ 16（板の中）</td><td>${APP16.b.join(', ')}</td><td>${APP16.u.join(', ')}</td><td>${APP16.c.join(', ')}</td><td>${APP16.s.join(', ')}</td><td>—</td></tr>`;
+  $('tiles').innerHTML = `<figure>${appIcon(32,256)}<figcaption>256</figcaption></figure>` + [48,32,24,16].map(S=>`<figure>${appIcon(S)}<figcaption>${S}</figcaption></figure>`).join('')
+    + `<figure>${appIcon(16,null,'#1A1A1A',96)}<figcaption>16 を 6 倍</figcaption></figure><figure>${appIcon(24,null,'#1A1A1A',96)}<figcaption>24 を 4 倍</figcaption></figure>`;
+  const set = () => [48,32,24,16].map(S=>appIcon(S)).join('');
+  $('grounds').innerHTML =
+    `<div class="ground" style="background:#F3F3F3;color:#1B1B1B;box-shadow:inset 0 0 0 1px #C9C9C9">${set()}<span class="nm">SpeakBreezy</span></div>`
+    + `<div class="ground" style="background:#202020;color:#fff">${set()}<span class="nm">SpeakBreezy</span></div>`
+    + `<div class="ground" style="background:#2C2C2C;color:#fff">${set()}<span class="nm">Alt+Tab</span></div>`
+    + `<div class="ground" style="background:#E9EEF4;color:#1B1B1B">${set()}</div>`
+    + `<div class="ground" style="background:#000;color:#fff">${set()}</div>`;
+  const pl = c => [48,24,16].map(S=>appIcon(S,null,c)).join('');
+  $('plates').innerHTML =
+    `<div class="ground" style="background:#F3F3F3;box-shadow:inset 0 0 0 1px #C9C9C9">${pl('#1A1A1A')}<span style="width:24px"></span>${pl('#6C5C7F')}</div>`
+    + `<div class="ground" style="background:#202020">${pl('#1A1A1A')}<span style="width:24px"></span>${pl('#6C5C7F')}</div>`;
+  $('big').innerHTML = appIcon(32,null,'#1A1A1A',200);
+  const gap = w => `<span style="width:${w*0.3}px"></span>`;
+  $('wm1').innerHTML = bareMark(32,44) + gap(30) + 'SpeakBreezy';
+  $('wm2').innerHTML = bareMark(32,44) + gap(30) + 'SpeakBreezy';
+  $('wm3').innerHTML = appIcon(32,null,'#1A1A1A',40) + gap(40) + 'SpeakBreezy';
+  $('wm4').innerHTML = appIcon(16) + gap(16*1.6) + 'SpeakBreezy';
+}
+/* 実際の画素の絵を、画面の画素の境目にそろえる */
+function snap(){
+  const d = dpr();
+  for (const s of document.querySelectorAll('.bar svg, #tiles svg, .ground svg, #cmp svg')){
+    s.style.transform = '';
+    const r = s.getBoundingClientRect();
+    const dx = Math.round((r.left+scrollX)*d)/d - (r.left+scrollX), dy = Math.round((r.top+scrollY)*d)/d - (r.top+scrollY);
+    if (dx || dy) s.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+}
+let last = dpr();
+render(); snap();
+window.addEventListener('load', snap);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(snap);
+window.addEventListener('resize', () => { if (dpr() !== last) { last = dpr(); render(); } snap(); });
+</script>
+</body>
+</html>

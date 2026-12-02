@@ -1,0 +1,146 @@
+/* SpeakBreezy's palette (mocks/settings-v3.html, 04-decisions 2026-12-02).
+   Color means something or isn't used: greyish wisteria marks selection, the
+   primary button, focus and links; the mode colors stay on the black mode
+   chips; yellow is a warning and red a failure. "Ready" is ink, not green.
+   Loaded after theme.css and overrides its tokens, leaving upstream's file as is. */
+:root {
+  --light-color-text: #1b1b1b;
+  --light-color-background: #f3f3f3;
+  --light-color-logo-primary: #6c5c7f;
+  --light-color-warning: #6e5a00;
+  --light-color-error: #c42b1c;
+  --light-color-moss: #1b1b1b;
+  --light-color-plum: #1b1b1b;
+
+  --dark-color-text: #ffffff;
+  --dark-color-background: #202020;
+  --dark-color-logo-primary: #c6b6d8;
+  --dark-color-warning: #fce100;
+  --dark-color-error: #ff99a4;
+  --dark-color-moss: #ffffff;
+  --dark-color-plum: #ffffff;
+
+  --light-color-warning-wash: #fff4ce;
+  --dark-color-warning-wash: #433519;
+  --light-color-error-wash: #fde7e9;
+  --dark-color-error-wash: #442726;
+
+  /* The same in both themes: the mode chips are always black. */
+  --sb-pill: #1a1a1a;
+  --sb-mode-text: #5ec8f2;
+  --sb-mode-cmd: #8fe39b;
+  --sb-mode-shell: #ffc56b;
+}
+
+/* Themed here; upstream keeps these fixed or mixes them from the text. */
+:root,
+:root[data-theme="light"] {
+  --color-background-ui: #6c5c7f;
+  --color-on-ui: #ffffff;
+  --color-ink-2: #5c5c5c;
+  --color-ink-3: #636363;
+  --color-line: #e6e6e6;
+  --color-line-strong: #858585;
+  --color-wash: #ebebeb;
+  --sb-card: #fbfbfb;
+  --sb-card-line: #e0e0e0;
+  --sb-sel: #e4e4e4;
+  --sb-ctl: #ffffff;
+  --sb-accent-hover: #5c4d6e;
+  --sb-fly: #fcfcfc;
+  --sb-warn-mark: #f2c200;
+  --sb-warn-edge: #5c4a00;
+  --sb-warn-line: #8a6d00;
+  --sb-chip-line: #1a1a1a;
+  --sb-shadow-fly: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-background-ui: #c6b6d8;
+    --color-on-ui: #1b1b1b;
+    --color-ink-2: #cccccc;
+    --color-ink-3: #a6a6a6;
+    --color-line: #3d3d3d;
+    --color-line-strong: #9a9a9a;
+    --color-wash: #333333;
+    --sb-card: #2b2b2b;
+    --sb-card-line: #3a3a3a;
+    --sb-sel: #3a3a3a;
+    --sb-ctl: #333333;
+    --sb-accent-hover: #d4c8e2;
+    --sb-fly: #2c2c2c;
+    --sb-warn-mark: #fce100;
+    --sb-warn-edge: #fce100;
+    --sb-warn-line: #b59a00;
+    --sb-chip-line: #8a8a8a;
+    --sb-shadow-fly: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-background-ui: #c6b6d8;
+  --color-on-ui: #1b1b1b;
+  --color-ink-2: #cccccc;
+  --color-ink-3: #a6a6a6;
+  --color-line: #3d3d3d;
+  --color-line-strong: #9a9a9a;
+  --color-wash: #333333;
+  --sb-card: #2b2b2b;
+  --sb-card-line: #3a3a3a;
+  --sb-sel: #3a3a3a;
+  --sb-ctl: #333333;
+  --sb-accent-hover: #d4c8e2;
+  --sb-fly: #2c2c2c;
+  --sb-warn-mark: #fce100;
+  --sb-warn-edge: #fce100;
+  --sb-warn-line: #b59a00;
+  --sb-chip-line: #8a8a8a;
+  --sb-shadow-fly: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Tailwind names for the tokens above (the table in the mock). */
+@theme inline {
+  --color-card: var(--sb-card);
+  --color-card-line: var(--sb-card-line);
+  --color-sel: var(--sb-sel);
+  --color-ctl: var(--sb-ctl);
+  --color-accent: var(--color-background-ui);
+  --color-accent-hover: var(--sb-accent-hover);
+  --color-on-accent: var(--color-on-ui);
+  --color-fly: var(--sb-fly);
+  --color-warn-mark: var(--sb-warn-mark);
+  --color-warn-edge: var(--sb-warn-edge);
+  --color-warn-line: var(--sb-warn-line);
+  --color-chip-line: var(--sb-chip-line);
+  --color-pill: var(--sb-pill);
+  --color-mode-text: var(--sb-mode-text);
+  --color-mode-cmd: var(--sb-mode-cmd);
+  --color-mode-shell: var(--sb-mode-shell);
+  --shadow-fly: var(--sb-shadow-fly);
+}
+
+@theme {
+  /* Spacing in px, not rem: the root is 15px, and the mock's steps are 4px. */
+  --spacing: 4px;
+
+  --font-sb:
+    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Yu Gothic UI",
+    "Meiryo UI", system-ui, sans-serif;
+  --font-sb-display:
+    "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI",
+    "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif;
+  --font-sb-mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+
+  --text-sb-title: 28px;
+  --text-sb-title--line-height: 36px;
+  --text-sb-subtitle: 20px;
+  --text-sb-subtitle--line-height: 28px;
+  --text-sb-body: 14px;
+  --text-sb-body--line-height: 20px;
+  --text-sb-caption: 12px;
+  --text-sb-caption--line-height: 16px;
+
+  --radius-ctl: 4px;
+  --radius-win: 8px;
+}

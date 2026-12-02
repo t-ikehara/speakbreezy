@@ -1003,5 +1003,182 @@
     "learnMore": "解決方法",
     "recorderBlocked": "現在ショートカットを記録できません。macOS の Secure Input がキーイベントをブロックしています。先に Secure Input の警告を解消してください。",
     "dismiss": "閉じる"
+  },
+  "speakbreezy": {
+    "settings": {
+      "more": "詳細",
+      "rarely": "めったに変えない設定",
+      "on": "オン",
+      "off": "オフ",
+      "soon": "まだありません",
+      "nav": {
+        "label": "設定のページ",
+        "home": "ホーム",
+        "history": "履歴",
+        "keys": "キーとモード",
+        "mic": "マイクと音",
+        "model": "言語とモデル",
+        "rules": "置換ルール",
+        "llm": "LLM 補正",
+        "paste": "貼り方",
+        "app": "アプリ"
+      },
+      "mode": {
+        "text": "テキスト",
+        "cmd": "コマンド",
+        "shell": "シェル",
+        "label": "{{name}}モード"
+      },
+      "mark": {
+        "ok": "使える",
+        "busy": "進行中",
+        "warn": "警告",
+        "fail": "失敗"
+      },
+      "status": {
+        "goFix": "直しに行く",
+        "checking": {
+          "title": "確かめています",
+          "body": "設定とモデルを読み込んでいます。"
+        },
+        "modelFailed": {
+          "title": "モデルを読み込めません",
+          "body": "別のモデルを選ぶか、入れ直してください。",
+          "action": "モデルを見る"
+        },
+        "ok": {
+          "title": "使えます",
+          "body": "キーを押して話すと、フォーカスのある入力欄に文を貼ります。"
+        },
+        "noModel": {
+          "title": "モデルがありません",
+          "body": "音声認識のモデルを1つ入れると、使えるようになります。",
+          "action": "モデルを選ぶ"
+        },
+        "downloadingUsable": {
+          "title": "使えます",
+          "body": "{{name}} をダウンロードしています（{{done}} / {{total}} MB）。"
+        },
+        "downloadingUnusable": {
+          "title": "ダウンロードが終わると使えます",
+          "short": "まだ使えません",
+          "body": "{{name}} をダウンロードしています（{{done}} / {{total}} MB）。",
+          "action": "モデルの一覧を見る"
+        },
+        "noMic": {
+          "title": "マイクが見つかりません",
+          "body": "マイクをつなぐか、別のマイクを選んでください。",
+          "action": "マイクを選ぶ"
+        },
+        "micDenied": {
+          "title": "マイクが許可されていません",
+          "short": "マイクが未許可です",
+          "body": "Windows の設定で、デスクトップ アプリにマイクを許可してください。",
+          "action": "直し方を見る"
+        },
+        "llmFailed": {
+          "title": "使えます。直前の LLM 補正が失敗しました",
+          "short": "LLM 補正が失敗",
+          "body": "直前の文は、補正なしで貼りました。",
+          "action": "LLM 補正を見る"
+        },
+        "rulesSkipped": {
+          "title": "使えます。読めないルールがあります",
+          "short": "読めないルールがあります",
+          "body": "読めなかったものは使わずに貼っています。置換ルールのページで確かめてください。",
+          "action": "置換ルールを見る"
+        }
+      },
+      "home": {
+        "current": "いまの設定",
+        "key": "話すキー",
+        "model": "モデル",
+        "mic": "マイク",
+        "none": "なし",
+        "micDefault": "既定のマイク",
+        "promises": "いつも守ること",
+        "promisesCount": "{{n}}件",
+        "soonTitle": "コマンドと ! シェルは準備中",
+        "soonBody": "いま使えるモードは、テキストだけです"
+      },
+      "keys": {
+        "modes": "モードのキー",
+        "modesAside": "押すキーでモードが決まります",
+        "cmd": "日本語の指示を、1行のコマンドにする",
+        "cmdKey": "変換",
+        "shell": "先頭に ! を付けて貼る",
+        "shellKey": "Shift ＋ 変換",
+        "note": "どのモードでも Enter は押しません。",
+        "pressing": "押し方",
+        "overlay": "録音中の表示",
+        "command": "コマンドモード",
+        "commandMacro": "commands.csv のマクロに合ったものだけを、1行のコマンドにします",
+        "commandNoMatch": "合うものがなければ「一致なし」と出して、何も貼りません",
+        "commandEnter": "Enter は押しません",
+        "commandShell": "シェルの種類（PowerShell 7／Git Bash）",
+        "trouble": "うまくいかないとき"
+      },
+      "mic": {
+        "mic": "マイク",
+        "sound": "開始と終了の音",
+        "more": "入力チャンネル、無音の除去、長い録音"
+      },
+      "model": {
+        "languages": "話す言語",
+        "shared": "モデルのファイルは Handy と共有しています。ここで消すと、Handy からも消えます。",
+        "more": "GPU、メモリから外すまでの時間、言語の扱い"
+      },
+      "rules": {
+        "layers": "ルールの層",
+        "layersAside": "上にあるものが先に効きます",
+        "project": "プロジェクト",
+        "projectDetail": "作業中のフォルダーごとのルール",
+        "user": "自分用",
+        "userPath": "アプリのフォルダーの user\\replacements.csv",
+        "openFolder": "フォルダーを開く",
+        "standard": "標準",
+        "standardDetail": "アプリに付いてくるルール",
+        "other": "そのほか"
+      },
+      "llm": {
+        "sends": "送るもの",
+        "sendsText": "文字起こしの文",
+        "sendsPrompt": "補正の指示（プロンプト）",
+        "toggle": "LLM で文を整える",
+        "experimentalTag": "試験中",
+        "experimental": "作っている途中です。アプリ ＞ 開発 で試験中の機能をオンにすると試せます。",
+        "keeps": "送らないもの",
+        "keepsAudio": "音声",
+        "keepsFiles": "コード、ファイルの中身（補正の指示に自分で書いた分は送ります）",
+        "keepsTarget": "貼り先に書いてある文字",
+        "failNote": "補正が失敗しても（キーが違う、時間切れ）、補正なしの文は貼れています。そのため失敗ではなく警告として知らせます。"
+      },
+      "paste": {
+        "how": "貼る方法",
+        "scriptNote": "外部スクリプトを選ぶと、貼り先のずれは確かめません（スクリプトが自分で貼るため）。",
+        "promises": "いつも守ること",
+        "promisesAside": "{{n}}件。変えられません",
+        "more": "貼る前後の待ち時間、確実な貼り付け、入力の道具"
+      },
+      "promise": {
+        "enter": "Enter は押しません",
+        "enterDetail": "どのモードでも、実行するのは目で確かめたあなたです",
+        "target": "貼り先のウィンドウが録音を始めたときと違ったら、貼らずにコピーして知らせます",
+        "targetDetail": "例外：貼る方法が「外部スクリプト」のとき",
+        "oneLine": "ターミナルには1行で貼ります",
+        "oneLineDetail": "例外：VS Code の統合ターミナルは、エディタと見分けられないので1行の対象外です",
+        "audio": "音声はこの PC の外に出しません。標準では保存もしません",
+        "llm": "LLM 補正に送るのは、文字起こしの文と補正の指示だけです",
+        "llmDetail": "LLM 補正は標準ではオフです。",
+        "llmLink": "LLM 補正を見る"
+      },
+      "history": {
+        "keep": "残し方"
+      },
+      "app": {
+        "start": "起動",
+        "dev": "開発"
+      }
+    }
   }
 }
