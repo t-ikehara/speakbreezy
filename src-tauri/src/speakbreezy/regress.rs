@@ -1,0 +1,288 @@
+//! The regression run (`--regress tests/expected.csv`): each test recording
+//! goes through what a text-mode dictation does after recording (the model
+//! with the app's settings, then the replacement rules and filler removal),
+//! and the terms that come out exactly as written are counted. The count
+//! rule is the one Phase 0 used (04-decisions, 2026-11-29): exact, and
+//! ignoring case. Runs in the headless mode, so it never opens the mic.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use tauri::{AppHandle, Manager};
+
+use crate::cli::CliArgs;
+use crate::managers::transcription::TranscriptionManager;
+use crate::settings::get_settings;
+
+/// One row of `expected.csv`: `id,text,terms,note`, terms split by `|`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Case {
+    pub id: String,
+    pub text: String,
+    pub terms: Vec<String>,
+}
+
+/// The cases, and the line numbers of rows that couldn't be read.
+pub fn parse_expected(content: &str) -> (Vec<Case>, Vec<usize>) {
+    let mut records = super::replacements::csv_records(content).into_iter();
+    let mut cases = Vec::new();
+    let mut skipped = Vec::new();
+    let Some((_, Some(header))) = records.next() else {
+        return (cases, skipped);
+    };
+    let col = |name: &str| header.iter().position(|h| h.trim() == name);
+    let (Some(id_col), Some(text_col), Some(terms_col)) = (col("id"), col("text"), col("terms"))
+    else {
+        return (cases, skipped);
+    };
+    for (line, fields) in records {
+        let Some(fields) = fields else {
+            skipped.push(line);
+            continue;
+        };
+        if fields.iter().all(|f| f.trim().is_empty()) {
+            continue;
+        }
+        let get = |i: usize| fields.get(i).map(|f| f.trim().to_string());
+        match (get(id_col), get(text_col), get(terms_col)) {
+            (Some(id), Some(text), Some(terms)) if !id.is_empty() => cases.push(Case {
+                id,
+                text,
+                terms: terms
+                    .split('|')
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty())
+                    .collect(),
+            }),
+            _ => skipped.push(line),
+        }
+    }
+    (cases, skipped)
+}
+
+/// Whether each term appears in `text`: exactly, and ignoring case.
+pub fn score(text: &str, terms: &[String]) -> Vec<(bool, bool)> {
+    let lower = text.to_lowercase();
+    terms
+        .iter()
+        .map(|term| {
+            (
+                text.contains(term.as_str()),
+                lower.contains(&term.to_lowercase()),
+            )
+        })
+        .collect()
+}
+
+/// A WAV the app could have saved: 16 kHz mono 16-bit PCM.
+fn read_recording(path: &Path) -> Result<Vec<f32>, String> {
+    let reader = hound::WavReader::open(path).map_err(|e| e.to_string())?;
+    let spec = reader.spec();
+    if spec.sample_rate != 16_000
+        || spec.channels != 1
+        || spec.bits_per_sample != 16
+        || spec.sample_format != hound::SampleFormat::Int
+    {
+        return Err(format!(
+            "expected 16 kHz mono 16-bit PCM, got {} Hz / {} ch / {}-bit",
+            spec.sample_rate, spec.channels, spec.bits_per_sample
+        ));
+    }
+    crate::audio_toolkit::read_wav_samples(path).map_err(|e| e.to_string())
+}
+
+struct Row {
+    id: String,
+    text: Option<String>,
+    error: Option<String>,
+    exact: usize,
+    ignore_case: usize,
+    missed: Vec<String>,
+}
+
+/// Runs the test set and prints the counts. Returns a process exit code
+/// (0 ok, 1 runtime failure, 2 bad input).
+pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
+    let content = match std::fs::read_to_string(expected) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: cannot read {}: {}", expected.display(), e);
+            return 2;
+        }
+    };
+    let (cases, skipped) = parse_expected(&content);
+    if cases.is_empty() {
+        eprintln!(
+            "error: no test cases in {} (needs the columns id, text, terms)",
+            expected.display()
+        );
+        return 2;
+    }
+    let audio_dir: PathBuf = args.audio_dir.clone().unwrap_or_else(|| {
+        expected
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("audio")
+            .join("int")
+    });
+
+    let tm = app.state::<Arc<TranscriptionManager>>();
+    let settings = get_settings(app);
+    let model_id = args
+        .model
+        .clone()
+        .unwrap_or_else(|| settings.selected_model.clone());
+    if model_id.is_empty() {
+        eprintln!("error: no model selected (pass --model or pick one in the app)");
+        return 2;
+    }
+    if let Err(e) = tm.load_model_with_device(&model_id, args.device_index) {
+        eprintln!("error: load_model('{}') failed: {}", model_id, e);
+        return 1;
+    }
+
+    let mut rows = Vec::new();
+    for case in &cases {
+        let wav = audio_dir.join(format!("{}.wav", case.id));
+        let mut row = Row {
+            id: case.id.clone(),
+            text: None,
+            error: None,
+            exact: 0,
+            ignore_case: 0,
+            missed: case.terms.clone(),
+        };
+        let result = read_recording(&wav)
+            .map_err(|e| format!("{}: {}", wav.display(), e))
+            .and_then(|samples| {
+                if !tm.is_model_loaded() {
+                    tm.load_model_with_device(&model_id, args.device_index)
+                        .map_err(|e| e.to_string())?;
+                }
+                tm.transcribe(samples).map_err(|e| e.to_string())
+            });
+        match result {
+            Ok(raw) => {
+                let text = super::replacements::apply_to_dictation(app, &raw);
+                let hits = score(&text, &case.terms);
+                row.exact = hits.iter().filter(|h| h.0).count();
+                row.ignore_case = hits.iter().filter(|h| h.1).count();
+                row.missed = case
+                    .terms
+                    .iter()
+                    .zip(&hits)
+                    .filter(|(_, h)| !h.1)
+                    .map(|(t, _)| t.clone())
+                    .collect();
+                row.text = Some(text);
+            }
+            Err(e) => row.error = Some(e),
+        }
+        rows.push(row);
+    }
+
+    let total: usize = cases.iter().map(|c| c.terms.len()).sum();
+    let exact: usize = rows.iter().map(|r| r.exact).sum();
+    let ignore_case: usize = rows.iter().map(|r| r.ignore_case).sum();
+    let failed = rows.iter().filter(|r| r.error.is_some()).count();
+
+    if args.json {
+        let cases_json: Vec<_> = rows
+            .iter()
+            .map(|r| {
+                serde_json::json!({
+                    "id": r.id,
+                    "text": r.text,
+                    "error": r.error,
+                    "exact": r.exact,
+                    "ignore_case": r.ignore_case,
+                    "missed": r.missed,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "model": model_id,
+                "custom_words": settings.custom_words.len(),
+                "terms": total,
+                "exact": exact,
+                "ignore_case": ignore_case,
+                "failed": failed,
+                "skipped_lines": skipped,
+                "cases": cases_json,
+            })
+        );
+    } else {
+        println!(
+            "model={} custom_words={} cases={}",
+            model_id,
+            settings.custom_words.len(),
+            cases.len()
+        );
+        for r in &rows {
+            match (&r.text, &r.error) {
+                (_, Some(e)) => println!("{}  error: {}", r.id, e),
+                (Some(text), None) => {
+                    println!("{}  {}/{}  {}", r.id, r.exact, r.ignore_case, text);
+                    if !r.missed.is_empty() {
+                        println!("      missed: {}", r.missed.join(", "));
+                    }
+                }
+                (None, None) => {}
+            }
+        }
+        println!(
+            "terms: {}/{} exact, {}/{} ignoring case",
+            exact, total, ignore_case, total
+        );
+        if !skipped.is_empty() {
+            println!("skipped lines in {}: {:?}", expected.display(), skipped);
+        }
+    }
+    if failed > 0 {
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_cases_with_terms() {
+        let csv = "id,text,terms,note\nT01,\"a, b\",useAuth|Authorization,\nT02,x,  lint | format ,note\n";
+        let (cases, skipped) = parse_expected(csv);
+        assert!(skipped.is_empty());
+        assert_eq!(cases.len(), 2);
+        assert_eq!(cases[0].text, "a, b");
+        assert_eq!(cases[0].terms, vec!["useAuth", "Authorization"]);
+        assert_eq!(cases[1].terms, vec!["lint", "format"]);
+    }
+
+    #[test]
+    fn skips_broken_rows_and_blank_lines() {
+        let csv = "id,text,terms\nT01,ok,a\n\nT02,\"unclosed,b\n";
+        let (cases, skipped) = parse_expected(csv);
+        assert_eq!(cases.len(), 1);
+        assert_eq!(skipped, vec![4]);
+    }
+
+    #[test]
+    fn needs_the_columns() {
+        let (cases, _) = parse_expected("id,text\nT01,x\n");
+        assert!(cases.is_empty());
+    }
+
+    #[test]
+    fn counts_exact_and_ignoring_case() {
+        let terms = vec!["CLAUDE.md".to_string(), "Claude Code".to_string()];
+        assert_eq!(
+            score("claude.md を Claude Code で", &terms),
+            vec![(false, true), (true, true)]
+        );
+        assert_eq!(score("クロードコード", &terms), vec![(false, false); 2]);
+    }
+}

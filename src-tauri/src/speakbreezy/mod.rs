@@ -6,6 +6,7 @@
 pub mod focus;
 pub mod overlay;
 pub mod recordings;
+pub mod regress;
 pub mod replacements;
 pub mod target;
 

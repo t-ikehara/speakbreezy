@@ -150,7 +150,7 @@ impl Columns {
 /// Splits CSV text into records, each with the line it starts on. A record
 /// that breaks RFC 4180 (an unclosed quote, a quote inside an unquoted field,
 /// text after a closing quote) comes back as `None`.
-fn csv_records(content: &str) -> Vec<(usize, Option<Vec<String>>)> {
+pub(crate) fn csv_records(content: &str) -> Vec<(usize, Option<Vec<String>>)> {
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let mut chars = content.chars().peekable();
     let mut records = Vec::new();
