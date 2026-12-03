@@ -710,8 +710,13 @@ impl AudioRecordingManager {
                 // recording opens its own.
                 let microphone = rm.detach_microphone_stream();
                 drop(state);
+                // Not `close_microphone`: it holds `is_recording`, which a new
+                // recording needs. This one isn't recording — a recording
+                // started since the schedule would have changed the generation.
                 if let Some(microphone) = microphone {
-                    rm.close_microphone(microphone);
+                    if let Err(e) = microphone.recorder.close() {
+                        warn!("Closing the microphone failed: {e}");
+                    }
                     debug!("Microphone stream stopped");
                 }
             }
