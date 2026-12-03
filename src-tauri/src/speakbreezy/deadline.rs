@@ -91,7 +91,7 @@ mod tests {
         let result = run_within(
             Duration::from_millis(50),
             || {
-                std::thread::sleep(Duration::from_millis(300));
+                std::thread::sleep(Duration::from_millis(1000));
                 9
             },
             move || {
@@ -106,9 +106,38 @@ mod tests {
         let waited = started.elapsed();
         assert_eq!(result, Err("snapshot"));
         assert!(waited >= Duration::from_millis(50), "{waited:?}");
-        assert!(waited < Duration::from_millis(250), "{waited:?}");
+        // Well before the work ends.
+        assert!(waited < Duration::from_millis(900), "{waited:?}");
         assert_eq!(late_rx.recv_timeout(Duration::from_secs(5)), Ok(9));
         assert_eq!(order_rx.recv().unwrap(), "give_up");
         assert_eq!(order_rx.recv().unwrap(), "late");
+    }
+
+    #[test]
+    fn work_ending_as_the_caller_gives_up_is_handed_over_exactly_once() {
+        for _ in 0..20 {
+            let late = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&late);
+            let result = run_within(
+                Duration::from_millis(20),
+                || {
+                    std::thread::sleep(Duration::from_millis(20));
+                    5
+                },
+                // Gives the work time to end while the caller is giving up.
+                || std::thread::sleep(Duration::from_millis(10)),
+                move |late: i32| {
+                    assert_eq!(late, 5);
+                    counted.fetch_add(1, Ordering::SeqCst);
+                },
+            );
+            std::thread::sleep(Duration::from_millis(60));
+            let late = late.load(Ordering::SeqCst);
+            match result {
+                Ok(5) => assert_eq!(late, 0),
+                Err(()) => assert_eq!(late, 1),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
     }
 }

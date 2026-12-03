@@ -24,6 +24,15 @@ const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 /// audio received so far. A stop takes 0.01–0.02 s, or seconds when the
 /// device's callbacks stall.
 const STOP_WAIT: Duration = Duration::from_millis(200);
+/// SpeakBreezy: how much longer a stop that outran `STOP_WAIT` gets to take
+/// `closing`, which an open can hold for seconds.
+const CLOSING_GRACE: Duration = Duration::from_millis(100);
+
+/// SpeakBreezy: whether the open microphone (by its own `failed` flag) is the
+/// one the recording started on. No record of that start means it is.
+fn same_microphone(started_on: Option<&Arc<AtomicBool>>, open: &Arc<AtomicBool>) -> bool {
+    started_on.is_none_or(|started_on| Arc::ptr_eq(started_on, open))
+}
 const SILERO_VAD_THRESHOLD: f32 = 0.3;
 const EARSHOT_VAD_THRESHOLD: f32 = 0.5;
 
@@ -1087,20 +1096,19 @@ impl AudioRecordingManager {
         let expected = capture.as_ref().map(|c| Arc::clone(&c.microphone));
         let mirror = capture.map(|c| c.mirror);
         let given_out = Arc::new(AtomicUsize::new(0));
+        let holds_closing = Arc::new(AtomicBool::new(false));
 
         let app = self.app_handle.clone();
+        let took_closing = Arc::clone(&holds_closing);
         let stop = move || {
             let rm = app.state::<Arc<AudioRecordingManager>>();
             let closing = rm.closing.lock().unwrap_or_else(|e| e.into_inner());
+            took_closing.store(true, Ordering::Release);
             let samples = match rm.recorder.lock().unwrap().as_ref() {
                 // A device change since the start replaced the microphone and
                 // ended this recording; stopping the new one would end the
                 // next recording instead.
-                Some(microphone)
-                    if expected
-                        .as_ref()
-                        .is_none_or(|e| Arc::ptr_eq(e, &microphone.failed)) =>
-                {
+                Some(microphone) if same_microphone(expected.as_ref(), &microphone.failed) => {
                     Some(rm.collect_recording(microphone))
                 }
                 Some(_) => {
@@ -1133,6 +1141,11 @@ impl AudioRecordingManager {
         };
         let give_up = || {
             warn!("Stopping the recording took over {limit:?}; transcribing the audio kept so far");
+            // The next recording waits on `closing` only once the stop holds it.
+            let started = Instant::now();
+            while !holds_closing.load(Ordering::Acquire) && started.elapsed() < CLOSING_GRACE {
+                std::thread::sleep(Duration::from_millis(1));
+            }
             // A delayed close from an earlier recording would wait on the late
             // stop while holding the state lock.
             self.close_generation.fetch_add(1, Ordering::SeqCst);
@@ -1293,6 +1306,8 @@ impl AudioRecordingManager {
     /// detector's chunk size before reporting success. A failed reopen restores
     /// the previous detector so the persisted setting can remain unchanged.
     pub fn update_vad_backend(&self, backend: VadBackend) -> Result<(), anyhow::Error> {
+        // SpeakBreezy: as in `try_start_recording`.
+        drop(self.wait_for_close());
         let state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!(
@@ -1351,6 +1366,8 @@ impl AudioRecordingManager {
         // Serialize against recording start/stop. Restarting an active capture
         // would discard its samples and leave the manager's recording state out
         // of sync with the new recorder.
+        // SpeakBreezy: as in `try_start_recording`.
+        drop(self.wait_for_close());
         let state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!(
@@ -1379,6 +1396,8 @@ impl AudioRecordingManager {
 
     /// Takes effect on the next open, so a warm stream is reopened.
     pub fn update_airpods_mode(&self, enabled: bool) -> Result<(), anyhow::Error> {
+        // SpeakBreezy: as in `try_start_recording`.
+        drop(self.wait_for_close());
         let state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!(
@@ -1507,6 +1526,8 @@ impl AudioRecordingManager {
             RecordingState::Recording { .. } => {
                 self.set_state(&mut state, RecordingState::Idle);
                 drop(state);
+                // SpeakBreezy: the cancelled audio isn't kept in its copy either.
+                self.capture.lock().unwrap().take();
 
                 if let Some(microphone) = self.recorder.lock().unwrap().as_ref() {
                     let _ = self.collect_recording(microphone); // Discard the result
@@ -1534,6 +1555,16 @@ impl AudioRecordingManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_late_stop_stops_only_the_microphone_its_recording_started_on() {
+        let started_on = Arc::new(AtomicBool::new(false));
+        assert!(same_microphone(Some(&started_on), &Arc::clone(&started_on)));
+        // A replacement has its own flag, even in the same state.
+        let replacement = Arc::new(AtomicBool::new(false));
+        assert!(!same_microphone(Some(&started_on), &replacement));
+        assert!(same_microphone(None, &replacement));
+    }
 
     /// A recorder error, without touching a device: the request is rejected
     /// before one is opened.
