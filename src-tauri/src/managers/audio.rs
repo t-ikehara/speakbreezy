@@ -493,6 +493,9 @@ pub struct AudioRecordingManager {
     is_recording: Arc<Mutex<bool>>,
     mute_state: Arc<Mutex<MuteState>>,
     close_generation: Arc<AtomicU64>,
+    /// SpeakBreezy: held while `schedule_close` closes a detached mic, so the
+    /// next open waits for it (opening during a close stalled WASAPI for 10 s).
+    closing: Arc<Mutex<()>>,
     cancel_generation: Arc<AtomicU64>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
     /// maintained by `set_state()`. The hot-path `is_recording()` reads THIS
@@ -550,6 +553,7 @@ impl AudioRecordingManager {
             is_recording: Arc::new(Mutex::new(false)),
             mute_state: Arc::new(Mutex::new(MuteState::default())),
             close_generation: Arc::new(AtomicU64::new(0)),
+            closing: Arc::new(Mutex::new(())),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
@@ -680,25 +684,50 @@ impl AudioRecordingManager {
     }
 
     fn schedule_lazy_close(&self) {
+        self.schedule_close(STREAM_IDLE_TIMEOUT);
+    }
+
+    /// SpeakBreezy: closes the mic on another thread after `after`, so a
+    /// stopped recording goes on to transcription without waiting for the
+    /// close (0.1–2.4 s on Windows). A recording started meanwhile cancels it.
+    fn schedule_close(&self, after: Duration) {
         let gen = self.close_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let app = self.app_handle.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(STREAM_IDLE_TIMEOUT);
+            if !after.is_zero() {
+                std::thread::sleep(after);
+            }
             let rm = app.state::<Arc<AudioRecordingManager>>();
-            // Hold state lock across the check AND close to serialize against
-            // try_start_recording, preventing a race where the stream is closed
-            // under an active recording.
+            // Hold state lock across the check AND the detach to serialize
+            // against try_start_recording, preventing a race where the stream
+            // is closed under an active recording.
             let state = rm.state.lock().unwrap();
+            let on_demand = matches!(*rm.mode.lock().unwrap(), MicrophoneMode::OnDemand);
             if rm.close_generation.load(Ordering::SeqCst) == gen
                 && matches!(*state, RecordingState::Idle)
+                && on_demand
             {
-                // stop_microphone_stream does not acquire the state lock,
-                // so holding it here is safe (no deadlock).
-                info!(
-                    "Closing idle microphone stream after {:?}",
-                    STREAM_IDLE_TIMEOUT
-                );
-                rm.stop_microphone_stream();
+                info!("Closing the microphone stream after {:?}", after);
+                // SpeakBreezy: the slow close runs without the state lock, so a
+                // cancel (from the main thread) or a new recording never waits
+                // for it. The microphone is already detached, so a new
+                // recording opens its own.
+                let microphone = rm.detach_microphone_stream();
+                // Taken before the state lock is let go, so an open made under
+                // that lock can't start between the detach and the close.
+                // Nothing else is locked while it's held.
+                let closing = rm.closing.lock().unwrap_or_else(|e| e.into_inner());
+                drop(state);
+                // Not `close_microphone`: it holds `is_recording`, which a new
+                // recording needs. This one isn't recording — a recording
+                // started since the schedule would have changed the generation.
+                if let Some(microphone) = microphone {
+                    if let Err(e) = microphone.recorder.close() {
+                        warn!("Closing the microphone failed: {e}");
+                    }
+                    debug!("Microphone stream stopped");
+                }
+                drop(closing);
             }
         });
     }
@@ -798,6 +827,7 @@ impl AudioRecordingManager {
     }
 
     pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
+        let _closing = self.wait_for_close();
         let mut open_flag = self.is_open.lock().unwrap();
         if *open_flag {
             // `is_open` only records that we opened a stream, not that it is
@@ -941,6 +971,43 @@ impl AudioRecordingManager {
         debug!("Microphone stream stopped");
     }
 
+    /// SpeakBreezy: waits for a mic `schedule_close` is still closing.
+    fn wait_for_close(&self) -> std::sync::MutexGuard<'_, ()> {
+        // A poisoned lock guards nothing, so it's taken anyway.
+        match self.closing.try_lock() {
+            Ok(guard) => return guard,
+            Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {}
+        }
+        let started = Instant::now();
+        let guard = self.closing.lock().unwrap_or_else(|e| e.into_inner());
+        info!(
+            "Waited {:?} for the previous microphone to close",
+            started.elapsed()
+        );
+        guard
+    }
+
+    /// SpeakBreezy: `stop_microphone_stream` up to the close itself — the
+    /// stream is marked closed and the microphone handed back, for the caller
+    /// to close once it has let go of the state lock.
+    fn detach_microphone_stream(&self) -> Option<OpenMicrophone> {
+        let mut open_flag = self.is_open.lock().unwrap();
+        if !*open_flag {
+            return None;
+        }
+        {
+            let mut mute_guard = self.mute_state.lock().unwrap();
+            if mute_guard.did_mute {
+                restore_mute(mute_guard.prev_muted);
+            }
+            mute_guard.did_mute = false;
+        }
+        let microphone = self.recorder.lock().unwrap().take();
+        *open_flag = false;
+        microphone
+    }
+
     /// Closes a microphone, first discarding any recording on it (its
     /// detector comes back).
     fn close_microphone(&self, microphone: OpenMicrophone) {
@@ -1039,6 +1106,10 @@ impl AudioRecordingManager {
         binding_id: &str,
         vad_policy: VadPolicy,
     ) -> Result<RecordingReadiness, anyhow::Error> {
+        // SpeakBreezy: wait out a close before taking the state lock, so a
+        // cancel (which needs that lock) doesn't wait for the close too. Let
+        // go at once: `schedule_close` takes the two the other way round.
+        drop(self.wait_for_close());
         let mut state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Already recording"));
@@ -1291,7 +1362,8 @@ impl AudioRecordingManager {
                     if get_settings(&self.app_handle).lazy_stream_close {
                         self.schedule_lazy_close();
                     } else {
-                        self.stop_microphone_stream();
+                        // SpeakBreezy: don't hold up the transcription.
+                        self.schedule_close(Duration::ZERO);
                     }
                 }
 
