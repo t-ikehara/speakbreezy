@@ -97,6 +97,7 @@
 - `custom_filler_words` を設定すると既定の対象を置き換える（足すのではない）。各語は `(?i)\b語\b[,.]?` の正規表現になる。日本語は文字が続くので、前後が句読点・空白・文の端でないと `\b` に当たらず、消えないと考えられる〔HD-026 ソース・仮〕
 - Rust の regex クレート（Handy は `regex = "1"`）は先読み・後読みを使えない〔HD-030 公式・仮〕
 - 回帰テストの CLI（`handy.exe --regress tests/expected.csv`、2026-12-02）で、Phase 1 の終わりの正解数は 8/26（大文字・小文字を区別しない数で 12/26）。モデルは Whisper Large v3 Turbo（Q8_0）、カスタム単語なし、置換ルールなし、フィラー除去は設定どおり。Phase 0 の条件 A（同じモデル、カスタム単語なし）と同じ数で、CLI が Phase 0 と同じものを測っていることも確かめられた。テストセットの WAV は、アプリが録音のときに無音の除去（VAD）を通してから保存したものなので、話して入れたときと同じ音声になる。利用者のフック（`hooks/transcription`）は通さない〔HD-090 実験・確認済み〕
+- 語彙の3層とヒント語の仕組みができたところで、回帰テストの CLI で合格ライン（U-23）の正解数を測った（2026-12-03、利用者が条件を選んだ）。A：自分用の `vocabulary.csv` に Phase 0 の13語を `hint=true` で入れただけで 11/26（区別しない数で 18/26）。Phase 0 の条件 C と同じ数。B：A に、ふだんの入力でも同じように聞き間違えそうな語の置換ルール10行（クロードコード → Claude Code、cloud.md → CLAUDE.md、スクリプツ → scripts、コンポーネンツ → components、フォーマット → format、ヘッダーTSX → Header.tsx、Node20 → Node 20、UseAuth → useAuth、Text-SM → text-sm、Text-Base → text-base）を足して 21/26（区別しない数で 25/26）。残ったのは `feature/login`（「feature.com.login」と出る。この1回の形に合わせたルールは作らなかった）。どちらも合格ラインの 18/26 以上。Whisper は大文字・小文字を区別する数を落としやすく（「Lint」「Any」など文頭や単独の語）、置換ルールで直る〔HD-091 実験・確認済み〕
 
 ## ショートカット（handy-keys）
 
