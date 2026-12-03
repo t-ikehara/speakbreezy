@@ -493,6 +493,9 @@ pub struct AudioRecordingManager {
     is_recording: Arc<Mutex<bool>>,
     mute_state: Arc<Mutex<MuteState>>,
     close_generation: Arc<AtomicU64>,
+    /// SpeakBreezy: held while `schedule_close` closes a detached mic, so the
+    /// next open waits for it (opening during a close stalled WASAPI for 10 s).
+    closing: Arc<Mutex<()>>,
     cancel_generation: Arc<AtomicU64>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
     /// maintained by `set_state()`. The hot-path `is_recording()` reads THIS
@@ -550,6 +553,7 @@ impl AudioRecordingManager {
             is_recording: Arc::new(Mutex::new(false)),
             mute_state: Arc::new(Mutex::new(MuteState::default())),
             close_generation: Arc::new(AtomicU64::new(0)),
+            closing: Arc::new(Mutex::new(())),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
@@ -709,6 +713,10 @@ impl AudioRecordingManager {
                 // for it. The microphone is already detached, so a new
                 // recording opens its own.
                 let microphone = rm.detach_microphone_stream();
+                // Taken before the state lock is let go, so an open can't
+                // start between the detach and the close. Nothing else is
+                // locked while it's held.
+                let closing = rm.closing.lock().unwrap();
                 drop(state);
                 // Not `close_microphone`: it holds `is_recording`, which a new
                 // recording needs. This one isn't recording — a recording
@@ -719,6 +727,7 @@ impl AudioRecordingManager {
                     }
                     debug!("Microphone stream stopped");
                 }
+                drop(closing);
             }
         });
     }
@@ -818,6 +827,7 @@ impl AudioRecordingManager {
     }
 
     pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
+        let _closing = self.wait_for_close();
         let mut open_flag = self.is_open.lock().unwrap();
         if *open_flag {
             // `is_open` only records that we opened a stream, not that it is
@@ -959,6 +969,20 @@ impl AudioRecordingManager {
 
         *open_flag = false;
         debug!("Microphone stream stopped");
+    }
+
+    /// SpeakBreezy: waits for a mic `schedule_close` is still closing.
+    fn wait_for_close(&self) -> std::sync::MutexGuard<'_, ()> {
+        if let Ok(guard) = self.closing.try_lock() {
+            return guard;
+        }
+        let started = Instant::now();
+        let guard = self.closing.lock().unwrap();
+        info!(
+            "Waited {:?} for the previous microphone to close",
+            started.elapsed()
+        );
+        guard
     }
 
     /// SpeakBreezy: `stop_microphone_stream` up to the close itself — the
