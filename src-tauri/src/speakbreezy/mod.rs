@@ -4,11 +4,13 @@
 //! read at runtime with `app.package_info().name`.
 
 pub mod focus;
+pub mod layer_file;
 pub mod overlay;
 pub mod recordings;
 pub mod regress;
 pub mod replacements;
 pub mod target;
+pub mod vocabulary;
 
 use std::collections::HashMap;
 

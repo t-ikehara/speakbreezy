@@ -1019,7 +1019,11 @@ impl TranscriptionManager {
             Some(outcome) => outcome,
             None => self.decode_batch(audio)?,
         };
-        let settings = get_settings(&self.app_handle);
+        // SpeakBreezy: fuzzy correction works from the same hint words.
+        let settings = crate::speakbreezy::vocabulary::with_hint_words(
+            &self.app_handle,
+            &get_settings(&self.app_handle),
+        );
         let language = outcome
             .setup
             .spoken_language(outcome.model_detected_language.as_deref());
@@ -1083,7 +1087,12 @@ impl TranscriptionManager {
             return Err(anyhow::anyhow!("Model is not loaded for transcription."));
         };
 
-        let settings = get_settings(&self.app_handle);
+        // SpeakBreezy: the hint words from the vocabulary layers, for the model
+        // and for background jobs' fuzzy correction (speakbreezy/vocabulary.rs).
+        let settings = crate::speakbreezy::vocabulary::with_hint_words(
+            &self.app_handle,
+            &get_settings(&self.app_handle),
+        );
         // Validate against the model that's actually loaded (which can differ
         // from settings.selected_model when a caller loaded a specific model —
         // e.g. the --transcribe-file path's --model), not the persisted
