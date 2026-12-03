@@ -680,10 +680,19 @@ impl AudioRecordingManager {
     }
 
     fn schedule_lazy_close(&self) {
+        self.schedule_close(STREAM_IDLE_TIMEOUT);
+    }
+
+    /// SpeakBreezy: closes the mic on another thread after `after`, so a
+    /// stopped recording goes on to transcription without waiting for the
+    /// close (0.1–2.4 s on Windows). A recording started meanwhile cancels it.
+    fn schedule_close(&self, after: Duration) {
         let gen = self.close_generation.fetch_add(1, Ordering::SeqCst) + 1;
         let app = self.app_handle.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(STREAM_IDLE_TIMEOUT);
+            if !after.is_zero() {
+                std::thread::sleep(after);
+            }
             let rm = app.state::<Arc<AudioRecordingManager>>();
             // Hold state lock across the check AND close to serialize against
             // try_start_recording, preventing a race where the stream is closed
@@ -694,10 +703,7 @@ impl AudioRecordingManager {
             {
                 // stop_microphone_stream does not acquire the state lock,
                 // so holding it here is safe (no deadlock).
-                info!(
-                    "Closing idle microphone stream after {:?}",
-                    STREAM_IDLE_TIMEOUT
-                );
+                info!("Closing idle microphone stream after {:?}", after);
                 rm.stop_microphone_stream();
             }
         });
@@ -1291,7 +1297,8 @@ impl AudioRecordingManager {
                     if get_settings(&self.app_handle).lazy_stream_close {
                         self.schedule_lazy_close();
                     } else {
-                        self.stop_microphone_stream();
+                        // SpeakBreezy: don't hold up the transcription.
+                        self.schedule_close(Duration::ZERO);
                     }
                 }
 
