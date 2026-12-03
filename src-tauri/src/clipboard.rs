@@ -116,6 +116,7 @@ fn paste_via_clipboard(
     }
 
     std::thread::sleep(Duration::from_millis(paste_delay_ms));
+    crate::speakbreezy::latency::log_paste_keys();
 
     // Capture key injection errors so the original clipboard is restored before
     // propagating them to the caller.

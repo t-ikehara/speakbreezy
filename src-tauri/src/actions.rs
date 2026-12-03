@@ -924,6 +924,9 @@ impl ShortcutAction for TranscribeAction {
                                 std::thread::Builder::new()
                                     .name("paste".into())
                                     .spawn(move || {
+                                        crate::speakbreezy::latency::recording_stopped_at(
+                                            stop_time,
+                                        );
                                         if rm_for_paste.was_cancelled_since(cancel_generation) {
                                             debug!(
                                                 "Transcription operation cancelled before paste"
