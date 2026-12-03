@@ -694,17 +694,26 @@ impl AudioRecordingManager {
                 std::thread::sleep(after);
             }
             let rm = app.state::<Arc<AudioRecordingManager>>();
-            // Hold state lock across the check AND close to serialize against
-            // try_start_recording, preventing a race where the stream is closed
-            // under an active recording.
+            // Hold state lock across the check AND the detach to serialize
+            // against try_start_recording, preventing a race where the stream
+            // is closed under an active recording.
             let state = rm.state.lock().unwrap();
+            let on_demand = matches!(*rm.mode.lock().unwrap(), MicrophoneMode::OnDemand);
             if rm.close_generation.load(Ordering::SeqCst) == gen
                 && matches!(*state, RecordingState::Idle)
+                && on_demand
             {
-                // stop_microphone_stream does not acquire the state lock,
-                // so holding it here is safe (no deadlock).
-                info!("Closing idle microphone stream after {:?}", after);
-                rm.stop_microphone_stream();
+                info!("Closing the microphone stream after {:?}", after);
+                // SpeakBreezy: the slow close runs without the state lock, so a
+                // cancel (from the main thread) or a new recording never waits
+                // for it. The microphone is already detached, so a new
+                // recording opens its own.
+                let microphone = rm.detach_microphone_stream();
+                drop(state);
+                if let Some(microphone) = microphone {
+                    rm.close_microphone(microphone);
+                    debug!("Microphone stream stopped");
+                }
             }
         });
     }
@@ -945,6 +954,26 @@ impl AudioRecordingManager {
 
         *open_flag = false;
         debug!("Microphone stream stopped");
+    }
+
+    /// SpeakBreezy: `stop_microphone_stream` up to the close itself — the
+    /// stream is marked closed and the microphone handed back, for the caller
+    /// to close once it has let go of the state lock.
+    fn detach_microphone_stream(&self) -> Option<OpenMicrophone> {
+        let mut open_flag = self.is_open.lock().unwrap();
+        if !*open_flag {
+            return None;
+        }
+        {
+            let mut mute_guard = self.mute_state.lock().unwrap();
+            if mute_guard.did_mute {
+                restore_mute(mute_guard.prev_muted);
+            }
+            mute_guard.did_mute = false;
+        }
+        let microphone = self.recorder.lock().unwrap().take();
+        *open_flag = false;
+        microphone
     }
 
     /// Closes a microphone, first discarding any recording on it (its
