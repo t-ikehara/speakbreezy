@@ -914,11 +914,6 @@ impl ShortcutAction for TranscribeAction {
                             } else {
                                 let ah_clone = ah.clone();
                                 let paste_time = Instant::now();
-                                // SpeakBreezy: the wait the user feels, up to the paste.
-                                debug!(
-                                    "Pasting began {:?} after the key was released",
-                                    stop_time.elapsed()
-                                );
                                 let post_process_failed = processed.post_process_failed;
                                 let rm_for_paste = Arc::clone(&rm);
                                 // Taken before the paste thread exists, and so
@@ -929,6 +924,9 @@ impl ShortcutAction for TranscribeAction {
                                 std::thread::Builder::new()
                                     .name("paste".into())
                                     .spawn(move || {
+                                        crate::speakbreezy::latency::recording_stopped_at(
+                                            stop_time,
+                                        );
                                         if rm_for_paste.was_cancelled_since(cancel_generation) {
                                             debug!(
                                                 "Transcription operation cancelled before paste"

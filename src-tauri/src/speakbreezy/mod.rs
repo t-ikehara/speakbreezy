@@ -4,6 +4,7 @@
 //! read at runtime with `app.package_info().name`.
 
 pub mod focus;
+pub mod latency;
 pub mod layer_file;
 pub mod overlay;
 pub mod recordings;
