@@ -1,5 +1,5 @@
 use crate::audio_toolkit::{
-    audio::{AudioFrameCallback, LevelCallback},
+    audio::{AudioFrameCallback, CaptureMirror, LevelCallback},
     vad::{
         frames_for_duration_ms, EarshotVad, SmoothedVad, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS,
         VAD_PREFILL_MS, VAD_STREAMING_HANGOVER_MS,
@@ -19,6 +19,10 @@ use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+/// SpeakBreezy: how long a stop waits for the recorder before transcribing the
+/// audio received so far. A stop takes 0.01–0.02 s, or seconds when the
+/// device's callbacks stall.
+const STOP_WAIT: Duration = Duration::from_millis(200);
 const SILERO_VAD_THRESHOLD: f32 = 0.3;
 const EARSHOT_VAD_THRESHOLD: f32 = 0.5;
 
@@ -291,6 +295,15 @@ enum VadSlot {
     },
 }
 
+/// SpeakBreezy: a stop running on another thread, and whether its caller still
+/// waits for it.
+enum StopHandoff {
+    Waiting,
+    Done(Vec<f32>),
+    /// The caller went on without it.
+    GaveUp,
+}
+
 /// An open microphone: the stream is running whether or not it is recording.
 struct OpenMicrophone {
     recorder: Recorder<CaptureSink>,
@@ -496,6 +509,8 @@ pub struct AudioRecordingManager {
     /// SpeakBreezy: held while `schedule_close` closes a detached mic, so the
     /// next open waits for it (opening during a close stalled WASAPI for 10 s).
     closing: Arc<Mutex<()>>,
+    /// SpeakBreezy: the active recording's copy of its kept samples.
+    capture_mirror: Arc<Mutex<Option<CaptureMirror>>>,
     cancel_generation: Arc<AtomicU64>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
     /// maintained by `set_state()`. The hot-path `is_recording()` reads THIS
@@ -554,6 +569,7 @@ impl AudioRecordingManager {
             mute_state: Arc::new(Mutex::new(MuteState::default())),
             close_generation: Arc::new(AtomicU64::new(0)),
             closing: Arc::new(Mutex::new(())),
+            capture_mirror: Arc::new(Mutex::new(None)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
@@ -1061,6 +1077,76 @@ impl AudioRecordingManager {
         }
     }
 
+    /// SpeakBreezy: `collect_recording` on another thread, waiting at most
+    /// `limit` for it. Past that, the samples kept so far stand in (at most the
+    /// last few undelivered frames short) and `false` says the stop is still
+    /// running: it closes the mic itself when it ends. It holds `closing`
+    /// meanwhile, so the next recording waits for it without holding the
+    /// state lock, and gets the detector back.
+    fn collect_recording_within(&self, limit: Duration) -> (Vec<f32>, bool) {
+        let mirror = self.capture_mirror.lock().unwrap().take();
+        let handoff = Arc::new((Mutex::new(StopHandoff::Waiting), std::sync::Condvar::new()));
+        let app = self.app_handle.clone();
+        {
+            let handoff = Arc::clone(&handoff);
+            std::thread::spawn(move || {
+                let rm = app.state::<Arc<AudioRecordingManager>>();
+                let closing = rm.closing.lock().unwrap_or_else(|e| e.into_inner());
+                let samples = match rm.recorder.lock().unwrap().as_ref() {
+                    Some(microphone) => rm.collect_recording(microphone),
+                    None => {
+                        error!("Recorder not available");
+                        rm.last_input_silent.store(false, Ordering::Release);
+                        Vec::new()
+                    }
+                };
+                drop(closing);
+                let (slot, ready) = &*handoff;
+                let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
+                if matches!(*slot, StopHandoff::GaveUp) {
+                    drop(slot);
+                    info!("The late stop ended; closing the microphone");
+                    rm.close_after_recording();
+                } else {
+                    *slot = StopHandoff::Done(samples);
+                    ready.notify_one();
+                }
+            });
+        }
+
+        let (slot, ready) = &*handoff;
+        let slot = slot.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut slot, _) = ready
+            .wait_timeout_while(slot, limit, |slot| matches!(slot, StopHandoff::Waiting))
+            .unwrap_or_else(|e| e.into_inner());
+        match std::mem::replace(&mut *slot, StopHandoff::GaveUp) {
+            StopHandoff::Done(samples) => (samples, true),
+            _ => {
+                warn!("Stopping the recording took over {limit:?}; transcribing the audio received so far");
+                self.last_input_silent.store(false, Ordering::Release);
+                let samples = mirror
+                    .map(|mirror| {
+                        std::mem::take(&mut *mirror.lock().unwrap_or_else(|e| e.into_inner()))
+                    })
+                    .unwrap_or_default();
+                (samples, false)
+            }
+        }
+    }
+
+    /// In on-demand mode, closes the mic after a recording (lazily if the
+    /// setting is on). SpeakBreezy: on another thread, so the transcription
+    /// doesn't wait for it.
+    fn close_after_recording(&self) {
+        if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
+            if get_settings(&self.app_handle).lazy_stream_close {
+                self.schedule_lazy_close();
+            } else {
+                self.schedule_close(Duration::ZERO);
+            }
+        }
+    }
+
     /* ---------- mode switching --------------------------------------------- */
 
     pub fn update_mode(&self, new_mode: MicrophoneMode) -> Result<(), anyhow::Error> {
@@ -1133,13 +1219,16 @@ impl AudioRecordingManager {
             }
 
             let (ready_tx, receiver) = mpsc::channel();
+            let mirror = CaptureMirror::default();
             let sink = CaptureSink::new(
                 self.lend_vad()?,
                 vad_policy,
                 Arc::clone(&self.on_levels),
                 Arc::clone(&self.on_audio),
                 ready_tx,
-            );
+            )
+            .with_mirror(Arc::clone(&mirror));
+            *self.capture_mirror.lock().unwrap() = Some(mirror);
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {
@@ -1345,26 +1434,15 @@ impl AudioRecordingManager {
                     }
                 }
 
-                let samples = match self.recorder.lock().unwrap().as_ref() {
-                    Some(microphone) => self.collect_recording(microphone),
-                    None => {
-                        error!("Recorder not available");
-                        self.last_input_silent.store(false, Ordering::Release);
-                        Vec::new()
-                    }
-                };
+                // SpeakBreezy: a stalled device doesn't hold up the transcription.
+                let (samples, stopped) = self.collect_recording_within(STOP_WAIT);
 
                 *self.is_recording.lock().unwrap() = false;
                 self.set_state(&mut self.state.lock().unwrap(), RecordingState::Idle);
 
-                // In on-demand mode, close the mic (lazily if the setting is enabled)
-                if matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
-                    if get_settings(&self.app_handle).lazy_stream_close {
-                        self.schedule_lazy_close();
-                    } else {
-                        // SpeakBreezy: don't hold up the transcription.
-                        self.schedule_close(Duration::ZERO);
-                    }
+                // A stop still running closes the mic itself once it ends.
+                if stopped {
+                    self.close_after_recording();
                 }
 
                 if self.was_cancelled_since(cancel_generation) {

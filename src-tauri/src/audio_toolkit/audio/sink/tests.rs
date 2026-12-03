@@ -176,3 +176,28 @@ fn finish_returns_the_detector_for_the_next_recording() {
     assert_eq!(captured.vad.frame_samples(), FRAME);
     assert_eq!(captured.vad.hangover_for(VadPolicy::Streaming), 20);
 }
+
+#[test]
+fn quiet_counts_the_hangover_used_and_the_noise_after_it() {
+    use super::quiet_frames_at_stop;
+    // Stopped on a voiced frame.
+    assert_eq!(quiet_frames_at_stop(true, 15, 15, 0), 0);
+    // Stopped 5 frames into the hangover.
+    assert_eq!(quiet_frames_at_stop(true, 15, 10, 0), 5);
+    // Stopped 8 frames after the hangover ran out.
+    assert_eq!(quiet_frames_at_stop(false, 15, 0, 8), 23);
+}
+
+#[test]
+fn the_mirror_holds_the_kept_samples_before_the_recording_ends() {
+    for policy in [VadPolicy::Offline, VadPolicy::Disabled] {
+        let h = harness(policy);
+        let mirror = super::CaptureMirror::default();
+        let mut sink = h.sink.with_mirror(Arc::clone(&mirror));
+        sink.process_chunk(chunk(&[1.0; FRAME], FRAME));
+        sink.process_chunk(chunk(&[0.0; FRAME], FRAME));
+        sink.process_chunk(chunk(&[2.0; FRAME], FRAME));
+        let so_far = mirror.lock().unwrap().clone();
+        assert_eq!(so_far, sink.finish().samples, "{policy:?}");
+    }
+}
