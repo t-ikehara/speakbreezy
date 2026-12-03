@@ -114,30 +114,26 @@ mod tests {
     }
 
     #[test]
-    fn work_ending_as_the_caller_gives_up_is_handed_over_exactly_once() {
-        for _ in 0..20 {
-            let late = Arc::new(AtomicUsize::new(0));
-            let counted = Arc::clone(&late);
-            let result = run_within(
-                Duration::from_millis(20),
-                || {
-                    std::thread::sleep(Duration::from_millis(20));
-                    5
-                },
-                // Gives the work time to end while the caller is giving up.
-                || std::thread::sleep(Duration::from_millis(10)),
-                move |late: i32| {
-                    assert_eq!(late, 5);
-                    counted.fetch_add(1, Ordering::SeqCst);
-                },
-            );
-            std::thread::sleep(Duration::from_millis(60));
-            let late = late.load(Ordering::SeqCst);
-            match result {
-                Ok(5) => assert_eq!(late, 0),
-                Err(()) => assert_eq!(late, 1),
-                other => panic!("unexpected {other:?}"),
-            }
-        }
+    fn work_ending_while_the_caller_gives_up_is_handed_over_late() {
+        let (giving_up_tx, giving_up_rx) = mpsc::channel();
+        let (ended_tx, ended_rx) = mpsc::channel();
+        let (late_tx, late_rx) = mpsc::channel();
+        let result = run_within(
+            Duration::from_millis(20),
+            move || {
+                // Ends only once the caller is giving up.
+                giving_up_rx.recv().unwrap();
+                ended_tx.send(()).unwrap();
+                5
+            },
+            move || {
+                giving_up_tx.send(()).unwrap();
+                ended_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            },
+            move |late: i32| late_tx.send(late).unwrap(),
+        );
+        assert_eq!(result, Err(()));
+        assert_eq!(late_rx.recv_timeout(Duration::from_secs(5)), Ok(5));
+        assert!(late_rx.recv_timeout(Duration::from_millis(50)).is_err());
     }
 }
