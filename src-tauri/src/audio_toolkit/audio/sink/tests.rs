@@ -176,3 +176,101 @@ fn finish_returns_the_detector_for_the_next_recording() {
     assert_eq!(captured.vad.frame_samples(), FRAME);
     assert_eq!(captured.vad.hangover_for(VadPolicy::Streaming), 20);
 }
+
+#[test]
+fn quiet_counts_the_hangover_used_and_the_noise_after_it() {
+    use super::quiet_frames_at_stop;
+    // Stopped on a voiced frame.
+    assert_eq!(quiet_frames_at_stop(true, 15, 15, 0), 0);
+    // Stopped 5 frames into the hangover.
+    assert_eq!(quiet_frames_at_stop(true, 15, 10, 0), 5);
+    // Stopped 8 frames after the hangover ran out.
+    assert_eq!(quiet_frames_at_stop(false, 15, 0, 8), 23);
+}
+
+#[test]
+fn quiet_follows_the_smoothing_detector() {
+    use crate::audio_toolkit::vad::SmoothedVad;
+    // One voiced frame, then `silent` frames of silence; a 3-frame hangover.
+    for (silent, quiet) in [(0, 0), (2, 2), (3, 3), (5, 5)] {
+        let inner = ScriptedVad {
+            frame_samples: FRAME,
+            ..Default::default()
+        };
+        let vad = SmoothedVad::new(Box::new(inner), 1, 3, 1);
+        let (ready_tx, _ready) = mpsc::channel();
+        let mut sink = CaptureSink::new(
+            CaptureVad::new(Box::new(vad), 3, 5),
+            VadPolicy::Offline,
+            Arc::new(|_| {}),
+            Arc::new(|_: &[f32]| {}),
+            ready_tx,
+        );
+        sink.process_chunk(chunk(&[1.0; FRAME], FRAME));
+        for _ in 0..silent {
+            sink.process_chunk(chunk(&[0.0; FRAME], FRAME));
+        }
+        assert_eq!(sink.quiet_frames(), Some(quiet), "after {silent} silent");
+    }
+}
+
+#[test]
+fn the_mirror_holds_the_kept_samples_before_the_recording_ends() {
+    for policy in [VadPolicy::Offline, VadPolicy::Disabled] {
+        let h = harness(policy);
+        let mirror = Arc::new(super::CaptureMirror::default());
+        let mut sink = h.sink.with_mirror(Arc::clone(&mirror));
+        sink.process_chunk(chunk(&[1.0; FRAME], FRAME));
+        sink.process_chunk(chunk(&[0.0; FRAME], FRAME));
+        sink.process_chunk(chunk(&[2.0; FRAME], FRAME));
+        let so_far = mirror.detach();
+        assert_eq!(so_far, sink.finish().samples, "{policy:?}");
+    }
+}
+
+#[test]
+fn a_detached_recording_stops_feeding_the_live_decode_and_overlay() {
+    let levels = Arc::new(Mutex::new(0usize));
+    let on_levels: LevelCallback = {
+        let levels = Arc::clone(&levels);
+        Arc::new(move |_| *levels.lock().unwrap() += 1)
+    };
+    let fed = Arc::new(Mutex::new(Vec::new()));
+    let on_audio: AudioFrameCallback = {
+        let fed = Arc::clone(&fed);
+        Arc::new(move |frame: &[f32]| fed.lock().unwrap().extend_from_slice(frame))
+    };
+    let (ready_tx, _ready) = mpsc::channel();
+    let mirror = Arc::new(super::CaptureMirror::default());
+    let mut sink = CaptureSink::new(
+        CaptureVad::new(
+            Box::new(ScriptedVad {
+                frame_samples: super::VISUALIZER_WINDOW,
+                ..Default::default()
+            }),
+            10,
+            20,
+        ),
+        VadPolicy::Disabled,
+        on_levels,
+        on_audio,
+        ready_tx,
+    )
+    .with_mirror(Arc::clone(&mirror));
+    let frame = vec![0.5; super::VISUALIZER_WINDOW];
+
+    sink.process_chunk(chunk(&frame, frame.len()));
+    let before = (fed.lock().unwrap().len(), *levels.lock().unwrap());
+    assert_eq!(before.0, frame.len());
+    assert!(before.1 > 0, "the overlay got levels while attached");
+
+    assert_eq!(mirror.detach(), frame);
+    sink.process_chunk(chunk(&frame, frame.len()));
+    assert_eq!(
+        (fed.lock().unwrap().len(), *levels.lock().unwrap()),
+        before,
+        "nothing reaches the live decode or the overlay once detached"
+    );
+    // The recording itself still keeps it, for the late stop's log.
+    assert_eq!(sink.finish().samples.len(), frame.len() * 2);
+}
