@@ -713,10 +713,10 @@ impl AudioRecordingManager {
                 // for it. The microphone is already detached, so a new
                 // recording opens its own.
                 let microphone = rm.detach_microphone_stream();
-                // Taken before the state lock is let go, so an open can't
-                // start between the detach and the close. Nothing else is
-                // locked while it's held.
-                let closing = rm.closing.lock().unwrap();
+                // Taken before the state lock is let go, so an open made under
+                // that lock can't start between the detach and the close.
+                // Nothing else is locked while it's held.
+                let closing = rm.closing.lock().unwrap_or_else(|e| e.into_inner());
                 drop(state);
                 // Not `close_microphone`: it holds `is_recording`, which a new
                 // recording needs. This one isn't recording — a recording
@@ -973,11 +973,14 @@ impl AudioRecordingManager {
 
     /// SpeakBreezy: waits for a mic `schedule_close` is still closing.
     fn wait_for_close(&self) -> std::sync::MutexGuard<'_, ()> {
-        if let Ok(guard) = self.closing.try_lock() {
-            return guard;
+        // A poisoned lock guards nothing, so it's taken anyway.
+        match self.closing.try_lock() {
+            Ok(guard) => return guard,
+            Err(std::sync::TryLockError::Poisoned(e)) => return e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {}
         }
         let started = Instant::now();
-        let guard = self.closing.lock().unwrap();
+        let guard = self.closing.lock().unwrap_or_else(|e| e.into_inner());
         info!(
             "Waited {:?} for the previous microphone to close",
             started.elapsed()
@@ -1103,6 +1106,10 @@ impl AudioRecordingManager {
         binding_id: &str,
         vad_policy: VadPolicy,
     ) -> Result<RecordingReadiness, anyhow::Error> {
+        // SpeakBreezy: wait out a close before taking the state lock, so a
+        // cancel (which needs that lock) doesn't wait for the close too. Let
+        // go at once: `schedule_close` takes the two the other way round.
+        drop(self.wait_for_close());
         let mut state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Err(anyhow::anyhow!("Already recording"));
