@@ -47,7 +47,11 @@ impl<'a> LiveSession<'a> {
         }
         // The same run setup as the batch path: task + language gated
         // against what the model actually advertises.
-        let settings = get_settings(&tm.app_handle);
+        // SpeakBreezy: with the hint words, as batch_context has them.
+        let settings = crate::speakbreezy::vocabulary::with_hint_words(
+            &tm.app_handle,
+            &get_settings(&tm.app_handle),
+        );
         let plan = tm.language_plan(&settings, model_id, info);
         let decoder = match mode {
             LiveDecode::None => unreachable!("returned above"),
