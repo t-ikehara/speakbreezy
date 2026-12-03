@@ -37,6 +37,17 @@ pub fn check_auto_submit_change(enabled: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The default wait between writing the clipboard and sending the paste keys.
+/// Windows writes the clipboard before `write_text` returns, so the target
+/// reads the transcript without one; other platforms keep upstream's 60ms.
+pub fn default_paste_delay_ms() -> u64 {
+    if cfg!(target_os = "windows") {
+        0
+    } else {
+        60
+    }
+}
+
 /// Catalog id of the speech model chosen in Phase 0 (Whisper Large v3 Turbo,
 /// at the catalog's default Q8_0 file). The front end names it in
 /// `src/speakbreezy/models.ts`.
@@ -109,6 +120,16 @@ mod tests {
     fn auto_submit_cannot_be_turned_on() {
         assert!(check_auto_submit_change(true).is_err());
         assert!(check_auto_submit_change(false).is_ok());
+    }
+
+    #[test]
+    fn new_settings_paste_without_waiting_on_windows_only() {
+        let expected = if cfg!(target_os = "windows") { 0 } else { 60 };
+        assert_eq!(default_paste_delay_ms(), expected);
+        assert_eq!(
+            crate::settings::get_default_settings().paste_delay_ms,
+            expected
+        );
     }
 
     #[test]

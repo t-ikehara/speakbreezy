@@ -677,7 +677,7 @@ fn default_word_correction_threshold() -> f64 {
 }
 
 fn default_paste_delay_ms() -> u64 {
-    60
+    crate::speakbreezy::default_paste_delay_ms()
 }
 
 fn default_paste_delay_after_ms() -> u64 {
