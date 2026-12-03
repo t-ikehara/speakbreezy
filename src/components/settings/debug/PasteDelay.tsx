@@ -33,7 +33,7 @@ export const PasteDelay: React.FC<PasteDelayProps> = ({
       onChange={handleDelayChange}
       onReset={() => resetSetting(settingKey)}
       isResetting={isUpdating(settingKey)}
-      min={0}
+      min={settingKey === "paste_delay_ms" ? 0 : 10}
       max={5000}
       step={10}
       label={t(labelKey)}
