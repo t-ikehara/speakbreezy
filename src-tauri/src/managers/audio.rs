@@ -10,10 +10,11 @@ use crate::helpers::clamshell;
 use crate::managers::transcription::StreamRouter;
 use crate::notices::NoticeCode;
 use crate::settings::{get_settings, write_settings, AppSettings, VadBackend};
+use crate::speakbreezy::deadline;
 use crate::utils;
 use handy_recorder::{Channels, EndReason, ErrorKind, Recorder, RecorderConfig, StartError};
 use log::{debug, error, info, trace, warn};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -295,13 +296,11 @@ enum VadSlot {
     },
 }
 
-/// SpeakBreezy: a stop running on another thread, and whether its caller still
-/// waits for it.
-enum StopHandoff {
-    Waiting,
-    Done(Vec<f32>),
-    /// The caller went on without it.
-    GaveUp,
+/// SpeakBreezy: the active recording's copy of its kept samples, and the
+/// microphone it records on (its `failed` flag is its own).
+struct ActiveCapture {
+    mirror: Arc<CaptureMirror>,
+    microphone: Arc<AtomicBool>,
 }
 
 /// An open microphone: the stream is running whether or not it is recording.
@@ -510,7 +509,7 @@ pub struct AudioRecordingManager {
     /// next open waits for it (opening during a close stalled WASAPI for 10 s).
     closing: Arc<Mutex<()>>,
     /// SpeakBreezy: the active recording's copy of its kept samples.
-    capture_mirror: Arc<Mutex<Option<CaptureMirror>>>,
+    capture: Arc<Mutex<Option<ActiveCapture>>>,
     cancel_generation: Arc<AtomicU64>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
     /// maintained by `set_state()`. The hot-path `is_recording()` reads THIS
@@ -569,7 +568,7 @@ impl AudioRecordingManager {
             mute_state: Arc::new(Mutex::new(MuteState::default())),
             close_generation: Arc::new(AtomicU64::new(0)),
             closing: Arc::new(Mutex::new(())),
-            capture_mirror: Arc::new(Mutex::new(None)),
+            capture: Arc::new(Mutex::new(None)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             recording_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
@@ -1084,54 +1083,76 @@ impl AudioRecordingManager {
     /// meanwhile, so the next recording waits for it without holding the
     /// state lock, and gets the detector back.
     fn collect_recording_within(&self, limit: Duration) -> (Vec<f32>, bool) {
-        let mirror = self.capture_mirror.lock().unwrap().take();
-        let handoff = Arc::new((Mutex::new(StopHandoff::Waiting), std::sync::Condvar::new()));
-        let app = self.app_handle.clone();
-        {
-            let handoff = Arc::clone(&handoff);
-            std::thread::spawn(move || {
-                let rm = app.state::<Arc<AudioRecordingManager>>();
-                let closing = rm.closing.lock().unwrap_or_else(|e| e.into_inner());
-                let samples = match rm.recorder.lock().unwrap().as_ref() {
-                    Some(microphone) => rm.collect_recording(microphone),
-                    None => {
-                        error!("Recorder not available");
-                        rm.last_input_silent.store(false, Ordering::Release);
-                        Vec::new()
-                    }
-                };
-                drop(closing);
-                let (slot, ready) = &*handoff;
-                let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
-                if matches!(*slot, StopHandoff::GaveUp) {
-                    drop(slot);
-                    info!("The late stop ended; closing the microphone");
-                    rm.close_after_recording();
-                } else {
-                    *slot = StopHandoff::Done(samples);
-                    ready.notify_one();
-                }
-            });
-        }
+        let capture = self.capture.lock().unwrap().take();
+        let expected = capture.as_ref().map(|c| Arc::clone(&c.microphone));
+        let mirror = capture.map(|c| c.mirror);
+        let given_out = Arc::new(AtomicUsize::new(0));
 
-        let (slot, ready) = &*handoff;
-        let slot = slot.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut slot, _) = ready
-            .wait_timeout_while(slot, limit, |slot| matches!(slot, StopHandoff::Waiting))
-            .unwrap_or_else(|e| e.into_inner());
-        match std::mem::replace(&mut *slot, StopHandoff::GaveUp) {
-            StopHandoff::Done(samples) => (samples, true),
-            _ => {
-                warn!("Stopping the recording took over {limit:?}; transcribing the audio received so far");
-                self.last_input_silent.store(false, Ordering::Release);
-                let samples = mirror
-                    .map(|mirror| {
-                        std::mem::take(&mut *mirror.lock().unwrap_or_else(|e| e.into_inner()))
-                    })
-                    .unwrap_or_default();
-                (samples, false)
-            }
+        let app = self.app_handle.clone();
+        let stop = move || {
+            let rm = app.state::<Arc<AudioRecordingManager>>();
+            let closing = rm.closing.lock().unwrap_or_else(|e| e.into_inner());
+            let samples = match rm.recorder.lock().unwrap().as_ref() {
+                // A device change since the start replaced the microphone and
+                // ended this recording; stopping the new one would end the
+                // next recording instead.
+                Some(microphone)
+                    if expected
+                        .as_ref()
+                        .is_none_or(|e| Arc::ptr_eq(e, &microphone.failed)) =>
+                {
+                    Some(rm.collect_recording(microphone))
+                }
+                Some(_) => {
+                    info!(
+                        "The microphone changed during the recording; using the audio kept so far"
+                    );
+                    None
+                }
+                None => {
+                    error!("Recorder not available");
+                    None
+                }
+            };
+            drop(closing);
+            samples
+        };
+        let app = self.app_handle.clone();
+        let late_given_out = Arc::clone(&given_out);
+        let on_late = move |samples: Option<Vec<f32>>| {
+            let rm = app.state::<Arc<AudioRecordingManager>>();
+            let more = samples.map_or(0, |s| {
+                s.len()
+                    .saturating_sub(late_given_out.load(Ordering::Acquire))
+            });
+            info!(
+                "The late stop ended with {}ms more audio than was transcribed; closing the microphone",
+                more * 1000 / WHISPER_SAMPLE_RATE
+            );
+            rm.close_after_recording();
+        };
+        let give_up = || {
+            warn!("Stopping the recording took over {limit:?}; transcribing the audio kept so far");
+            // A delayed close from an earlier recording would wait on the late
+            // stop while holding the state lock.
+            self.close_generation.fetch_add(1, Ordering::SeqCst);
+            let samples = self.kept_so_far(mirror.as_deref());
+            given_out.store(samples.len(), Ordering::Release);
+            samples
+        };
+
+        match deadline::run_within(limit, stop, give_up, on_late) {
+            Ok(Some(samples)) => (samples, true),
+            Ok(None) => (self.kept_so_far(mirror.as_deref()), true),
+            Err(samples) => (samples, false),
         }
+    }
+
+    /// SpeakBreezy: a recording's kept samples when its own stop can't give
+    /// them, detaching it from the live decode and the overlay.
+    fn kept_so_far(&self, mirror: Option<&CaptureMirror>) -> Vec<f32> {
+        self.last_input_silent.store(false, Ordering::Release);
+        mirror.map(CaptureMirror::detach).unwrap_or_default()
     }
 
     /// In on-demand mode, closes the mic after a recording (lazily if the
@@ -1219,7 +1240,7 @@ impl AudioRecordingManager {
             }
 
             let (ready_tx, receiver) = mpsc::channel();
-            let mirror = CaptureMirror::default();
+            let mirror = Arc::new(CaptureMirror::default());
             let sink = CaptureSink::new(
                 self.lend_vad()?,
                 vad_policy,
@@ -1228,7 +1249,6 @@ impl AudioRecordingManager {
                 ready_tx,
             )
             .with_mirror(Arc::clone(&mirror));
-            *self.capture_mirror.lock().unwrap() = Some(mirror);
 
             let recorder = self.recorder.lock().unwrap();
             let Some(microphone) = recorder.as_ref() else {
@@ -1237,6 +1257,10 @@ impl AudioRecordingManager {
             };
             match microphone.recorder.start(sink) {
                 Ok(()) => {
+                    *self.capture.lock().unwrap() = Some(ActiveCapture {
+                        mirror,
+                        microphone: Arc::clone(&microphone.failed),
+                    });
                     let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
                     *self.is_recording.lock().unwrap() = true;
                     self.set_state(

@@ -96,11 +96,45 @@ pub struct CaptureSink {
     trailing_noise_frames: usize,
     /// SpeakBreezy: a copy of `samples` readable while the recorder still
     /// holds the sink, for when stopping it stalls.
-    mirror: Option<CaptureMirror>,
+    mirror: Option<Arc<CaptureMirror>>,
 }
 
-/// SpeakBreezy: the kept samples so far, shared with the recording's owner.
-pub type CaptureMirror = Arc<Mutex<Vec<f32>>>;
+/// SpeakBreezy: a recording's kept samples so far, shared with its owner.
+#[derive(Default)]
+pub struct CaptureMirror {
+    inner: Mutex<MirrorInner>,
+}
+
+#[derive(Default)]
+struct MirrorInner {
+    samples: Vec<f32>,
+    detached: bool,
+}
+
+impl CaptureMirror {
+    /// The samples so far. From then on the recording, which its owner has
+    /// gone on without, no longer feeds the live decode or the overlay.
+    pub fn detach(&self) -> Vec<f32> {
+        let mut inner = self.lock();
+        inner.detached = true;
+        inner.samples.clone()
+    }
+
+    /// Adds a kept frame; whether the recording still has its owner.
+    fn push(&self, frame: &[f32]) -> bool {
+        let mut inner = self.lock();
+        inner.samples.extend_from_slice(frame);
+        !inner.detached
+    }
+
+    fn attached(&self) -> bool {
+        !self.lock().detached
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, MirrorInner> {
+        self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
 
 /// SpeakBreezy: about how long the speaker had been quiet when the recording
 /// stopped, in detector frames. Kept frames run on for the hangover after the
@@ -159,7 +193,7 @@ impl CaptureSink {
     }
 
     /// SpeakBreezy: also copies every kept frame into `mirror`.
-    pub fn with_mirror(mut self, mirror: CaptureMirror) -> Self {
+    pub fn with_mirror(mut self, mirror: Arc<CaptureMirror>) -> Self {
         self.mirror = Some(mirror);
         self
     }
@@ -167,6 +201,21 @@ impl CaptureSink {
     /// The detector, from a sink that never recorded (its start failed).
     pub fn into_vad(self) -> CaptureVad {
         self.vad
+    }
+
+    /// SpeakBreezy: frames of quiet before now (see [`quiet_frames_at_stop`]),
+    /// once something was kept and when the detector reports its state.
+    fn quiet_frames(&self) -> Option<usize> {
+        if self.policy == VadPolicy::Disabled || self.samples.is_empty() {
+            return None;
+        }
+        let report = self.vad.detector.tail_report()?;
+        Some(quiet_frames_at_stop(
+            report.in_speech,
+            self.vad.hangover_for(self.policy),
+            report.hangover_counter,
+            self.trailing_noise_frames,
+        ))
     }
 
     /// Hands back the recording and the detector. Logs what VAD still held
@@ -186,21 +235,15 @@ impl CaptureSink {
                     report.onset_counter,
                     report.hangover_counter
                 );
-                // SpeakBreezy: how long a pause before the stop would leave
-                // for transcribing ahead of it.
-                if !self.samples.is_empty() {
-                    let quiet = quiet_frames_at_stop(
-                        report.in_speech,
-                        self.vad.hangover_for(self.policy),
-                        report.hangover_counter,
-                        self.trailing_noise_frames,
-                    );
-                    log::info!(
-                        "Quiet for ~{}ms before the recording stopped",
-                        quiet * self.vad.frame_samples() * 1000
-                            / constants::WHISPER_SAMPLE_RATE as usize
-                    );
-                }
+            }
+            // SpeakBreezy: how long a pause before the stop would leave for
+            // transcribing ahead of it.
+            if let Some(quiet) = self.quiet_frames() {
+                log::info!(
+                    "Quiet for ~{}ms before the recording stopped",
+                    quiet * self.vad.frame_samples() * 1000
+                        / constants::WHISPER_SAMPLE_RATE as usize
+                );
             }
         }
         CapturedAudio {
@@ -213,18 +256,15 @@ impl CaptureSink {
 
     fn emit(
         samples: &mut Vec<f32>,
-        mirror: &Option<CaptureMirror>,
+        mirror: &Option<Arc<CaptureMirror>>,
         on_audio: &AudioFrameCallback,
         frame: &[f32],
     ) {
         samples.extend_from_slice(frame);
-        if let Some(mirror) = mirror {
-            mirror
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .extend_from_slice(frame);
+        let attached = mirror.as_ref().is_none_or(|mirror| mirror.push(frame));
+        if attached {
+            on_audio(frame);
         }
-        on_audio(frame);
     }
 }
 
@@ -240,7 +280,9 @@ impl Sink for CaptureSink {
         // Mono by construction: the recorder mixes down or picks one channel.
         let real = &chunk.samples[..chunk.valid_frames];
         if let Some(levels) = self.visualizer.feed(real) {
-            (self.on_levels)(levels);
+            if self.mirror.as_ref().is_none_or(|mirror| mirror.attached()) {
+                (self.on_levels)(levels);
+            }
         }
 
         if self.policy == VadPolicy::Disabled {
