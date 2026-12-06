@@ -61,6 +61,7 @@ import { PasteDelay } from "@/components/settings/debug/PasteDelay";
 import { ReliablePasteToggle } from "@/components/settings/debug/ReliablePaste";
 import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
 import { UPSTREAM_NAME } from "@/speakbreezy/brand";
+import { BulkAdd } from "./BulkAdd";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
 import {
   Band,
@@ -449,6 +450,7 @@ export const RulesPage: React.FC = () => {
       <Section title={t("speakbreezy.settings.rules.other")}>
         <FillerWordRemoval {...row} />
         <CustomWords {...row} />
+        <BulkAdd />
       </Section>
     </Page>
   );

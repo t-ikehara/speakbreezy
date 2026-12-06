@@ -391,6 +391,20 @@ async changeKeepRecordingsSetting(enabled: boolean) : Promise<Result<null, strin
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Adds each line of `text` to the user's vocabulary and, for a line joined
+ * by an arrow, the user's replacement rules (text mode only, so a command
+ * mode macro's spoken form is never rewritten). With `as_hints`, the terms
+ * on lines of their own become `hint=true`.
+ */
+async bulkAddVocabulary(text: string, asHints: boolean) : Promise<Result<BulkAddResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("bulk_add_vocabulary", { text, asHints }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeLazyStreamCloseSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_lazy_stream_close_setting", { enabled }) };
@@ -1200,6 +1214,14 @@ export type AutoUnavailableReason =
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
+ * What adding in bulk did.
+ */
+export type BulkAddResult = { addedTerms: number; addedRules: number; already: number; rejected: RejectedLine[]; 
+/**
+ * Hint words that won't fit the speech model's room, after adding.
+ */
+hintsOverCap: number }
+/**
  * Script applied to Mandarin and Cantonese output. Traditional carries its region
  * (Taiwan vs Hong Kong forms, e.g. 裡/裏) rather than guessing it.
  */
@@ -1425,6 +1447,18 @@ export type RecordingPhase =
 "cancelled"
 export type RecordingRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
 export type RecordingStateEvent = { phase: RecordingPhase }
+/**
+ * A rejected line, for the settings page.
+ */
+export type RejectedLine = { line: number; reason: Rejection }
+/**
+ * Why a line wasn't added.
+ */
+export type Rejection = "tooLong" | "controlCharacter" | "code" | "tooManyWords" | 
+/**
+ * An empty side, more than one arrow, or the same text on both sides.
+ */
+"malformed"
 /**
  * A retired ONNX model found on disk.
  */

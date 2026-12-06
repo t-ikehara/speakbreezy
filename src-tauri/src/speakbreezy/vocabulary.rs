@@ -17,7 +17,7 @@ use super::layer_file::{layer_files, read_cached, report_files, Cache};
 use super::replacements::csv_records;
 use crate::settings::AppSettings;
 
-const USER_FILE: &str = "user/vocabulary.csv";
+pub(crate) const USER_FILE: &str = "user/vocabulary.csv";
 const STANDARD_FILE: &str = "resources/speakbreezy/standard/vocabulary.csv";
 const STANDARD_LABEL: &str = "standard/vocabulary.csv";
 
@@ -234,13 +234,21 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> Vec<Arc<Vec<Term>>> 
     layers
 }
 
+fn hint_words(app: &AppHandle, custom_words: &[String]) -> Vec<String> {
+    let layers = layer_terms(app, custom_words);
+    let slices: Vec<&[Term]> = layers.iter().map(|t| t.as_slice()).collect();
+    select_hints(&merge_layers(&slices), None)
+}
+
+/// How many hint words don't fit Whisper's room, by the estimate.
+pub fn hint_words_past_cap(app: &AppHandle, custom_words: &[String]) -> usize {
+    past_cap(&hint_words(app, custom_words), WHISPER_TOKEN_CAP).len()
+}
+
 /// `settings` with its custom words replaced by the hint words, for one
 /// transcription.
 pub fn with_hint_words(app: &AppHandle, settings: &AppSettings) -> AppSettings {
-    let layers = layer_terms(app, &settings.custom_words);
-    let slices: Vec<&[Term]> = layers.iter().map(|t| t.as_slice()).collect();
-    // No project layer yet (03-roadmap.md, Phase 2).
-    let hints = select_hints(&merge_layers(&slices), None);
+    let hints = hint_words(app, &settings.custom_words);
     let dropped = past_cap(&hints, WHISPER_TOKEN_CAP);
     if dropped.is_empty() {
         info!("Hint words: {}", hints.len());
