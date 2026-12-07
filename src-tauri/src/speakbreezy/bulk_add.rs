@@ -36,29 +36,38 @@ const NAME_SYMBOLS: [char; 5] = ['-', '_', '.', '/', '~'];
 /// Sentence punctuation: a term doesn't end a sentence.
 const SENTENCE_CHARS: [char; 4] = ['。', '、', '！', '？'];
 /// How common API keys and tokens start. Vocabulary goes to the LLM, so a
-/// pasted secret must not join it.
-const SECRET_PREFIXES: [&str; 15] = [
+/// pasted secret must not join it. Only shapes that names don't take are
+/// checked: a random key without one of these starts gets through
+/// (docs/speakbreezy/04-decisions.md).
+const SECRET_PREFIXES: [&str; 22] = [
     "sk-",
     "sk_",
+    "rk_",
     "ghp_",
     "gho_",
     "ghu_",
     "ghs_",
+    "ghr_",
     "github_pat_",
     "glpat-",
     "xox",
     "AKIA",
+    "ASIA",
     "AIza",
+    "GOCSPX-",
     "hf_",
     "npm_",
     "pypi-",
     "SG.",
+    "shpat_",
+    "dop_v1_",
+    "eyJ",
 ];
-/// A secret is at least this long; shorter words with those starts are terms.
+/// A secret is at least this long, and has a digit after its start; shorter
+/// words, or words of letters only (`npm_package_version`), are names.
 const MIN_SECRET_CHARS: usize = 16;
-/// The shortest part of a word, between `-` `_` `.` `~`, that can look random.
-/// Names join short parts (`Whisper-Large-v3-Turbo`); keys are long runs.
-const MIN_RANDOM_PART: usize = 16;
+/// Hex digits this many in a row are a token or a hash, not a name.
+const MIN_HEX_RUN: usize = 32;
 /// What joins a misheard form to the right one. A tab comes from pasting two
 /// spreadsheet columns.
 const JOINS: [&str; 3] = ["→", "->", "\t"];
@@ -116,7 +125,8 @@ pub fn read_line(raw: &str) -> Option<Result<Line, Rejection>> {
 }
 
 /// Characters that show nothing (Unicode format characters: zero-width,
-/// direction marks, the BOM): a term holding one wouldn't match what's said.
+/// direction marks, tags, the BOM): a term holding one wouldn't match what's
+/// said, and tags can hide text from the person reading it.
 fn invisible(c: char) -> bool {
     matches!(
         c,
@@ -128,48 +138,57 @@ fn invisible(c: char) -> bool {
             | '\u{2060}'..='\u{2064}'
             | '\u{2066}'..='\u{206F}'
             | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
-/// `8-4-4-4-12` hex digits, the shape of many API keys.
-fn is_uuid(word: &str) -> bool {
-    let parts: Vec<&str> = word.split('-').collect();
-    parts.len() == 5
-        && parts
-            .iter()
-            .zip([8, 4, 4, 4, 12])
-            .all(|(part, len)| part.len() == len && part.chars().all(|c| c.is_ascii_hexdigit()))
+fn all_hex(text: &str, len: usize) -> bool {
+    text.len() == len && text.chars().all(|c| c.is_ascii_hexdigit())
 }
 
-/// A long run of a key or token: letters with two digits or more, capitals
-/// and small letters about evenly mixed (base64), or hex digits only. Names
-/// and identifiers have few digits and mostly small letters
-/// (`OAuth2AuthorizationCode`).
-fn looks_random(part: &str) -> bool {
-    if part.chars().count() < MIN_RANDOM_PART
-        || !part
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '+' | '='))
-    {
-        return false;
-    }
-    let letters = part.chars().filter(char::is_ascii_alphabetic).count();
-    let digits = part.chars().filter(char::is_ascii_digit).count();
-    let capitals = part.chars().filter(char::is_ascii_uppercase).count();
-    let hex = part.chars().all(|c| c.is_ascii_hexdigit());
-    let even_case = letters > 0 && capitals * 3 >= letters && capitals * 4 <= letters * 3;
-    hex || (letters > 0 && digits >= 2) || even_case
+/// `8-4-4-4-12` hex digits anywhere in the word, the shape of many API keys.
+fn has_uuid(word: &str) -> bool {
+    let parts: Vec<&str> = word.split('-').collect();
+    parts.windows(5).any(|run| {
+        run.iter()
+            .zip([8, 4, 4, 4, 12])
+            .all(|(part, len)| all_hex(part, len))
+    })
+}
+
+/// A password in a URL: `scheme://user:password@host`.
+fn has_url_password(word: &str) -> bool {
+    word.split_once("://").is_some_and(|(_, rest)| {
+        let authority = rest.split('/').next().unwrap_or("");
+        authority
+            .rsplit_once('@')
+            .is_some_and(|(credentials, _)| credentials.contains(':'))
+    })
+}
+
+/// A bot token: digits, a colon, then a long run (`123456789:AAH…`).
+fn is_bot_token(word: &str) -> bool {
+    word.split_once(':').is_some_and(|(id, key)| {
+        (8..=10).contains(&id.len())
+            && id.chars().all(|c| c.is_ascii_digit())
+            && key.len() >= 30
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+    })
 }
 
 fn looks_secret(word: &str) -> bool {
-    let known_start = SECRET_PREFIXES.iter().any(|prefix| {
-        word.chars().count() >= MIN_SECRET_CHARS
-            && word.strip_prefix(prefix).is_some_and(|rest| {
-                // `npm_package_version` is a name, not a token.
-                !rest.chars().all(|c| c.is_ascii_lowercase() || c == '_')
-            })
-    });
-    known_start || is_uuid(word) || word.split(['-', '_', '.', '~']).any(looks_random)
+    let known_start = word.chars().count() >= MIN_SECRET_CHARS
+        && SECRET_PREFIXES.iter().any(|prefix| {
+            word.strip_prefix(prefix)
+                .is_some_and(|rest| rest.chars().any(|c| c.is_ascii_digit()))
+        });
+    let hex_run = word
+        .split(|c: char| !c.is_ascii_hexdigit())
+        .any(|run| run.len() >= MIN_HEX_RUN);
+    known_start || hex_run || has_uuid(word) || has_url_password(word) || is_bot_token(word)
 }
 
 fn too_many_symbols(text: &str) -> bool {
@@ -724,8 +743,21 @@ mod tests {
             "XMLHttpRequestHandler",
             "GitHubActionsWorkflow",
             "npm_package_version",
+            "npm_package_devDependencies_typescript",
             "src/components/SettingsPage",
+            "docs/speakbreezy/02-architecture.md",
+            "db/migrate/20240101120000_create_users.rb",
+            "autoscaling/v2beta2",
+            "Float32BufferAttribute",
+            "ISO8601DateFormatter",
+            "Ed25519PrivateKey",
+            "D3D12CreateDevice",
+            "HTTPSConnectionPool",
+            "NSURLSessionDataTask",
+            "https://example.com/docs",
+            "localhost:3000",
             "sk-learn",
+            "sk-learn-pipeline",
             "AKIA",
         ] {
             assert_eq!(read_line(term), Some(Ok(Line::Term(term.into()))), "{term}");
@@ -749,16 +781,24 @@ mod tests {
             "sk-proj-Ab3dE5gH7jK9mN1pQ3sT",
             "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
             "key AKIAIOSFODNN7EXAMPLE",
-            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
             "0123456789abcdef0123456789abcdef",
             "hf_AbCdEfGhIjKlMnOpQrSt12",
+            "npm_aB3dE5gH7jK9mN1pQ3sT5vW7xY9zA1bC3dE5",
+            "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",
+            "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9",
             "123e4567-e89b-12d3-a456-426614174000",
-            "key-3ax6xnjp29jd6fds4gc373sgvjxteol0",
-            "JBSWY3DPEHPK3PXPJBSWY3DP",
+            "sess-123e4567-e89b-12d3-a456-426614174000",
+            "postgres://admin:S3cr3tP4ss@db.example.com/app",
+            "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw",
         ] {
             assert_eq!(read_line(secret), Some(Err(Rejection::Secret)), "{secret}");
         }
-        for hidden in ["use\u{200B}Auth", "use\u{202E}Auth", "use\u{2066}Auth"] {
+        for hidden in [
+            "use\u{200B}Auth",
+            "use\u{202E}Auth",
+            "use\u{2066}Auth",
+            "use\u{E0041}Auth",
+        ] {
             assert_eq!(
                 read_line(hidden),
                 Some(Err(Rejection::ControlCharacter)),
