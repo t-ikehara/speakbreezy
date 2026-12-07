@@ -138,6 +138,8 @@
 - 試験的機能で、OpenAI 互換の API と Anthropic などを、プロバイダ・モデル・プロンプトの設定で選ぶ〔HD-043 ソース・仮〕
 - 待ち時間の上限は、リトライを含めて 60 秒の決め打ち（actions.rs の `POST_PROCESS_TIMEOUT`、106行目）。設定では変えられない。失敗・空の応答・時間切れのときは、補正なしの文を貼って「補正に失敗」を通知する〔HD-052 ソース・確認済み〕
 - 構造化出力（JSON スキーマ）に対応するプロバイダでは、プロンプトを system に、文字起こしを user に分けて送る。対応しなければ、プロンプトの `${output}` を文字起こしで置き換えて送る〔HD-053 ソース・確認済み〕
+- 組み込みの Anthropic のプロバイダは、構造化出力に対応しない扱い（`settings.rs` の `supports_structured_output: false`）なので、プロンプトの `${output}` を文字起こしで置き換えた1つの文を user として送る（system は使わない）。送るのは `model`・`max_tokens`（4096）・`messages` だけで、`thinking` は送らない（`llm_client.rs` の `send_anthropic_message`。説明には「thinking は頼まない限りオフ」とあるが、Haiku 5.5 は送らないと考える処理が動く。AP-005）。返事は text のブロックだけをつなぎ、thinking などのブロックは捨てる。`stop_reason` が `max_tokens` なら失敗にする。`refusal` は見ていない。ヘッダーは `x-api-key`・`anthropic-version: 2023-06-01` と、`Referer`・`User-Agent`・`X-Title` に「Handy」〔HD-098 ソース・確認済み〕
+- HTTP のクライアントは、つなぐまでの上限 10 秒（`connect_timeout`）だけで、1回の要求の上限はない。全体の上限は actions.rs の 60 秒（HD-052）。考える処理を切る項目（`disable_reasoning`）を付けるのは、プロバイダが `custom` と `openrouter` のときだけ（actions.rs 294行目）〔HD-099 ソース・確認済み〕
 
 ## そのほかの機能
 
