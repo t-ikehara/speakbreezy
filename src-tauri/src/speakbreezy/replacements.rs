@@ -15,7 +15,7 @@ use super::layer_file::{layer_files, read_cached, report_files, Cache};
 use crate::settings::get_settings;
 
 /// Where the user's rules live, under the app data folder.
-const USER_RULES_FILE: &str = "user/replacements.csv";
+pub(crate) const USER_RULES_FILE: &str = "user/replacements.csv";
 
 /// The standard rules bundled with the app, and how the notice names them.
 const STANDARD_RULES_FILE: &str = "resources/speakbreezy/standard/replacements.csv";
@@ -58,6 +58,23 @@ pub struct Rule {
     mode: Mode,
     /// A match inside one of these words is left alone.
     except: Vec<String>,
+}
+
+impl Rule {
+    /// `from` as written.
+    pub fn from(&self) -> &str {
+        &self.key
+    }
+
+    /// `to` as written.
+    pub fn to(&self) -> &str {
+        &self.to
+    }
+
+    /// Whether the rule applies in `mode`.
+    pub fn covers(&self, mode: Mode) -> bool {
+        self.mode.covers(mode)
+    }
 }
 
 /// The rules a file holds, and the 1-based lines that couldn't be read.

@@ -3,6 +3,7 @@
 //! The display name is not here: it is `productName` in `tauri.conf.json`,
 //! read at runtime with `app.package_info().name`.
 
+pub mod bulk_add;
 pub mod deadline;
 pub mod focus;
 pub mod latency;
