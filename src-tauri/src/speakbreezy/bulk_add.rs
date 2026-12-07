@@ -33,8 +33,6 @@ const MAX_SYMBOL_SHARE: f64 = 0.3;
 /// Symbols names and paths are made of (`--dry-run`, `~/.zshrc`,
 /// `__init__.py`): not counted.
 const NAME_SYMBOLS: [char; 5] = ['-', '_', '.', '/', '~'];
-/// Characters that show nothing: a term holding one wouldn't match what's said.
-const INVISIBLE_CHARS: [char; 5] = ['\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{FEFF}'];
 /// Sentence punctuation: a term doesn't end a sentence.
 const SENTENCE_CHARS: [char; 4] = ['。', '、', '！', '？'];
 /// How common API keys and tokens start. Vocabulary goes to the LLM, so a
@@ -58,9 +56,9 @@ const SECRET_PREFIXES: [&str; 15] = [
 ];
 /// A secret is at least this long; shorter words with those starts are terms.
 const MIN_SECRET_CHARS: usize = 16;
-/// A word this long that mixes capitals, small letters and digits, or is all
-/// hex digits, is a key or token without a known start.
-const MIN_RANDOM_CHARS: usize = 20;
+/// The shortest part of a word, between `-` `_` `.` `~`, that can look random.
+/// Names join short parts (`Whisper-Large-v3-Turbo`); keys are long runs.
+const MIN_RANDOM_PART: usize = 16;
 /// What joins a misheard form to the right one. A tab comes from pasting two
 /// spreadsheet columns.
 const JOINS: [&str; 3] = ["→", "->", "\t"];
@@ -117,15 +115,61 @@ pub fn read_line(raw: &str) -> Option<Result<Line, Rejection>> {
     Some(line)
 }
 
+/// Characters that show nothing (Unicode format characters: zero-width,
+/// direction marks, the BOM): a term holding one wouldn't match what's said.
+fn invisible(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FEFF}'
+    )
+}
+
+/// `8-4-4-4-12` hex digits, the shape of many API keys.
+fn is_uuid(word: &str) -> bool {
+    let parts: Vec<&str> = word.split('-').collect();
+    parts.len() == 5
+        && parts
+            .iter()
+            .zip([8, 4, 4, 4, 12])
+            .all(|(part, len)| part.len() == len && part.chars().all(|c| c.is_ascii_hexdigit()))
+}
+
+/// A long run of a key or token: letters with two digits or more, capitals
+/// and small letters about evenly mixed (base64), or hex digits only. Names
+/// and identifiers have few digits and mostly small letters
+/// (`OAuth2AuthorizationCode`).
+fn looks_random(part: &str) -> bool {
+    if part.chars().count() < MIN_RANDOM_PART
+        || !part
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '+' | '='))
+    {
+        return false;
+    }
+    let letters = part.chars().filter(char::is_ascii_alphabetic).count();
+    let digits = part.chars().filter(char::is_ascii_digit).count();
+    let capitals = part.chars().filter(char::is_ascii_uppercase).count();
+    let hex = part.chars().all(|c| c.is_ascii_hexdigit());
+    let even_case = letters > 0 && capitals * 3 >= letters && capitals * 4 <= letters * 3;
+    hex || (letters > 0 && digits >= 2) || even_case
+}
+
 fn looks_secret(word: &str) -> bool {
-    let chars = word.chars().count();
-    let known_start =
-        chars >= MIN_SECRET_CHARS && SECRET_PREFIXES.iter().any(|p| word.starts_with(p));
-    let mixed = word.chars().any(|c| c.is_ascii_uppercase())
-        && word.chars().any(|c| c.is_ascii_lowercase())
-        && word.chars().any(|c| c.is_ascii_digit());
-    let hex = word.chars().all(|c| c.is_ascii_hexdigit());
-    known_start || (chars >= MIN_RANDOM_CHARS && (mixed || hex))
+    let known_start = SECRET_PREFIXES.iter().any(|prefix| {
+        word.chars().count() >= MIN_SECRET_CHARS
+            && word.strip_prefix(prefix).is_some_and(|rest| {
+                // `npm_package_version` is a name, not a token.
+                !rest.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+            })
+    });
+    known_start || is_uuid(word) || word.split(['-', '_', '.', '~']).any(looks_random)
 }
 
 fn too_many_symbols(text: &str) -> bool {
@@ -141,10 +185,7 @@ fn side(raw: &str) -> Result<String, Rejection> {
     let text = raw.trim();
     if text.is_empty() {
         Err(Rejection::Malformed)
-    } else if text
-        .chars()
-        .any(|c| c.is_control() || INVISIBLE_CHARS.contains(&c))
-    {
+    } else if text.chars().any(|c| c.is_control() || invisible(c)) {
         Err(Rejection::ControlCharacter)
     } else if text.chars().count() > MAX_CHARS {
         Err(Rejection::TooLong)
@@ -675,6 +716,15 @@ mod tests {
             "__init__.py",
             "C++/CLI",
             "whisper-large-v3-turbo",
+            "Whisper-Large-v3-Turbo",
+            "Qwen2.5-Coder-32B-Instruct",
+            "Llama-3.1-8B-Instruct",
+            "OAuth2AuthorizationCode",
+            "S3BucketNotification",
+            "XMLHttpRequestHandler",
+            "GitHubActionsWorkflow",
+            "npm_package_version",
+            "src/components/SettingsPage",
             "sk-learn",
             "AKIA",
         ] {
@@ -696,19 +746,25 @@ mod tests {
             assert_eq!(read_line(pattern), Some(Err(Rejection::Code)), "{pattern}");
         }
         for secret in [
-            "sk-abcdefghijklmnopqrstuvwx",
+            "sk-proj-Ab3dE5gH7jK9mN1pQ3sT",
             "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
             "key AKIAIOSFODNN7EXAMPLE",
             "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
             "0123456789abcdef0123456789abcdef",
-            "hf_abcdefghijklmnopqrstuv",
+            "hf_AbCdEfGhIjKlMnOpQrSt12",
+            "123e4567-e89b-12d3-a456-426614174000",
+            "key-3ax6xnjp29jd6fds4gc373sgvjxteol0",
+            "JBSWY3DPEHPK3PXPJBSWY3DP",
         ] {
             assert_eq!(read_line(secret), Some(Err(Rejection::Secret)), "{secret}");
         }
-        assert_eq!(
-            read_line("use\u{200B}Auth"),
-            Some(Err(Rejection::ControlCharacter))
-        );
+        for hidden in ["use\u{200B}Auth", "use\u{202E}Auth", "use\u{2066}Auth"] {
+            assert_eq!(
+                read_line(hidden),
+                Some(Err(Rejection::ControlCharacter)),
+                "{hidden:?}"
+            );
+        }
         assert_eq!(
             read_line("これは長い文です。"),
             Some(Err(Rejection::Sentence))
@@ -950,6 +1006,24 @@ mod tests {
         let plan_word = plan("Tailwind", &set(&[]), &map(&[]));
         let err = add(&vocabulary, &rules, &plan_word, true).unwrap_err();
         assert!(matches!(err, BulkAddError::MissingColumn { ref column, .. } if column == "hint"));
+    }
+
+    #[test]
+    fn rows_added_after_a_stray_quote_on_the_last_line_are_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let existing = "term\nsay \"hi\"\n";
+        let vocabulary = write(&dir, "vocabulary.csv", existing);
+        let rules = dir.path().join("replacements.csv");
+        let plan = plan("useAuth", &set(&[]), &map(&[]));
+        add(&vocabulary, &rules, &plan, false).unwrap();
+        let written = fs::read_to_string(&vocabulary).unwrap();
+        assert_eq!(written, format!("{existing}useAuth\n"));
+        let (terms, skipped) = vocabulary::parse(&written);
+        assert_eq!(skipped.len(), 1, "only the stray quote's own row");
+        assert_eq!(
+            terms.iter().map(|t| t.term.as_str()).collect::<Vec<_>>(),
+            ["useAuth"]
+        );
     }
 
     #[test]
