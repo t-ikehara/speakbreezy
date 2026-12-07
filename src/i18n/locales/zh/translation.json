@@ -1140,8 +1140,8 @@
         "standardDetail": "Rules that come with the app",
         "other": "Other",
         "bulk": {
-          "title": "Add in bulk",
-          "detail": "Paste words and corrections, one per line",
+          "title": "Words and corrections",
+          "detail": "Paste them one per line to add many at once",
           "open": "Add in bulk",
           "dialogTitle": "Add words and corrections in bulk",
           "help": "Write or paste one word per line. For something it mishears, join the misheard text and the right word with an arrow, like ユーズオース → useAuth. Two columns pasted from a spreadsheet work too.",
@@ -1154,19 +1154,34 @@
           "adding": "Adding…",
           "close": "Close",
           "addMore": "Add more",
-          "added": "Added to your files in the app folder: words {{terms}}, corrections {{rules}}.",
-          "already": "Lines already there: {{count}}.",
+          "fixRejected": "Fix the lines left out",
+          "added": "Added words: {{terms}}. Added corrections: {{rules}}.",
+          "addedNothing": "Nothing was added.",
+          "where": "They went into user\\vocabulary.csv and user\\replacements.csv in the app folder. The right word of each correction joins the words too.",
+          "openFolder": "Open folder",
+          "already": "Lines skipped because the word was already there or repeated a line above: {{count}}.",
+          "kept": "Corrections not added because you already correct the same misheard text another way (edit replacements.csv to change it): {{count}}",
           "rejected": "Lines left out: {{count}}",
-          "line": "Line {{line}}: {{reason}}",
+          "lineNumber": "Line {{line}}",
           "reasons": {
-            "tooLong": "longer than 50 characters",
-            "controlCharacter": "has a control character",
-            "code": "looks like code",
-            "tooManyWords": "more than 3 words",
-            "malformed": "needs text on both sides of one arrow, and they must differ"
+            "tooLong": "Longer than 50 characters",
+            "controlCharacter": "Has a control character",
+            "secret": "Looks like an API key or another secret",
+            "code": "Looks like code, or has too many symbols",
+            "sentence": "Looks like a sentence",
+            "tooManyWords": "More than 3 words, split by spaces",
+            "malformed": "Needs text on both sides of one arrow, and they must differ"
           },
-          "overCap": "Some words you always give the speech model won't fit (about {{count}}). The ones at the end are left out.",
-          "failed": "Couldn't add: {{error}}"
+          "overCapTitle": "Some hint words won't fit",
+          "overCap": "About {{count}} of the hint words you chose won't reach the speech model; the ones at the end are left out. To use fewer, clear the hint column in vocabulary.csv or remove words from the word list on this page.",
+          "failedTitle": "Nothing was added",
+          "errors": {
+            "notUtf8": "{{file}} isn't saved as UTF-8. Save it again as UTF-8 in a text editor.",
+            "missingColumn": "The first line of {{file}} has no {{column}} column.",
+            "unclosedQuote": "The last line of {{file}} opens a quote (\") it never closes.",
+            "unreadable": "Couldn't read {{file}} ({{detail}}).",
+            "unwritable": "Couldn't write to {{file}} ({{detail}}). Check that it isn't read-only."
+          }
         }
       },
       "llm": {

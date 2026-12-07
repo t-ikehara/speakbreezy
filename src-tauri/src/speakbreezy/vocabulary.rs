@@ -196,9 +196,9 @@ static STANDARD_MISSING: AtomicBool = AtomicBool::new(false);
 
 static CACHE: Cache<Term> = Lazy::new(Mutex::default);
 
-/// Each layer's terms, highest first. The settings' custom words join the
-/// user's layer as `hint=true`, after its rows.
-fn layer_terms(app: &AppHandle, custom_words: &[String]) -> Vec<Arc<Vec<Term>>> {
+/// Each layer's terms, highest first, and the index of the user's layer. The
+/// settings' custom words join the user's layer as `hint=true`, after its rows.
+fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>, usize) {
     let files = layer_files(
         app,
         USER_FILE,
@@ -224,25 +224,46 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> Vec<Arc<Vec<Term>>> 
             count: None,
         })
     });
-    if let Some(user) = files.iter().position(|f| f.label == USER_FILE) {
-        let mut with_words = layers[user].as_ref().clone();
-        with_words.extend(words);
-        layers[user] = Arc::new(with_words);
-    } else {
-        layers.insert(0, Arc::new(words.collect()));
-    }
-    layers
+    let user = match files.iter().position(|f| f.label == USER_FILE) {
+        Some(user) => {
+            let mut with_words = layers[user].as_ref().clone();
+            with_words.extend(words);
+            layers[user] = Arc::new(with_words);
+            user
+        }
+        None => {
+            layers.insert(0, Arc::new(words.collect()));
+            0
+        }
+    };
+    (layers, user)
+}
+
+fn merged_layers(app: &AppHandle, custom_words: &[String]) -> (Vec<(usize, Term)>, usize) {
+    let (layers, user) = layer_terms(app, custom_words);
+    let slices: Vec<&[Term]> = layers.iter().map(|t| t.as_slice()).collect();
+    (merge_layers(&slices), user)
 }
 
 fn hint_words(app: &AppHandle, custom_words: &[String]) -> Vec<String> {
-    let layers = layer_terms(app, custom_words);
-    let slices: Vec<&[Term]> = layers.iter().map(|t| t.as_slice()).collect();
-    select_hints(&merge_layers(&slices), None)
+    select_hints(&merged_layers(app, custom_words).0, None)
 }
 
-/// How many hint words don't fit Whisper's room, by the estimate.
-pub fn hint_words_past_cap(app: &AppHandle, custom_words: &[String]) -> usize {
-    past_cap(&hint_words(app, custom_words), WHISPER_TOKEN_CAP).len()
+/// The hint words the user chose by hand (`hint=true` in their own layer or a
+/// custom word), in order.
+pub fn manual_hints(merged: &[(usize, Term)], user: usize) -> Vec<String> {
+    merged
+        .iter()
+        .filter(|(layer, t)| *layer == user && t.hint == Some(true))
+        .map(|(_, t)| t.term.clone())
+        .collect()
+}
+
+/// How many of the hint words the user chose by hand don't fit Whisper's
+/// room, by the estimate.
+pub fn manual_hints_past_cap(app: &AppHandle, custom_words: &[String]) -> usize {
+    let (merged, user) = merged_layers(app, custom_words);
+    past_cap(&manual_hints(&merged, user), WHISPER_TOKEN_CAP).len()
 }
 
 /// `settings` with its custom words replaced by the hint words, for one

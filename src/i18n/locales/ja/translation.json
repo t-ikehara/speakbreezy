@@ -1140,8 +1140,8 @@
         "standardDetail": "アプリに付いてくるルール",
         "other": "そのほか",
         "bulk": {
-          "title": "まとめて足す",
-          "detail": "語と聞き間違いの直しを、1行ずつ貼り付けて一度に足します",
+          "title": "語と聞き間違いの直し",
+          "detail": "1行ずつ貼り付けて、語彙と置換ルールに一度に足します",
           "open": "まとめて足す",
           "dialogTitle": "語彙と置換ルールをまとめて足す",
           "help": "1行に1語ずつ書くか、貼り付けてください。聞き間違いの直しは「ユーズオース → useAuth」のように矢印でつなぎます。スプレッドシートの2列を貼り付けても足せます。",
@@ -1154,19 +1154,34 @@
           "adding": "足しています…",
           "close": "閉じる",
           "addMore": "続けて足す",
-          "added": "語を {{terms}} 個、置換ルールを {{rules}} 個、アプリのフォルダーの自分用のファイルに足しました。",
-          "already": "{{count}} 行はすでにありました。",
+          "fixRejected": "はじいた行を直す",
+          "added": "語彙に {{terms}} 語、置換ルールに {{rules}} 個を足しました。",
+          "addedNothing": "何も足していません。",
+          "where": "入れた先は、アプリのフォルダーの user\\vocabulary.csv と user\\replacements.csv です。置換ルールの正しい語も語彙に入ります。",
+          "openFolder": "フォルダーを開く",
+          "already": "{{count}} 行は、もう入っている語か上の行と同じだったので、飛ばしました。",
+          "kept": "{{count}} 行の置換ルールは、同じ聞き間違いの別の直しがすでにあるので足していません。変えるときは replacements.csv を編集してください：",
           "rejected": "{{count}} 行ははじきました：",
-          "line": "{{line}} 行目：{{reason}}",
+          "lineNumber": "{{line}} 行目",
           "reasons": {
             "tooLong": "50 文字を超えています",
             "controlCharacter": "制御文字が入っています",
-            "code": "コードのようです",
-            "tooManyWords": "語が 4 つ以上あります",
+            "secret": "API キーなどの秘密の文字列のようです",
+            "code": "コードか、記号の多い文字列のようです",
+            "sentence": "文のようです",
+            "tooManyWords": "空白で区切ると、語が 4 つ以上あります",
             "malformed": "矢印の両側に、違う文字を1つずつ書いてください"
           },
-          "overCap": "必ずヒント語にする語のうち、約 {{count}} 語が入りきりません。後ろの語から渡りません。",
-          "failed": "足せませんでした：{{error}}"
+          "overCapTitle": "ヒント語が入りきりません",
+          "overCap": "手で決めたヒント語のうち、約 {{count}} 語は音声認識のモデルに渡せません（後ろの語から外れます）。減らすときは、vocabulary.csv の hint 列を空にするか、このページの語彙の一覧から外してください。",
+          "failedTitle": "足せませんでした",
+          "errors": {
+            "notUtf8": "{{file}} が UTF-8 で保存されていません。テキストエディタで UTF-8 にして保存し直してください。",
+            "missingColumn": "{{file}} の1行目に {{column}} の列がありません。",
+            "unclosedQuote": "{{file}} の最後の行で、引用符（\"）が閉じていません。",
+            "unreadable": "{{file}} を読めませんでした（{{detail}}）。",
+            "unwritable": "{{file}} に書き込めませんでした（{{detail}}）。読み取り専用になっていないか確かめてください。"
+          }
         }
       },
       "llm": {

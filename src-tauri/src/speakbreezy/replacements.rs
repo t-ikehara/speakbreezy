@@ -65,6 +65,16 @@ impl Rule {
     pub fn from(&self) -> &str {
         &self.key
     }
+
+    /// `to` as written.
+    pub fn to(&self) -> &str {
+        &self.to
+    }
+
+    /// Whether the rule applies in `mode`.
+    pub fn covers(&self, mode: Mode) -> bool {
+        self.mode.covers(mode)
+    }
 }
 
 /// The rules a file holds, and the 1-based lines that couldn't be read.

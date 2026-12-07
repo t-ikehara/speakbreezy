@@ -393,11 +393,10 @@ async changeKeepRecordingsSetting(enabled: boolean) : Promise<Result<null, strin
 },
 /**
  * Adds each line of `text` to the user's vocabulary and, for a line joined
- * by an arrow, the user's replacement rules (text mode only, so a command
- * mode macro's spoken form is never rewritten). With `as_hints`, the terms
- * on lines of their own become `hint=true`.
+ * by an arrow, the user's replacement rules (text mode only). With
+ * `as_hints`, the terms on lines of their own become `hint=true`.
  */
-async bulkAddVocabulary(text: string, asHints: boolean) : Promise<Result<BulkAddResult, string>> {
+async bulkAddVocabulary(text: string, asHints: boolean) : Promise<Result<BulkAddResult, BulkAddError>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("bulk_add_vocabulary", { text, asHints }) };
 } catch (e) {
@@ -1214,11 +1213,33 @@ export type AutoUnavailableReason =
 export type AvailableAccelerators = { transcribe: string[]; gpu_devices: GpuDeviceOption[] }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 /**
+ * Why nothing was added. The settings page words it.
+ */
+export type BulkAddError = 
+/**
+ * The file isn't UTF-8 (saved by Excel as Shift-JIS, say).
+ */
+{ kind: "notUtf8"; file: string } | 
+/**
+ * The file's header has no `column`.
+ */
+{ kind: "missingColumn"; file: string; column: string } | 
+/**
+ * The file's last row opens a quote it never closes, so appended rows
+ * would be read as part of it.
+ */
+{ kind: "unclosedQuote"; file: string } | { kind: "unreadable"; file: string; detail: string } | { kind: "unwritable"; file: string; detail: string }
+/**
  * What adding in bulk did.
  */
-export type BulkAddResult = { addedTerms: number; addedRules: number; already: number; rejected: RejectedLine[]; 
+export type BulkAddResult = { addedTerms: number; addedRules: number; already: number; 
 /**
- * Hint words that won't fit the speech model's room, after adding.
+ * Lines whose rule wasn't added, as the user corrects that form already.
+ */
+keptRules: number[]; rejected: RejectedLine[]; 
+/**
+ * Hint words the user chose by hand that won't fit the speech model's
+ * room, after adding.
  */
 hintsOverCap: number }
 /**
@@ -1454,7 +1475,7 @@ export type RejectedLine = { line: number; reason: Rejection }
 /**
  * Why a line wasn't added.
  */
-export type Rejection = "tooLong" | "controlCharacter" | "code" | "tooManyWords" | 
+export type Rejection = "tooLong" | "controlCharacter" | "secret" | "code" | "sentence" | "tooManyWords" | 
 /**
  * An empty side, more than one arrow, or the same text on both sides.
  */
