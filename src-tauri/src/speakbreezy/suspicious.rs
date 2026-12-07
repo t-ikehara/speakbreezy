@@ -164,19 +164,23 @@ fn english_words(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Whether a word is written as an ordinary word: all small, Capitalized, or
-/// all capitals.
-fn ordinary_case(word: &str) -> bool {
+/// Whether a word is written as an ordinary word: all small or all capitals,
+/// or Capitalized when it opens the dictation. Inside a Japanese sentence a
+/// capital start marks a name, which the vocabulary spells (`Any` for `any`).
+fn ordinary_case(word: &str, opens: bool) -> bool {
     let mut letters = word.chars().filter(char::is_ascii_alphabetic);
     let Some(first) = letters.next() else {
         return true;
     };
     let rest: Vec<char> = letters.collect();
-    rest.iter().all(char::is_ascii_lowercase)
+    let small_rest = rest.iter().all(char::is_ascii_lowercase);
+    (first.is_ascii_lowercase() && small_rest)
         || (first.is_ascii_uppercase() && rest.iter().all(char::is_ascii_uppercase))
+        || (opens && small_rest)
 }
 
 fn english_suspects(text: &str, known: &Known, found: &mut Vec<Suspect>) {
+    let opening = text.trim_start();
     for word in english_words(text) {
         if known.exact.contains(word) {
             continue;
@@ -187,7 +191,8 @@ fn english_suspects(text: &str, known: &Known, found: &mut Vec<Suspect>) {
         // A word with a joiner is a file, path or name: only the user's terms
         // vouch for it, not its parts (`feature.com.login`).
         let joined = word.contains(WORD_JOINERS);
-        let ordinary = !joined && ENGLISH.contains(&lower) && ordinary_case(word);
+        let opens = opening.starts_with(word);
+        let ordinary = !joined && ENGLISH.contains(&lower) && ordinary_case(word, opens);
         if wrong_case || !ordinary {
             found.push(Suspect {
                 word: word.to_string(),
@@ -285,6 +290,12 @@ mod tests {
         assert_eq!(words("Postgres を入れる", &terms), vec!["Postgres"]);
         // An ordinary word in an odd case.
         assert_eq!(words("tHe server", &terms), vec!["tHe"]);
+        // Capitalized inside a sentence: a name the vocabulary would spell.
+        assert_eq!(
+            words("型付きに置き換えて Any を使わない", &terms),
+            vec!["Any"]
+        );
+        assert!(words("Server の設定", &terms).is_empty());
     }
 
     #[test]

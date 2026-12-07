@@ -1186,7 +1186,7 @@
       },
       "llm": {
         "sends": "送るもの",
-        "sendsText": "文字起こしの文",
+        "sendsText": "文字起こしの文（怪しい語が残った回だけ）",
         "sendsPrompt": "補正の指示（プロンプト）",
         "toggle": "LLM で文を整える",
         "experimentalTag": "試験中",
@@ -1195,7 +1195,15 @@
         "keepsAudio": "音声",
         "keepsFiles": "コード、ファイルの中身（補正の指示に自分で書いた分は送ります）",
         "keepsTarget": "貼り先に書いてある文字",
-        "failNote": "補正が失敗しても（キーが違う、時間切れ）、補正なしの文は貼れています。そのため失敗ではなく警告として知らせます。"
+        "failNote": "補正が失敗しても（キーが違う、時間切れ）、補正なしの文は貼れています。そのため失敗ではなく警告として知らせます。",
+        "correctTitle": "聞き間違えた用語を LLM で直す",
+        "correctDetail": "怪しいカタカナや英字が残った回だけ送り、用語の書き方だけを直します。句読点や言い回しは話したままです。モデル：Claude Haiku 5.5。",
+        "keyTitle": "Anthropic の API キー",
+        "keyDetail": "この PC のアプリの設定にだけ保存します。消すと送らなくなります。",
+        "noKey": "キーが入っていないので、今は送りません。console.anthropic.com で作って、ここに貼ってください。",
+        "keyPlaceholder": "sk-ant-…",
+        "sendsTerms": "語彙の語の一覧",
+        "upstreamTitle": "本家の後処理（試験中）"
       },
       "paste": {
         "how": "貼る方法",

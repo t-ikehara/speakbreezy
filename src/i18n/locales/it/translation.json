@@ -1186,7 +1186,7 @@
       },
       "llm": {
         "sends": "Sent",
-        "sendsText": "The transcribed text",
+        "sendsText": "The transcript, only when a word looks misheard",
         "sendsPrompt": "The correction instructions (prompt)",
         "toggle": "Polish the text with an LLM",
         "experimentalTag": "Experimental",
@@ -1195,7 +1195,15 @@
         "keepsAudio": "Audio",
         "keepsFiles": "Code and file contents (except what you write into the instructions)",
         "keepsTarget": "Text in the target field",
-        "failNote": "If correction fails (wrong key, timeout), the uncorrected text is still pasted, so it shows as a warning, not a failure."
+        "failNote": "If correction fails (wrong key, timeout), the uncorrected text is still pasted, so it shows as a warning, not a failure.",
+        "correctTitle": "Fix misheard terms with an LLM",
+        "correctDetail": "Sent only when unusual katakana or English words are left, and only the way terms are written is fixed. Punctuation and wording stay as spoken. Model: Claude Haiku 5.5.",
+        "keyTitle": "Anthropic API key",
+        "keyDetail": "Saved only in this app's settings on this PC. Clear it to stop sending.",
+        "noKey": "No key yet, so nothing is sent. Make one at console.anthropic.com and paste it here.",
+        "keyPlaceholder": "sk-ant-…",
+        "sendsTerms": "Your vocabulary words",
+        "upstreamTitle": "Upstream post-processing (experimental)"
       },
       "paste": {
         "how": "How to paste",

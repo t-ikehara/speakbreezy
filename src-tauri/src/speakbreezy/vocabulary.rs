@@ -250,6 +250,15 @@ fn merged_layers(app: &AppHandle, custom_words: &[String]) -> (Vec<(usize, Term)
     (merge_layers(&slices), user)
 }
 
+/// Every term of every layer, with the custom words: the LLM's glossary.
+pub fn all_terms(app: &AppHandle, custom_words: &[String]) -> Vec<String> {
+    merged_layers(app, custom_words)
+        .0
+        .into_iter()
+        .map(|(_, t)| t.term)
+        .collect()
+}
+
 fn hint_words(app: &AppHandle, custom_words: &[String]) -> Vec<String> {
     select_hints(&merged_layers(app, custom_words).0, None)
 }

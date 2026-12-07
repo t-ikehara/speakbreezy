@@ -850,15 +850,44 @@ impl ShortcutAction for TranscribeAction {
                                     &transcription,
                                 );
 
-                            if post_process {
+                            // SpeakBreezy: the text mode key asks the LLM to fix
+                            // misheard terms (U-16); upstream's post-processing
+                            // key keeps its own path.
+                            let llm_request = if post_process {
+                                Err(crate::speakbreezy::llm::Outcome::Off)
+                            } else {
+                                crate::speakbreezy::llm::request_for(&ah, &transcription)
+                            };
+                            if post_process || llm_request.is_ok() {
                                 if use_streaming_overlay {
                                     tm.emit_stream_working(StreamWorkKind::Polishing);
                                 } else {
                                     show_processing_overlay(&ah);
                                 }
                             }
-                            let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                            let (corrected, llm_outcome) = match llm_request {
+                                Err(outcome) => (transcription.clone(), outcome),
+                                Ok(request) => {
+                                    let Some(result) = complete_unless_cancelled(
+                                        crate::speakbreezy::llm::send(
+                                            &request.config,
+                                            &request.terms,
+                                            &transcription,
+                                        ),
+                                        || rm.was_cancelled_since(cancel_generation),
+                                    )
+                                    .await
+                                    else {
+                                        debug!("Transcription operation cancelled during LLM correction");
+                                        utils::hide_recording_overlay(&ah);
+                                        set_tray_state(&ah, TrayIconState::Idle);
+                                        return;
+                                    };
+                                    result
+                                }
+                            };
+                            let Some(mut processed) = complete_unless_cancelled(
+                                process_transcription_output(&ah, &corrected, post_process),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await
@@ -868,6 +897,16 @@ impl ShortcutAction for TranscribeAction {
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
                             };
+                            let llm_corrected = matches!(
+                                llm_outcome,
+                                crate::speakbreezy::llm::Outcome::Corrected(_)
+                            );
+                            if llm_corrected {
+                                processed.post_processed_text = Some(corrected.clone());
+                            }
+                            if llm_outcome.should_notify() {
+                                processed.post_process_failed = true;
+                            }
 
                             if rm.was_cancelled_since(cancel_generation) {
                                 debug!("Transcription operation cancelled before paste");
@@ -886,7 +925,7 @@ impl ShortcutAction for TranscribeAction {
                                 if let Err(err) = hm.save_entry(
                                     file_name.unwrap_or_default(),
                                     transcription,
-                                    post_process,
+                                    post_process || llm_corrected,
                                     processed.post_processed_text.clone(),
                                     processed.post_process_prompt.clone(),
                                     language,

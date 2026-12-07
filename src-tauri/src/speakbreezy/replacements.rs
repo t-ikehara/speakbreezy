@@ -383,6 +383,18 @@ pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
     finish(replaced, filler_removal)
 }
 
+/// What the text-mode rules of every layer write: words the user wants
+/// written that way. A regex rule's `to` may hold `$1`, so it is left out.
+pub fn text_rule_targets(app: &AppHandle) -> Vec<String> {
+    let layers = layer_rules(app);
+    let slices: Vec<&[Rule]> = layers.iter().map(|rules| rules.as_slice()).collect();
+    merge_layers(&slices)
+        .into_iter()
+        .filter(|rule| rule.literal && rule.covers(Mode::Text) && !rule.to.trim().is_empty())
+        .map(|rule| rule.to)
+        .collect()
+}
+
 /// Filler removal, then nothing at all if removing fillers left only
 /// punctuation and spaces. A rule's own output (`/`, `→`) is kept.
 fn finish(text: String, filler_removal: bool) -> String {
