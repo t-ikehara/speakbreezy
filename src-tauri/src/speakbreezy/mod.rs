@@ -4,6 +4,7 @@
 //! read at runtime with `app.package_info().name`.
 
 pub mod bulk_add;
+pub mod correction;
 pub mod deadline;
 pub mod focus;
 pub mod latency;
@@ -12,6 +13,7 @@ pub mod overlay;
 pub mod recordings;
 pub mod regress;
 pub mod replacements;
+pub mod suspicious;
 pub mod target;
 pub mod vocabulary;
 
