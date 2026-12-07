@@ -196,6 +196,18 @@ static STANDARD_MISSING: AtomicBool = AtomicBool::new(false);
 
 static CACHE: Cache<Term> = Lazy::new(Mutex::default);
 
+/// The settings' custom words as terms of the user's layer, `hint=true`.
+pub fn custom_word_terms(custom_words: &[String]) -> impl Iterator<Item = Term> + '_ {
+    custom_words.iter().filter_map(|w| {
+        let term = w.trim();
+        (!term.is_empty()).then(|| Term {
+            term: term.to_string(),
+            hint: Some(true),
+            count: None,
+        })
+    })
+}
+
 /// Each layer's terms, highest first, and the index of the user's layer. The
 /// settings' custom words join the user's layer as `hint=true`, after its rows.
 fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>, usize) {
@@ -216,14 +228,7 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>
         })
         .collect();
     report_files(app, &results);
-    let words = custom_words.iter().filter_map(|w| {
-        let term = w.trim();
-        (!term.is_empty()).then(|| Term {
-            term: term.to_string(),
-            hint: Some(true),
-            count: None,
-        })
-    });
+    let words = custom_word_terms(custom_words);
     let user = match files.iter().position(|f| f.label == USER_FILE) {
         Some(user) => {
             let mut with_words = layers[user].as_ref().clone();

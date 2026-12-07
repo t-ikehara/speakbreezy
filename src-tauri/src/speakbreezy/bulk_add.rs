@@ -30,11 +30,16 @@ const CODE_CHARS: [char; 10] = ['{', '}', '(', ')', ';', '<', '>', '=', '`', '"'
 /// term (`C++`, `@tauri-apps/api`).
 const MAX_SYMBOLS: usize = 2;
 const MAX_SYMBOL_SHARE: f64 = 0.3;
+/// Symbols names and paths are made of (`--dry-run`, `~/.zshrc`,
+/// `__init__.py`): not counted.
+const NAME_SYMBOLS: [char; 5] = ['-', '_', '.', '/', '~'];
+/// Characters that show nothing: a term holding one wouldn't match what's said.
+const INVISIBLE_CHARS: [char; 5] = ['\u{200B}', '\u{200C}', '\u{200D}', '\u{2060}', '\u{FEFF}'];
 /// Sentence punctuation: a term doesn't end a sentence.
 const SENTENCE_CHARS: [char; 4] = ['。', '、', '！', '？'];
 /// How common API keys and tokens start. Vocabulary goes to the LLM, so a
 /// pasted secret must not join it.
-const SECRET_PREFIXES: [&str; 12] = [
+const SECRET_PREFIXES: [&str; 15] = [
     "sk-",
     "sk_",
     "ghp_",
@@ -43,13 +48,19 @@ const SECRET_PREFIXES: [&str; 12] = [
     "ghs_",
     "github_pat_",
     "glpat-",
-    "xoxb-",
-    "xoxp-",
+    "xox",
     "AKIA",
     "AIza",
+    "hf_",
+    "npm_",
+    "pypi-",
+    "SG.",
 ];
 /// A secret is at least this long; shorter words with those starts are terms.
 const MIN_SECRET_CHARS: usize = 16;
+/// A word this long that mixes capitals, small letters and digits, or is all
+/// hex digits, is a key or token without a known start.
+const MIN_RANDOM_CHARS: usize = 20;
 /// What joins a misheard form to the right one. A tab comes from pasting two
 /// spreadsheet columns.
 const JOINS: [&str; 3] = ["→", "->", "\t"];
@@ -107,12 +118,22 @@ pub fn read_line(raw: &str) -> Option<Result<Line, Rejection>> {
 }
 
 fn looks_secret(word: &str) -> bool {
-    word.chars().count() >= MIN_SECRET_CHARS && SECRET_PREFIXES.iter().any(|p| word.starts_with(p))
+    let chars = word.chars().count();
+    let known_start =
+        chars >= MIN_SECRET_CHARS && SECRET_PREFIXES.iter().any(|p| word.starts_with(p));
+    let mixed = word.chars().any(|c| c.is_ascii_uppercase())
+        && word.chars().any(|c| c.is_ascii_lowercase())
+        && word.chars().any(|c| c.is_ascii_digit());
+    let hex = word.chars().all(|c| c.is_ascii_hexdigit());
+    known_start || (chars >= MIN_RANDOM_CHARS && (mixed || hex))
 }
 
 fn too_many_symbols(text: &str) -> bool {
     let chars = text.chars().filter(|c| !c.is_whitespace()).count();
-    let symbols = text.chars().filter(char::is_ascii_punctuation).count();
+    let symbols = text
+        .chars()
+        .filter(|c| c.is_ascii_punctuation() && !NAME_SYMBOLS.contains(c))
+        .count();
     symbols > MAX_SYMBOLS && symbols as f64 > chars as f64 * MAX_SYMBOL_SHARE
 }
 
@@ -120,7 +141,10 @@ fn side(raw: &str) -> Result<String, Rejection> {
     let text = raw.trim();
     if text.is_empty() {
         Err(Rejection::Malformed)
-    } else if text.chars().any(char::is_control) {
+    } else if text
+        .chars()
+        .any(|c| c.is_control() || INVISIBLE_CHARS.contains(&c))
+    {
         Err(Rejection::ControlCharacter)
     } else if text.chars().count() > MAX_CHARS {
         Err(Rejection::TooLong)
@@ -154,18 +178,28 @@ pub struct Plan {
 
 /// Plans a paste. `rules` maps each misheard form the user already corrects
 /// in text mode to its right form: their own row wins over a pasted one. A
-/// term or rule repeated in the paste is added once.
+/// term or rule repeated in the paste is added once. A term that is the right
+/// side of a rule anywhere in the paste counts as one, whatever the order.
 pub fn plan(input: &str, terms: &HashSet<String>, rules: &HashMap<String, String>) -> Plan {
+    let lines: Vec<Option<Result<Line, Rejection>>> = input.lines().map(read_line).collect();
+    let right_sides: HashSet<&str> = lines
+        .iter()
+        .filter_map(|line| match line {
+            Some(Ok(Line::Rule { to, .. })) => Some(to.as_str()),
+            _ => None,
+        })
+        .collect();
     let mut terms = terms.clone();
     let mut rules = rules.clone();
     let mut plan = Plan::default();
-    for (i, raw) in input.lines().enumerate() {
-        match read_line(raw) {
+    for (i, line) in lines.iter().cloned().enumerate() {
+        match line {
             None => {}
             Some(Err(why)) => plan.rejected.push((i + 1, why)),
             Some(Ok(Line::Term(term))) => {
                 if terms.insert(term.clone()) {
-                    plan.terms.push((term, false));
+                    let from_rule = right_sides.contains(term.as_str());
+                    plan.terms.push((term, from_rule));
                 } else {
                     plan.already += 1;
                 }
@@ -297,10 +331,38 @@ fn read_text(path: &Path) -> Result<String, BulkAddError> {
     }
 }
 
+/// Whether the text ends inside a quoted field (RFC 4180), so rows appended
+/// after it would be read as part of that field. A stray quote elsewhere
+/// breaks only its own row.
+fn ends_inside_quote(content: &str) -> bool {
+    let content = content.strip_prefix('\u{feff}').unwrap_or(content);
+    let mut quoted = false;
+    let mut field_start = true;
+    let mut chars = content.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            if c == '"' {
+                if chars.peek() == Some(&'"') {
+                    chars.next();
+                } else {
+                    quoted = false;
+                }
+            }
+        } else if matches!(c, ',' | '\n' | '\r') {
+            field_start = true;
+            continue;
+        } else if c == '"' && field_start {
+            quoted = true;
+        }
+        field_start = false;
+    }
+    quoted
+}
+
 /// Reads how a file lays out its rows. A missing or blank file gets
 /// `header`. Fails when the file can't be read as UTF-8, its header lacks one
-/// of `required`, or its last row leaves a quote open, so nothing is appended
-/// that it would read wrong.
+/// of `required`, or it ends inside a quote, so nothing is appended that it
+/// would read wrong.
 fn target(path: &Path, header: &[&str], required: &[&str]) -> Result<Target, BulkAddError> {
     let content = read_text(path)?;
     let newline = if content.contains("\r\n") {
@@ -308,11 +370,10 @@ fn target(path: &Path, header: &[&str], required: &[&str]) -> Result<Target, Bul
     } else {
         "\n"
     };
-    let records = csv_records(&content);
-    if matches!(records.last(), Some((_, None))) {
+    if ends_inside_quote(&content) {
         return Err(BulkAddError::UnclosedQuote { file: shown(path) });
     }
-    let first = records
+    let first = csv_records(&content)
         .into_iter()
         .find(|(_, fields)| !matches!(fields, Some(f) if f.iter().all(|v| v.trim().is_empty())));
     let Some((_, fields)) = first else {
@@ -387,36 +448,37 @@ fn unwritable(path: &Path) -> impl Fn(std::io::Error) -> BulkAddError + '_ {
     }
 }
 
-/// Works out and opens where `rows` go; nothing when there are none, so a
-/// file the paste doesn't touch is never read or checked.
-fn prepare(
+/// What goes at the end of `path` for `rows`; nothing when there are none,
+/// so a file the paste doesn't touch is never read or checked.
+fn stage(
     path: &Path,
     header: &[&str],
     required: &[&str],
     rows: &[Row],
-) -> Result<Option<Pending>, BulkAddError> {
+) -> Result<Option<(PathBuf, String)>, BulkAddError> {
     if rows.is_empty() {
         return Ok(None);
     }
     let target = target(path, header, required)?;
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(unwritable(path))?;
-    }
-    let file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .map_err(unwritable(path))?;
-    Ok(Some(Pending {
-        path: path.to_path_buf(),
-        file,
-        text: render(&target, rows),
-    }))
+    Ok(Some((path.to_path_buf(), render(&target, rows))))
 }
 
-/// Appends to each file. Every file is opened first, so one that can't be
-/// written (read-only, say) stops the add before anything is written.
-fn write_all(pending: Vec<Pending>) -> Result<(), BulkAddError> {
+/// Appends to each file. Every file is checked, then opened, before any is
+/// written, so one that can't be (read-only, say) stops the add with
+/// nothing written.
+fn write_all(staged: Vec<(PathBuf, String)>) -> Result<(), BulkAddError> {
+    let mut pending = Vec::new();
+    for (path, text) in staged {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).map_err(unwritable(&path))?;
+        }
+        let file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(unwritable(&path))?;
+        pending.push(Pending { path, file, text });
+    }
     for Pending {
         path,
         mut file,
@@ -441,19 +503,31 @@ fn add(
     if term_rows.iter().any(|row| row.contains(&("hint", "true"))) {
         required_terms.push("hint");
     }
-    let rules = prepare(
+    let rules = stage(
         rules_path,
         &RULES_HEADER,
         &["from", "to", "mode"],
         &rule_rows,
     )?;
-    let terms = prepare(
+    let terms = stage(
         vocabulary_path,
         &VOCABULARY_HEADER,
         &required_terms,
         &term_rows,
     )?;
     write_all(rules.into_iter().chain(terms).collect())
+}
+
+/// The terms the user has: their vocabulary file's and the settings' custom
+/// words.
+fn known_terms(vocabulary: &str, custom_words: &[String]) -> HashSet<String> {
+    let mut terms: HashSet<String> = vocabulary::parse(vocabulary)
+        .0
+        .into_iter()
+        .map(|t| t.term)
+        .collect();
+    terms.extend(vocabulary::custom_word_terms(custom_words).map(|t| t.term));
+    terms
 }
 
 /// The misheard forms the user's rules correct in text mode, and to what.
@@ -516,12 +590,7 @@ pub fn bulk_add_vocabulary(
     let rules_path = resolve(USER_RULES_FILE)?;
 
     let custom_words = get_settings(&app).custom_words;
-    let mut terms: HashSet<String> = vocabulary::parse(&read_text(&vocabulary_path)?)
-        .0
-        .into_iter()
-        .map(|t| t.term)
-        .collect();
-    terms.extend(custom_words.iter().map(|w| w.trim().to_string()));
+    let terms = known_terms(&read_text(&vocabulary_path)?, &custom_words);
     let rules = if has_rule_lines(&text) {
         text_rules(&read_text(&rules_path)?)
     } else {
@@ -601,6 +670,11 @@ mod tests {
             "C#",
             "@tauri-apps/api",
             "--force",
+            "--dry-run",
+            "~/.zshrc",
+            "__init__.py",
+            "C++/CLI",
+            "whisper-large-v3-turbo",
             "sk-learn",
             "AKIA",
         ] {
@@ -613,7 +687,7 @@ mod tests {
         let long = "あ".repeat(MAX_CHARS + 1);
         assert_eq!(read_line(&long), Some(Err(Rejection::TooLong)));
         assert_eq!(
-            read_line(&"a".repeat(MAX_CHARS)).map(|r| r.is_ok()),
+            read_line(&"x".repeat(MAX_CHARS)).map(|r| r.is_ok()),
             Some(true)
         );
         assert_eq!(read_line("fn main() {"), Some(Err(Rejection::Code)));
@@ -625,9 +699,16 @@ mod tests {
             "sk-abcdefghijklmnopqrstuvwx",
             "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
             "key AKIAIOSFODNN7EXAMPLE",
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "0123456789abcdef0123456789abcdef",
+            "hf_abcdefghijklmnopqrstuv",
         ] {
             assert_eq!(read_line(secret), Some(Err(Rejection::Secret)), "{secret}");
         }
+        assert_eq!(
+            read_line("use\u{200B}Auth"),
+            Some(Err(Rejection::ControlCharacter))
+        );
         assert_eq!(
             read_line("これは長い文です。"),
             Some(Err(Rejection::Sentence))
@@ -727,16 +808,49 @@ mod tests {
     }
 
     #[test]
-    fn manual_hints_leave_out_the_standard_layer() {
+    fn a_rules_right_side_is_never_a_hint_whatever_the_order() {
+        for input in ["useAuth\nユーズ → useAuth", "ユーズ → useAuth\nuseAuth"] {
+            let plan = plan(input, &set(&[]), &map(&[]));
+            assert_eq!(
+                term_rows(&plan, true),
+                vec![vec![("term", "useAuth"), ("hint", "")]],
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn custom_words_count_as_terms_the_user_has() {
+        let custom = vec![" Tailwind ".to_string(), "  ".to_string()];
+        let terms = known_terms("term\nuseAuth\n", &custom);
+        assert_eq!(terms, set(&["useAuth", "Tailwind"]));
+        let plan = plan("Tailwind\nuseAuth\nVite", &terms, &map(&[]));
+        assert_eq!(plan.terms, vec![("Vite".to_string(), false)]);
+        assert_eq!(plan.already, 2);
+    }
+
+    #[test]
+    fn manual_hints_are_the_users_and_custom_words_not_the_standard_layer() {
         let term = |term: &str, hint: Option<bool>| Term {
             term: term.into(),
             hint,
             count: None,
         };
-        let user = vec![term("useAuth", Some(true)), term("Tailwind", None)];
+        let mut user = vec![term("useAuth", Some(true)), term("Tailwind", None)];
+        user.extend(vocabulary::custom_word_terms(&["Vite".to_string()]));
         let standard = vec![term("GitHub", Some(true))];
         let merged = merge_layers(&[&user, &standard]);
-        assert_eq!(manual_hints(&merged, 0), vec!["useAuth"]);
+        assert_eq!(manual_hints(&merged, 0), vec!["useAuth", "Vite"]);
+    }
+
+    #[test]
+    fn only_a_quote_left_open_at_the_end_stops_appending() {
+        assert!(ends_inside_quote("term\n\"broken\n"));
+        assert!(ends_inside_quote("\u{feff}\"a,\nb"));
+        assert!(!ends_inside_quote("term\nsay \"hi\"\n"));
+        assert!(!ends_inside_quote("term\n\"a\"x\n"));
+        assert!(!ends_inside_quote("term\n\"a, \"\"b\"\"\"\n"));
+        assert!(!ends_inside_quote(""));
     }
 
     fn write(dir: &tempfile::TempDir, name: &str, content: &str) -> PathBuf {
@@ -836,6 +950,19 @@ mod tests {
         let plan_word = plan("Tailwind", &set(&[]), &map(&[]));
         let err = add(&vocabulary, &rules, &plan_word, true).unwrap_err();
         assert!(matches!(err, BulkAddError::MissingColumn { ref column, .. } if column == "hint"));
+    }
+
+    #[test]
+    fn a_file_that_fails_its_check_stops_the_add_before_any_file_is_touched() {
+        let dir = tempfile::tempdir().unwrap();
+        let vocabulary = write(&dir, "vocabulary.csv", "note\nx\n");
+        let rules = dir.path().join("user").join("replacements.csv");
+        let plan = plan("ユーズ → useAuth", &set(&[]), &map(&[]));
+        let err = add(&vocabulary, &rules, &plan, false).unwrap_err();
+        assert!(matches!(err, BulkAddError::MissingColumn { ref column, .. } if column == "term"));
+        assert!(!rules.exists());
+        assert!(!rules.parent().unwrap().exists());
+        assert_eq!(fs::read_to_string(&vocabulary).unwrap(), "note\nx\n");
     }
 
     #[test]
