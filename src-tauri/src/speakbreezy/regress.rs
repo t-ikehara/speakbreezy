@@ -191,7 +191,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
                 eprintln!("error: --llm needs the Anthropic API key in the app's LLM settings");
                 return 2;
             };
-            Some(llm::config(app, key))
+            Some(llm::config(key))
         };
         Some((config, llm::terms(app)))
     } else {

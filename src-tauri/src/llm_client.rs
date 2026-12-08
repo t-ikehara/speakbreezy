@@ -1,6 +1,6 @@
 use crate::settings::{PostProcessApiFormat, PostProcessProvider};
 use log::{debug, error, info};
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, REFERER, USER_AGENT};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -185,15 +185,15 @@ fn build_headers(provider: &PostProcessProvider, api_key: &str) -> Result<Header
 
     // Common headers
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    headers.insert(
-        REFERER,
-        HeaderValue::from_static("https://github.com/cjpais/Handy"),
-    );
-    headers.insert(
-        USER_AGENT,
-        HeaderValue::from_static("Handy/1.0 (+https://github.com/cjpais/Handy)"),
-    );
-    headers.insert("X-Title", HeaderValue::from_static("Handy"));
+    // SpeakBreezy: introduces itself by its own name, and sends no Referer
+    // (upstream's pointed at its repository). A name a header can't carry
+    // is left out rather than failing the request.
+    if let Ok(value) = HeaderValue::from_str(crate::speakbreezy::brand::user_agent()) {
+        headers.insert(USER_AGENT, value);
+    }
+    if let Ok(value) = HeaderValue::from_str(crate::speakbreezy::brand::name()) {
+        headers.insert("X-Title", value);
+    }
 
     // Provider-specific auth headers
     if !api_key.is_empty() {
@@ -965,6 +965,22 @@ mod tests {
             build_headers(&provider("custom", "http://localhost:11434/v1"), "key").unwrap();
         assert_eq!(headers[AUTHORIZATION], "Bearer key");
         assert!(headers.get("x-api-key").is_none());
+    }
+
+    #[test]
+    fn headers_carry_this_apps_name_not_upstreams() {
+        let headers =
+            build_headers(&provider("custom", "http://localhost:11434/v1"), "key").unwrap();
+        let name = crate::speakbreezy::brand::name();
+        assert_eq!(headers["X-Title"], name);
+        assert!(headers[USER_AGENT]
+            .to_str()
+            .unwrap()
+            .starts_with(&format!("{name}/")));
+        assert!(headers.get(reqwest::header::REFERER).is_none());
+        for (_, value) in headers.iter() {
+            assert!(!value.to_str().unwrap_or("").contains("Handy"));
+        }
     }
 
     #[test]

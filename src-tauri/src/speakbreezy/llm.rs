@@ -65,14 +65,13 @@ fn api_key(settings: &settings::AppSettings) -> Option<String> {
         .filter(|key| !key.is_empty())
 }
 
-pub fn config(app: &AppHandle, api_key: String) -> Config {
-    let info = app.package_info();
+pub fn config(api_key: String) -> Config {
     Config {
         base_url: BASE_URL.to_string(),
         api_key,
         model: MODEL.to_string(),
         timeout: TIMEOUT,
-        user_agent: format!("{}/{}", info.name, info.version),
+        user_agent: super::brand::user_agent().to_string(),
     }
 }
 
@@ -120,7 +119,7 @@ pub fn request_for(app: &AppHandle, text: &str) -> Result<Request, Outcome> {
     let terms = terms(app);
     should_send(&terms, text, false)?;
     Ok(Request {
-        config: config(app, key),
+        config: config(key),
         terms,
     })
 }
