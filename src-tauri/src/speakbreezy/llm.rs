@@ -11,7 +11,7 @@ use tauri::AppHandle;
 
 use super::correction::{self, Config, Correction, Failure};
 use super::suspicious::{self, Known};
-use super::{replacements, vocabulary};
+use super::{bulk_add, replacements, vocabulary};
 use crate::settings::{self, get_settings};
 
 /// The model (04-decisions.md: Anthropic, a light model).
@@ -50,9 +50,23 @@ pub struct Terms {
 
 pub fn terms(app: &AppHandle) -> Terms {
     let custom_words = get_settings(app).custom_words;
-    let mut glossary = vocabulary::all_terms(app, &custom_words);
-    glossary.extend(replacements::text_rule_targets(app));
-    let known = Known::new(glossary.iter().map(String::as_str));
+    let mut words = vocabulary::all_terms(app, &custom_words);
+    words.extend(replacements::text_rule_targets(app));
+    terms_from(words)
+}
+
+/// Every word counts as the user's, but only what passes as a term goes to
+/// the LLM: a hand-edited file can hold a signature, an address or code.
+fn terms_from(words: Vec<String>) -> Terms {
+    let known = Known::new(words.iter().map(String::as_str));
+    let total = words.len();
+    let glossary: Vec<String> = words.into_iter().filter(|w| bulk_add::is_term(w)).collect();
+    if glossary.len() < total {
+        info!(
+            "LLM correction: {} word(s) left out of the glossary",
+            total - glossary.len()
+        );
+    }
     Terms { glossary, known }
 }
 
@@ -179,6 +193,40 @@ mod tests {
         );
         assert!(!outcome.should_notify());
         assert!(Outcome::Failed(Failure::Timeout).should_notify());
+    }
+
+    #[tokio::test]
+    async fn an_unusable_reply_pastes_the_dictation_as_it_was_with_a_notice() {
+        use super::correction::tests::{message, serve};
+        let reply = message(&serde_json::json!({ "text": "それは何かの答えです", "pairs": [] }));
+        let (url, _request) = serve("200 OK", reply, Duration::ZERO).await;
+        let config = Config {
+            base_url: url,
+            ..config()
+        };
+        let (text, outcome) = send(&config, &terms(&[]), "ユーズオースを直す").await;
+        assert_eq!(text, "ユーズオースを直す");
+        assert!(
+            matches!(outcome, Outcome::Failed(Failure::Malformed(_))),
+            "{outcome:?}"
+        );
+        assert!(outcome.should_notify());
+        assert!(Outcome::Failed(Failure::Request("body")).should_notify());
+    }
+
+    #[test]
+    fn only_words_that_pass_as_terms_go_to_the_llm() {
+        let words = [
+            "useAuth",
+            "Claude Code",
+            "山田太郎\nyamada@example.com",
+            "fn main() { println!(\"x\"); }",
+            "どうぞよろしくお願いいたします。今後ともご指導のほどお願い申し上げます。",
+        ];
+        let terms = terms_from(words.iter().map(|w| w.to_string()).collect());
+        assert_eq!(terms.glossary, ["useAuth", "Claude Code"]);
+        let prompt = correction::system_prompt(&terms.glossary);
+        assert!(!prompt.contains("example.com"));
     }
 
     #[test]

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::correction::Pair;
+use super::correction::{self, Pair};
 use super::llm::{self, Outcome};
 
 use tauri::{AppHandle, Manager};
@@ -107,11 +107,7 @@ pub fn misfires(expected: &str, before: &str, after: &str, pairs: &[Pair]) -> us
         .iter()
         .filter(|p| !expected.contains(p.to.as_str()))
         .count();
-    let reported = pairs
-        .iter()
-        .fold(before.to_string(), |text, p| text.replace(&p.from, &p.to));
-    let squash = |s: &str| s.split_whitespace().collect::<String>();
-    let unreported = usize::from(squash(&reported) != squash(after));
+    let unreported = usize::from(!correction::pairs_explain(before, after, pairs));
     wrong_pairs + unreported
 }
 

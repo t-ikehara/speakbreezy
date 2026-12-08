@@ -34,7 +34,7 @@ const INSTRUCTIONS: &str = "\
 返す形：text に直したあとの文の全体を、pairs に直した語の組を入れます。from は直す前の文にそのままある語、to は直したあとの語、context_free は、その聞き取りを文脈によらずいつもその語に直してよいなら true です。直していなければ pairs は空にします。";
 
 /// Where and how to ask.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     /// Up to `/v1`, e.g. `https://api.anthropic.com/v1`.
     pub base_url: String,
@@ -42,6 +42,19 @@ pub struct Config {
     pub model: String,
     pub timeout: Duration,
     pub user_agent: String,
+}
+
+/// Leaves the key out, so printing a config can't leak it.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("base_url", &self.base_url)
+            .field("api_key", &"<hidden>")
+            .field("model", &self.model)
+            .field("timeout", &self.timeout)
+            .field("user_agent", &self.user_agent)
+            .finish()
+    }
 }
 
 /// One term the LLM changed.
@@ -68,13 +81,17 @@ pub enum Failure {
     Timeout,
     /// Couldn't reach the API (offline, DNS, TLS).
     Network(String),
+    /// Reached it, but the request couldn't be made or the reply was cut
+    /// short (e.g. a key that can't go in a header).
+    Request(&'static str),
     /// The API answered with an error status (bad key, no credit, overload).
     Status(u16),
     /// The model declined (spike AP-008).
     Refused,
     /// The reply was cut off at `MAX_TOKENS`.
     Truncated,
-    /// The reply wasn't the fixed shape, or changed more than terms.
+    /// The reply wasn't the fixed shape, added a control character, or
+    /// changed more than the pairs it reported.
     Malformed(&'static str),
 }
 
@@ -182,6 +199,24 @@ fn one_line_and_short(text: &str) -> bool {
     text.chars().count() <= MAX_PAIR_CHARS && !text.chars().any(char::is_control)
 }
 
+/// Line breaks of any kind and other control characters.
+fn controls(text: &str) -> usize {
+    text.chars()
+        .filter(|&c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+        .count()
+}
+
+/// Whether `pairs` applied to `before` give `after`, spaces aside: the
+/// reply changed nothing it didn't report (U-22).
+pub fn pairs_explain(before: &str, after: &str, pairs: &[Pair]) -> bool {
+    let reported = pairs
+        .iter()
+        .filter(|p| !p.from.is_empty())
+        .fold(before.to_string(), |text, p| text.replace(&p.from, &p.to));
+    let squash = |s: &str| s.split_whitespace().collect::<String>();
+    squash(&reported) == squash(after)
+}
+
 /// Reads a Messages API reply into a correction of `original`.
 pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
     let message: Message =
@@ -214,15 +249,18 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
     if text.is_empty() {
         return Err(Failure::Malformed("empty text"));
     }
-    // A line break would split what goes to a terminal; the dictation had none.
-    let breaks = |s: &str| s.chars().filter(|c| matches!(c, '\n' | '\r')).count();
-    if breaks(&text) > breaks(original) {
-        return Err(Failure::Malformed("added a line break"));
+    // A line break or escape would act in a terminal or an editor; the
+    // dictation had none.
+    if controls(&text) > controls(original) {
+        return Err(Failure::Malformed("added a control character"));
     }
     // Fixing terms doesn't double a sentence; a reply this long answered it.
     let (before, after) = (original.chars().count(), text.chars().count());
     if after > before * 2 + 20 {
         return Err(Failure::Malformed("much longer than the dictation"));
+    }
+    if !pairs_explain(original, &text, &reply.pairs) {
+        return Err(Failure::Malformed("changed more than its pairs"));
     }
     let pairs = reply
         .pairs
@@ -293,26 +331,27 @@ fn request_failure(error: &reqwest::Error) -> Failure {
     if error.is_timeout() {
         warn!("LLM correction timed out");
         Failure::Timeout
+    } else if error.is_connect() {
+        warn!("LLM correction failed to connect");
+        Failure::Network("connect".to_string())
     } else {
-        let kind = if error.is_connect() {
-            "connect"
-        } else if error.is_decode() || error.is_body() {
+        let kind = if error.is_decode() || error.is_body() {
             "body"
         } else {
             "request"
         };
-        warn!("LLM correction failed to {kind}");
-        Failure::Network(kind.to_string())
+        warn!("LLM correction failed: {kind}");
+        Failure::Request(kind)
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::sync::oneshot;
 
-    fn message(reply: &Value) -> String {
+    pub(crate) fn message(reply: &Value) -> String {
         json!({
             "type": "message",
             "role": "assistant",
@@ -419,6 +458,54 @@ mod tests {
             read_reply("<html>", original),
             Err(Failure::Malformed(_))
         ));
+        // Escapes and Unicode line breaks act like Enter in some windows.
+        for text in [
+            "テストを\u{1b}[201~直す",
+            "テストを\u{2028}直す",
+            "テストを\u{85}直す",
+        ] {
+            let body = message(&json!({ "text": text, "pairs": [] }));
+            assert_eq!(
+                read_reply(&body, original),
+                Err(Failure::Malformed("added a control character")),
+                "{text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_reply_that_changed_more_than_its_pairs_is_not_used() {
+        let original = "ユーズオースのテスト、直す";
+        // Punctuation changed, which no pair reports (U-22).
+        let body = message(&json!({
+            "text": "useAuthのテストを直す",
+            "pairs": [{ "from": "ユーズオース", "to": "useAuth", "context_free": true }]
+        }));
+        assert_eq!(
+            read_reply(&body, original),
+            Err(Failure::Malformed("changed more than its pairs"))
+        );
+        // A short dictation answered rather than corrected.
+        let body = message(&json!({ "text": "それはテストです", "pairs": [] }));
+        assert_eq!(
+            read_reply(&body, "これ何？"),
+            Err(Failure::Malformed("changed more than its pairs"))
+        );
+        // Spaces around a fixed term don't count as a change.
+        let body = message(&json!({
+            "text": "useAuth のテスト、直す",
+            "pairs": [{ "from": "ユーズオース", "to": "useAuth", "context_free": true }]
+        }));
+        assert_eq!(
+            read_reply(&body, original).unwrap().text,
+            "useAuth のテスト、直す"
+        );
+    }
+
+    #[test]
+    fn printing_a_config_hides_the_key() {
+        let printed = format!("{:?}", config("https://example.com".into(), Duration::ZERO));
+        assert!(!printed.contains("test-key"), "{printed}");
     }
 
     #[test]
@@ -435,7 +522,7 @@ mod tests {
     }
 
     /// Serves one HTTP response after `delay`, and hands back the request.
-    async fn serve(
+    pub(crate) async fn serve(
         status: &'static str,
         body: String,
         delay: Duration,
@@ -528,5 +615,13 @@ mod tests {
         drop(listener);
         let result = correct(&config(url, Duration::from_secs(5)), &[], "x").await;
         assert!(matches!(result, Err(Failure::Network(_))), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn a_key_that_cant_go_in_a_header_is_a_request_failure() {
+        let mut bad = config("http://127.0.0.1:9".into(), Duration::from_secs(5));
+        bad.api_key = "key\nwith a break".into();
+        let result = correct(&bad, &[], "x").await;
+        assert_eq!(result, Err(Failure::Request("request")));
     }
 }

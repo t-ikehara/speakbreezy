@@ -221,6 +221,12 @@ fn side(raw: &str) -> Result<String, Rejection> {
     }
 }
 
+/// Whether `text` passes as a term: what a paste would take. LLM correction
+/// sends only such terms from the user's files, which can be edited by hand.
+pub fn is_term(text: &str) -> bool {
+    side(text).is_ok()
+}
+
 /// What a paste adds, given what's already in the user's files.
 #[derive(Debug, Default, PartialEq)]
 pub struct Plan {
