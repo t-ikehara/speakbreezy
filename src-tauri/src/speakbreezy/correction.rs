@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use log::{debug, info, warn};
+use log::{info, warn};
 use once_cell::sync::Lazy;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -168,6 +168,8 @@ struct Usage {
     output_tokens: u64,
     #[serde(default)]
     cache_read_input_tokens: u64,
+    #[serde(default)]
+    cache_creation_input_tokens: u64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -190,9 +192,12 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
         _ => {}
     }
     if let Some(usage) = &message.usage {
-        debug!(
-            "LLM correction tokens: {} in ({} from cache), {} out",
-            usage.input_tokens, usage.cache_read_input_tokens, usage.output_tokens
+        info!(
+            "LLM correction tokens: {} in, {} cache read, {} cache write, {} out",
+            usage.input_tokens,
+            usage.cache_read_input_tokens,
+            usage.cache_creation_input_tokens,
+            usage.output_tokens
         );
     }
     let json: String = message
