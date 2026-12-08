@@ -56,7 +56,8 @@ pub fn terms(app: &AppHandle) -> Terms {
 }
 
 /// Every word counts as the user's, but only what passes as a term goes to
-/// the LLM: a hand-edited file can hold a signature, an address or code.
+/// the LLM: a hand-edited file can hold code, a key or a sentence, which the
+/// rules for adding in bulk turn away.
 fn terms_from(words: Vec<String>) -> Terms {
     let known = Known::new(words.iter().map(String::as_str));
     let total = words.len();

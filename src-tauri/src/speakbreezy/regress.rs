@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::correction::{self, Pair};
+use super::correction::Pair;
 use super::llm::{self, Outcome};
 
 use tauri::{AppHandle, Manager};
@@ -99,16 +99,14 @@ fn read_recording(path: &Path) -> Result<Vec<f32>, String> {
     crate::audio_toolkit::read_wav_samples(path).map_err(|e| e.to_string())
 }
 
-/// The LLM's misfires on one case: each pair it reports whose right side the
-/// expected text doesn't have, plus one when it changed anything it didn't
-/// report (the reported pairs applied to `before` don't give `after`).
-pub fn misfires(expected: &str, before: &str, after: &str, pairs: &[Pair]) -> usize {
-    let wrong_pairs = pairs
+/// The LLM's misfires on one case: each applied pair whose right side the
+/// expected text doesn't have. Only applied pairs reach the paste, so nothing
+/// else it changed can misfire.
+pub fn misfires(expected: &str, pairs: &[Pair]) -> usize {
+    pairs
         .iter()
-        .filter(|p| !expected.contains(p.to.as_str()))
-        .count();
-    let unreported = usize::from(!correction::pairs_explain(before, after, pairs));
-    wrong_pairs + unreported
+        .filter(|p| !expected.contains(p.to.trim()))
+        .count()
 }
 
 /// What the LLM did with one case.
@@ -250,7 +248,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
                                 Outcome::Corrected(c) => LlmRow {
                                     status: "sent".into(),
                                     waited,
-                                    misfires: misfires(&case.text, &text, &after, &c.pairs),
+                                    misfires: misfires(&case.text, &c.pairs),
                                 },
                                 Outcome::Failed(why) => LlmRow {
                                     status: format!("failed: {why:?}"),
@@ -423,37 +421,16 @@ mod tests {
 
     #[test]
     fn a_term_fixed_as_expected_is_no_misfire() {
-        let expected = "useAuth のテストを直す";
-        let before = "ユーズオースのテストを直す";
-        let after = "useAuth のテストを直す";
-        assert_eq!(
-            misfires(expected, before, after, &[pair("ユーズオース", "useAuth ")]),
-            0
-        );
+        let expected = "useAuthのテストを直す";
+        assert_eq!(misfires(expected, &[pair("ユーズオース", "useAuth")]), 0);
         // Spaces around a fixed word don't count.
-        assert_eq!(
-            misfires(expected, before, after, &[pair("ユーズオース", "useAuth")]),
-            0
-        );
+        assert_eq!(misfires(expected, &[pair("ユーズオース", "useAuth ")]), 0);
     }
 
     #[test]
     fn an_ordinary_word_turned_english_is_a_misfire() {
         let expected = "テストが終わったら、レビューをお願いします。";
-        let before = expected;
-        let after = "test が終わったら、レビューをお願いします。";
-        assert_eq!(
-            misfires(expected, before, after, &[pair("テスト", "test")]),
-            1
-        );
-    }
-
-    #[test]
-    fn a_change_the_llm_did_not_report_is_a_misfire() {
-        let expected = "資料のフォーマットが崩れているので、あとで直します。";
-        let after = "資料の format が崩れているので、後で直します。";
-        assert_eq!(misfires(expected, expected, after, &[]), 1);
-        assert_eq!(misfires(expected, expected, expected, &[]), 0);
+        assert_eq!(misfires(expected, &[pair("テスト", "test")]), 1);
     }
 
     #[test]

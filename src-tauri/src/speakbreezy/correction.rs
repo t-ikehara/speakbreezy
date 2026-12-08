@@ -71,7 +71,7 @@ pub struct Pair {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Correction {
     pub text: String,
-    /// Only pairs found as written on both sides, short and on one line.
+    /// The term pairs that made `text` from what was said.
     pub pairs: Vec<Pair>,
 }
 
@@ -214,30 +214,107 @@ fn added_unsafe_char(text: &str, original: &str) -> bool {
 /// Sentence punctuation: a pair holding it changed more than a term (U-22).
 const SENTENCE_MARKS: [char; 6] = ['、', '。', '！', '？', '!', '?'];
 
+fn hiragana(c: char) -> bool {
+    ('\u{3041}'..='\u{309F}').contains(&c)
+}
+
+/// What is left of `from` and `to` once the characters they share at the
+/// start and the end are taken off: 「片付き」→「型付き」 is 「片」→「型」.
+fn changed_parts<'a>(from: &'a str, to: &'a str) -> (&'a str, &'a str) {
+    let start: usize = from
+        .chars()
+        .zip(to.chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len_utf8())
+        .sum();
+    let (from, to) = (&from[start..], &to[start..]);
+    let end: usize = from
+        .chars()
+        .rev()
+        .zip(to.chars().rev())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len_utf8())
+        .sum();
+    (&from[..from.len() - end], &to[..to.len() - end])
+}
+
 /// A pair that only changes a term: short, on one line, no sentence marks,
-/// nothing that acts in a terminal.
+/// nothing that acts in a terminal; it doesn't only delete, and it doesn't
+/// swap kana for kana (「テストを」→「テストが」 changes the sentence, U-22).
 fn term_pair(pair: &Pair) -> bool {
     let term = |s: &str| {
         one_line_and_short(s) && !s.contains(SENTENCE_MARKS) && !s.chars().any(unsafe_char)
     };
-    !pair.from.trim().is_empty() && pair.from != pair.to && term(&pair.from) && term(&pair.to)
+    if pair.from.trim().is_empty() || pair.to.trim().is_empty() || pair.from == pair.to {
+        return false;
+    }
+    if !term(&pair.from) || !term(&pair.to) {
+        return false;
+    }
+    let (from, to) = changed_parts(&pair.from, &pair.to);
+    let deletes = to.trim().is_empty() && !from.trim().is_empty();
+    let kana_for_kana = from.chars().any(hiragana) && to.chars().any(hiragana);
+    !deletes && !kana_for_kana
 }
 
-/// `pairs` applied to `before`, longest `from` first so a short pair can't
-/// break a longer one.
-fn apply(before: &str, pairs: &[Pair]) -> String {
-    let mut ordered: Vec<&Pair> = pairs.iter().filter(|p| !p.from.is_empty()).collect();
-    ordered.sort_by_key(|p| std::cmp::Reverse(p.from.chars().count()));
-    ordered
-        .into_iter()
-        .fold(before.to_string(), |text, p| text.replace(&p.from, &p.to))
+/// Katakana and ASCII letters and digits run on into one word, so a `from`
+/// isn't matched inside such a run (「ビュー」 in 「レビュー」).
+fn word_kind(c: char) -> Option<u8> {
+    if ('\u{30A1}'..='\u{30FA}').contains(&c) || c == 'ー' {
+        Some(1)
+    } else if c.is_ascii_alphanumeric() {
+        Some(2)
+    } else {
+        None
+    }
 }
 
-/// Whether `pairs` applied to `before` give `after`, spaces aside: the
-/// reply changed nothing it didn't report.
-pub fn pairs_explain(before: &str, after: &str, pairs: &[Pair]) -> bool {
-    let squash = |s: &str| s.split_whitespace().collect::<String>();
-    squash(&apply(before, pairs)) == squash(after)
+fn same_word(a: Option<char>, b: Option<char>) -> bool {
+    match (a.and_then(word_kind), b.and_then(word_kind)) {
+        (Some(x), Some(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// `pairs` applied to `before` in one pass over it: at each place the
+/// longest `from` that starts and ends on a word's edge is replaced, and what
+/// a pair put in is never matched again. Returns the text and which pairs
+/// were used.
+fn apply(before: &str, pairs: &[Pair]) -> (String, Vec<bool>) {
+    let mut order: Vec<usize> = (0..pairs.len())
+        .filter(|&i| !pairs[i].from.is_empty())
+        .collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(pairs[i].from.chars().count()));
+    let mut used = vec![false; pairs.len()];
+    let mut text = String::with_capacity(before.len());
+    let mut previous: Option<char> = None;
+    let mut rest = before;
+    while let Some(next) = rest.chars().next() {
+        let hit = order.iter().copied().find(|&i| {
+            let from = pairs[i].from.as_str();
+            rest.starts_with(from)
+                && !same_word(previous, from.chars().next())
+                && !same_word(from.chars().last(), rest[from.len()..].chars().next())
+        });
+        match hit {
+            Some(i) => {
+                text.push_str(&pairs[i].to);
+                used[i] = true;
+                previous = pairs[i].from.chars().last();
+                rest = &rest[pairs[i].from.len()..];
+            }
+            None => {
+                text.push(next);
+                previous = Some(next);
+                rest = &rest[next.len_utf8()..];
+            }
+        }
+    }
+    (text, used)
+}
+
+fn squash(s: &str) -> String {
+    s.split_whitespace().collect()
 }
 
 /// Reads a Messages API reply into a correction of `original`.
@@ -279,13 +356,20 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
     }
     // Only the term pairs are applied, here, to what was said: whatever else
     // the reply changed, reported or not, never reaches the paste (U-22).
+    // A pair whose `to` isn't in the reply's own text wasn't what it did.
+    let replied_squashed = squash(replied);
     let pairs: Vec<Pair> = reply
         .pairs
         .into_iter()
-        .filter(|p| term_pair(p) && original.contains(&p.from))
+        .filter(|p| term_pair(p) && replied_squashed.contains(&squash(&p.to)))
         .collect();
-    let text = apply(original, &pairs);
-    if !pairs_explain(original, replied, &pairs) {
+    let (text, used) = apply(original, &pairs);
+    let pairs: Vec<Pair> = pairs
+        .into_iter()
+        .zip(used)
+        .filter_map(|(p, used)| used.then_some(p))
+        .collect();
+    if squash(&text) != replied_squashed {
         info!("LLM correction: the reply changed more than its term pairs; only the pairs were applied");
     }
     // Belt and braces: term pairs can't add one.
@@ -532,6 +616,63 @@ pub(crate) mod tests {
             read_reply(&body, "テストを\n直す").unwrap().text,
             "テストを\n直す"
         );
+    }
+
+    fn pair(from: &str, to: &str) -> Pair {
+        Pair {
+            from: from.into(),
+            to: to.into(),
+            context_free: false,
+        }
+    }
+
+    #[test]
+    fn a_pair_is_applied_only_to_a_whole_word_and_only_once() {
+        let pairs = [pair("ビュー", "View"), pair("UI", "UX")];
+        // Not inside a longer katakana or ASCII word.
+        let (text, used) = apply("レビューとUIKitとビュー", &pairs);
+        assert_eq!(text, "レビューとUIKitとView");
+        assert_eq!(used, [true, false]);
+        // What one pair put in isn't matched by another.
+        let chain = [pair("ギット", "Git"), pair("Git", "GitHub")];
+        assert_eq!(apply("ギットとGit", &chain).0, "GitとGitHub");
+        // A pair that ends in kana or kanji still meets its neighbours.
+        assert_eq!(
+            apply("ユーズオースを直す", &[pair("ユーズオースを", "useAuthを")]).0,
+            "useAuthを直す"
+        );
+    }
+
+    #[test]
+    fn a_pair_that_changes_more_than_a_term_is_not_a_term_pair() {
+        for (from, to) in [
+            ("テストを", "テストが"),
+            ("これ何", "それはテストです"),
+            ("フォルダの", "の"),
+            ("ユーズオース", ""),
+            ("ユーズオース", " "),
+        ] {
+            assert!(!term_pair(&pair(from, to)), "{from} → {to}");
+        }
+        for (from, to) in [
+            ("片付き", "型付き"),
+            ("ユーズオースを", "useAuthを"),
+            ("ぎっと", "git"),
+            ("Hook", "hook"),
+        ] {
+            assert!(term_pair(&pair(from, to)), "{from} → {to}");
+        }
+    }
+
+    #[test]
+    fn a_pair_the_reply_text_does_not_show_is_not_applied() {
+        let body = message(&json!({
+            "text": "ユーズオースを直す",
+            "pairs": [{ "from": "ユーズオース", "to": "useAuth", "context_free": true }]
+        }));
+        let correction = read_reply(&body, "ユーズオースを直す").unwrap();
+        assert_eq!(correction.text, "ユーズオースを直す");
+        assert!(correction.pairs.is_empty());
     }
 
     #[test]
