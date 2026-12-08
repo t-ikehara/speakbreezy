@@ -474,6 +474,7 @@ export const LlmPage: React.FC = () => {
   );
   return (
     <Page title={t("speakbreezy.settings.nav.llm")}>
+      <NoticeBand code="LlmCorrectionFailed" />
       <NoticeBand code="PostProcessFailed" />
       <Section>
         <LlmCorrection />
@@ -506,6 +507,7 @@ export const LlmPage: React.FC = () => {
           </div>
         </div>
       </Section>
+      <Note>{t("speakbreezy.settings.llm.failNote")}</Note>
       {/* Upstream's post-processing (its own key, prompts and providers) stays
           behind the experimental switch: the text mode key doesn't use it (U-16). */}
       {(experimental || enabled) && (
@@ -520,7 +522,6 @@ export const LlmPage: React.FC = () => {
           )}
         </div>
       )}
-      <Note>{t("speakbreezy.settings.llm.failNote")}</Note>
     </Page>
   );
 };

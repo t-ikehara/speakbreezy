@@ -639,7 +639,9 @@ const TaskbarScreen: React.FC<{
 }> = ({ models, atLogin, onAtLogin, onBack, onDone }) => {
   const { t } = useTranslation();
   const { getSetting } = useSettings();
-  const llmOn = getSetting("post_process_enabled") ?? false;
+  // LLM correction sends nothing until the Anthropic key is set.
+  const llmOn =
+    (getSetting("post_process_api_keys")?.anthropic ?? "").trim() !== "";
   return (
     <Screen
       step="taskbar"

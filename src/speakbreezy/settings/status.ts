@@ -40,6 +40,7 @@ const NOTICE_STATUS: [NoticeCode, StatusKind][] = [
   ["ModelLoadFailed", "modelFailed"],
   ["NoMicrophone", "noMic"],
   ["MicPermissionDenied", "micDenied"],
+  ["LlmCorrectionFailed", "llmFailed"],
   ["PostProcessFailed", "llmFailed"],
   ["ReplacementsSkipped", "rulesSkipped"],
 ];

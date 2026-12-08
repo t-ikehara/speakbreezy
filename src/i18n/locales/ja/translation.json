@@ -965,7 +965,9 @@
     "pasteTargetChangedTitle": "貼らずにコピーしました",
     "pasteTargetChanged": "録音を始めたあとにウィンドウが変わったので、貼りませんでした。文字はクリップボードにあります。いつもの貼り付けの操作で貼れます。",
     "fileTranscriptionFailedTitle": "ファイルの文字起こしに失敗しました",
-    "transcriptionFailedTitle": "文字起こしに失敗しました"
+    "transcriptionFailedTitle": "文字起こしに失敗しました",
+    "llmCorrectionFailedTitle": "LLM 補正なしで貼りました",
+    "llmCorrectionFailed": "LLM 補正が使える返事を返さなかったため、補正なしの文を貼りました。キーが違う・クレジットが切れたときは、設定の LLM 補正で直せます。"
   },
   "notices": {
     "errorOne": "エラー {{n}} 件",
@@ -1185,7 +1187,7 @@
         }
       },
       "llm": {
-        "sends": "送るもの",
+        "sends": "Anthropic（Claude Haiku 5.5）に送るもの",
         "sendsText": "文字起こしの文（怪しい語が残った回だけ）",
         "sendsPrompt": "補正の指示（プロンプト）",
         "toggle": "LLM で文を整える",
@@ -1193,17 +1195,19 @@
         "experimental": "作っている途中です。アプリ ＞ 開発 で試験中の機能をオンにすると試せます。",
         "keeps": "送らないもの",
         "keepsAudio": "音声",
-        "keepsFiles": "コード、ファイルの中身（補正の指示に自分で書いた分は送ります）",
+        "keepsFiles": "コード、ファイルの中身",
         "keepsTarget": "貼り先に書いてある文字",
-        "failNote": "補正が失敗しても（キーが違う、時間切れ）、補正なしの文は貼れています。そのため失敗ではなく警告として知らせます。",
+        "failNote": "補正できなかったとき（キーが違う、時間切れなど）も、補正なしの文を貼り、このページの上に警告を出します。",
         "correctTitle": "聞き間違えた用語を LLM で直す",
-        "correctDetail": "怪しいカタカナや英字が残った回だけ送り、用語の書き方だけを直します。句読点や言い回しは話したままです。モデル：Claude Haiku 5.5。",
+        "correctDetail": "怪しいカタカナや英字が残った回だけ送り、用語の書き方だけを直します。句読点や言い回しは話したままです。",
         "keyTitle": "Anthropic の API キー",
-        "keyDetail": "この PC のアプリの設定にだけ保存します。消すと送らなくなります。",
-        "noKey": "キーが入っていないので、今は送りません。console.anthropic.com で作って、ここに貼ってください。",
+        "keyDetail": "この PC のアプリの設定にだけ保存します。",
+        "noKey": "キーが入っていないので、オンでも送っていません。console.anthropic.com で作って、ここに貼ってください。",
         "keyPlaceholder": "sk-ant-…",
         "sendsTerms": "語彙の語の一覧",
-        "upstreamTitle": "本家の後処理（試験中）"
+        "upstreamTitle": "本家の後処理（試験中）",
+        "keySaved": "保存しました。",
+        "keyNotSaved": "保存できませんでした。もう一度入れてください。"
       },
       "paste": {
         "how": "貼る方法",
@@ -1220,8 +1224,8 @@
         "oneLine": "ターミナルには1行で貼ります",
         "oneLineDetail": "例外：VS Code の統合ターミナルは、エディタと見分けられないので1行の対象外です",
         "audio": "音声はこの PC の外に出しません。標準では保存もしません",
-        "llm": "LLM 補正に送るのは、文字起こしの文と補正の指示だけです",
-        "llmDetail": "LLM 補正は標準ではオフです。",
+        "llm": "LLM 補正に送るのは、文字起こしの文、語彙の語、補正の指示だけです",
+        "llmDetail": "怪しい語が残った回だけ送ります。API キーを入れるまでは送りません。",
         "llmLink": "LLM 補正を見る"
       },
       "history": {
@@ -1267,8 +1271,8 @@
         "localDetail": "文字起こしは、この PC の中のモデルでします。録音は標準では保存しません",
         "enter": "Enter は押しません",
         "enterDetail": "貼った文を実行するのは、目で確かめたあなたです",
-        "llm": "LLM で文を整える機能は、別の設定です",
-        "llmDetail": "標準はオフです"
+        "llm": "聞き間違えた用語を LLM で直す機能は、別の設定です",
+        "llmDetail": "API キーを入れるまで、外へは何も送りません"
       },
       "model": {
         "title": "先に、小さいモデルで試せます",
@@ -1322,8 +1326,8 @@
         "windows": "Windows の設定でも出せます",
         "windowsPath": "個人用設定 ＞ タスクバー ＞ その他のシステム トレイ アイコン",
         "atLogin": "ログインしたときに起動する",
-        "llm": "LLM 補正はオフです",
-        "llmDetail": "文を整えるために、文字起こしの文を外へ送る機能です。作っている途中で、標準ではオフです"
+        "llm": "LLM 補正は、API キーを入れるまで動きません",
+        "llmDetail": "聞き間違えた用語を直すために、文字起こしの文を Anthropic へ送る機能です。設定の LLM 補正でキーを入れると動きます"
       }
     }
   }

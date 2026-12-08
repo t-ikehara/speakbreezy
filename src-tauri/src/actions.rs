@@ -904,9 +904,22 @@ impl ShortcutAction for TranscribeAction {
                             if llm_corrected {
                                 processed.post_processed_text = Some(corrected.clone());
                             }
-                            if llm_outcome.should_notify() {
-                                processed.post_process_failed = true;
-                            }
+                            // Only the kind of failure goes in the detail: no
+                            // text and no key.
+                            let llm_notice = match &llm_outcome {
+                                crate::speakbreezy::llm::Outcome::Failed(why)
+                                    if llm_outcome.should_notify() =>
+                                {
+                                    Some(
+                                        Notice::new(
+                                            NoticeCode::LlmCorrectionFailed,
+                                            NoticeSource::Dictation,
+                                        )
+                                        .with_detail(format!("{why:?}")),
+                                    )
+                                }
+                                _ => None,
+                            };
 
                             if rm.was_cancelled_since(cancel_generation) {
                                 debug!("Transcription operation cancelled before paste");
@@ -997,11 +1010,13 @@ impl ShortcutAction for TranscribeAction {
                                                             NoticeSource::Dictation,
                                                         );
                                                     }
-                                                    let notice = post_process_failed.then(|| {
-                                                        Notice::new(
-                                                            NoticeCode::PostProcessFailed,
-                                                            NoticeSource::Dictation,
-                                                        )
+                                                    let notice = llm_notice.or_else(|| {
+                                                        post_process_failed.then(|| {
+                                                            Notice::new(
+                                                                NoticeCode::PostProcessFailed,
+                                                                NoticeSource::Dictation,
+                                                            )
+                                                        })
                                                     });
                                                     (TranscriptionOutcome::Typed, notice)
                                                 }

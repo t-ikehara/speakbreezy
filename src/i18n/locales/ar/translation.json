@@ -965,7 +965,9 @@
     "pasteTargetChangedTitle": "Copied Instead of Pasted",
     "pasteTargetChanged": "The window changed after recording started, so the text wasn't pasted. It's on the clipboard: paste it as usual.",
     "fileTranscriptionFailedTitle": "فشل التفريغ النصي للملف",
-    "transcriptionFailedTitle": "فشل التفريغ النصي"
+    "transcriptionFailedTitle": "فشل التفريغ النصي",
+    "llmCorrectionFailedTitle": "Pasted Without LLM Correction",
+    "llmCorrectionFailed": "LLM correction didn't give a usable reply, so the text was pasted uncorrected. For a wrong key or no credit left, fix it under LLM correction in Settings."
   },
   "notices": {
     "errorOne": "{{n}} خطأ",
@@ -1185,7 +1187,7 @@
         }
       },
       "llm": {
-        "sends": "Sent",
+        "sends": "Sent to Anthropic (Claude Haiku 5.5)",
         "sendsText": "The transcript, only when a word looks misheard",
         "sendsPrompt": "The correction instructions (prompt)",
         "toggle": "Polish the text with an LLM",
@@ -1193,17 +1195,19 @@
         "experimental": "Still being built. Turn on experimental features under App > Development to try it.",
         "keeps": "Not sent",
         "keepsAudio": "Audio",
-        "keepsFiles": "Code and file contents (except what you write into the instructions)",
+        "keepsFiles": "Code and file contents",
         "keepsTarget": "Text in the target field",
-        "failNote": "If correction fails (wrong key, timeout), the uncorrected text is still pasted, so it shows as a warning, not a failure.",
+        "failNote": "When correction can't be done (wrong key, timeout and so on), the uncorrected text is still pasted, and a warning shows at the top of this page.",
         "correctTitle": "Fix misheard terms with an LLM",
-        "correctDetail": "Sent only when unusual katakana or English words are left, and only the way terms are written is fixed. Punctuation and wording stay as spoken. Model: Claude Haiku 5.5.",
+        "correctDetail": "Sent only when unusual katakana or English words are left, and only the spelling of terms is fixed. Punctuation and wording stay as spoken.",
         "keyTitle": "Anthropic API key",
-        "keyDetail": "Saved only in this app's settings on this PC. Clear it to stop sending.",
-        "noKey": "No key yet, so nothing is sent. Make one at console.anthropic.com and paste it here.",
+        "keyDetail": "Saved only in this PC's app settings.",
+        "noKey": "No key yet, so nothing is sent even while it's on. Make one at console.anthropic.com and paste it here.",
         "keyPlaceholder": "sk-ant-…",
         "sendsTerms": "Your vocabulary words",
-        "upstreamTitle": "Upstream post-processing (experimental)"
+        "upstreamTitle": "Upstream post-processing (experimental)",
+        "keySaved": "Saved.",
+        "keyNotSaved": "Couldn't save it. Enter it again."
       },
       "paste": {
         "how": "How to paste",
@@ -1220,8 +1224,8 @@
         "oneLine": "Terminals get one line",
         "oneLineDetail": "Except VS Code's integrated terminal, which can't be told apart from the editor",
         "audio": "Audio never leaves this PC, and isn't saved by default",
-        "llm": "LLM correction gets only the transcribed text and the correction instructions",
-        "llmDetail": "LLM correction is off by default.",
+        "llm": "LLM correction gets only the transcribed text, the vocabulary words and the correction instructions",
+        "llmDetail": "Sent only when something unusual is left, and never before you add an API key.",
         "llmLink": "See LLM correction"
       },
       "history": {
@@ -1267,8 +1271,8 @@
         "localDetail": "A model on this PC does the transcription. Recordings aren't saved by default",
         "enter": "Enter is never pressed",
         "enterDetail": "You run what's pasted, after checking it",
-        "llm": "Polishing text with an LLM is a separate setting",
-        "llmDetail": "It's off by default"
+        "llm": "Fixing misheard terms with an LLM is a separate setting",
+        "llmDetail": "Nothing is sent out until you add an API key"
       },
       "model": {
         "title": "Try it first with a small model",
@@ -1322,8 +1326,8 @@
         "windows": "You can also do it in Windows Settings",
         "windowsPath": "Personalization > Taskbar > Other system tray icons",
         "atLogin": "Start when you sign in",
-        "llm": "LLM correction is off",
-        "llmDetail": "It sends the transcribed text out to polish it. It's still being built and is off by default"
+        "llm": "LLM correction works once you add an API key",
+        "llmDetail": "It sends the transcribed text to Anthropic to fix misheard terms. Add the key under LLM correction in Settings"
       }
     }
   }
