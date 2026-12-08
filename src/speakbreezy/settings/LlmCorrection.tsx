@@ -26,7 +26,10 @@ export const LlmCorrection: React.FC = () => {
 
   const save = async (value: string) => {
     const next = value.trim();
-    if (next === apiKey.trim()) return;
+    if (next === apiKey.trim()) {
+      setSaved(null);
+      return;
+    }
     await updatePostProcessApiKey(PROVIDER_ID, next);
     // The store drops the command's error, so read back what was kept.
     setSaved(storedKey().trim() === next ? "saved" : "failed");

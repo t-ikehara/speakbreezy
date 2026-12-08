@@ -1,7 +1,8 @@
 //! LLM correction: asks Anthropic's Messages API to fix misheard technical
 //! terms in one dictation, and nothing else (U-22). The reply is the whole
-//! corrected text and the pairs it changed, in a fixed shape; anything else,
-//! or no reply in time, leaves the dictation as it was
+//! corrected text and the pairs it changed, in a fixed shape; only the term
+//! pairs are applied to the dictation here. Anything else, or no reply in
+//! time, leaves the dictation as it was
 //! (docs/speakbreezy/02-architecture.md, "LLM 補正に送るか、どう直させるか").
 //! What is sent: the transcript, the vocabulary terms and the instructions,
 //! never code or files (docs/speakbreezy/AGENTS.md).
@@ -90,8 +91,7 @@ pub enum Failure {
     Refused,
     /// The reply was cut off at `MAX_TOKENS`.
     Truncated,
-    /// The reply wasn't the fixed shape, added a control character, or
-    /// changed more than the pairs it reported.
+    /// The reply wasn't the fixed shape, or answered rather than corrected.
     Malformed(&'static str),
 }
 
@@ -199,22 +199,45 @@ fn one_line_and_short(text: &str) -> bool {
     text.chars().count() <= MAX_PAIR_CHARS && !text.chars().any(char::is_control)
 }
 
-/// Line breaks of any kind and other control characters.
-fn controls(text: &str) -> usize {
+/// Line breaks of any kind, control characters, and characters that show
+/// nothing (direction marks can disguise text in a terminal).
+fn unsafe_char(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') || super::bulk_add::invisible(c)
+}
+
+/// Whether `text` has such a character that `original` doesn't.
+fn added_unsafe_char(text: &str, original: &str) -> bool {
     text.chars()
-        .filter(|&c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-        .count()
+        .any(|c| unsafe_char(c) && !original.contains(c))
+}
+
+/// Sentence punctuation: a pair holding it changed more than a term (U-22).
+const SENTENCE_MARKS: [char; 6] = ['、', '。', '！', '？', '!', '?'];
+
+/// A pair that only changes a term: short, on one line, no sentence marks,
+/// nothing that acts in a terminal.
+fn term_pair(pair: &Pair) -> bool {
+    let term = |s: &str| {
+        one_line_and_short(s) && !s.contains(SENTENCE_MARKS) && !s.chars().any(unsafe_char)
+    };
+    !pair.from.trim().is_empty() && pair.from != pair.to && term(&pair.from) && term(&pair.to)
+}
+
+/// `pairs` applied to `before`, longest `from` first so a short pair can't
+/// break a longer one.
+fn apply(before: &str, pairs: &[Pair]) -> String {
+    let mut ordered: Vec<&Pair> = pairs.iter().filter(|p| !p.from.is_empty()).collect();
+    ordered.sort_by_key(|p| std::cmp::Reverse(p.from.chars().count()));
+    ordered
+        .into_iter()
+        .fold(before.to_string(), |text, p| text.replace(&p.from, &p.to))
 }
 
 /// Whether `pairs` applied to `before` give `after`, spaces aside: the
-/// reply changed nothing it didn't report (U-22).
+/// reply changed nothing it didn't report.
 pub fn pairs_explain(before: &str, after: &str, pairs: &[Pair]) -> bool {
-    let reported = pairs
-        .iter()
-        .filter(|p| !p.from.is_empty())
-        .fold(before.to_string(), |text, p| text.replace(&p.from, &p.to));
     let squash = |s: &str| s.split_whitespace().collect::<String>();
-    squash(&reported) == squash(after)
+    squash(&apply(before, pairs)) == squash(after)
 }
 
 /// Reads a Messages API reply into a correction of `original`.
@@ -245,35 +268,30 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
         .collect();
     let reply: Reply =
         serde_json::from_str(&json).map_err(|_| Failure::Malformed("not the reply shape"))?;
-    let text = reply.text.trim().to_string();
-    if text.is_empty() {
+    let replied = reply.text.trim();
+    if replied.is_empty() {
         return Err(Failure::Malformed("empty text"));
     }
-    // A line break or escape would act in a terminal or an editor; the
-    // dictation had none.
-    if controls(&text) > controls(original) {
-        return Err(Failure::Malformed("added a control character"));
-    }
     // Fixing terms doesn't double a sentence; a reply this long answered it.
-    let (before, after) = (original.chars().count(), text.chars().count());
+    let (before, after) = (original.chars().count(), replied.chars().count());
     if after > before * 2 + 20 {
         return Err(Failure::Malformed("much longer than the dictation"));
     }
-    if !pairs_explain(original, &text, &reply.pairs) {
-        return Err(Failure::Malformed("changed more than its pairs"));
-    }
-    let pairs = reply
+    // Only the term pairs are applied, here, to what was said: whatever else
+    // the reply changed, reported or not, never reaches the paste (U-22).
+    let pairs: Vec<Pair> = reply
         .pairs
         .into_iter()
-        .filter(|p| {
-            !p.from.trim().is_empty()
-                && p.from != p.to
-                && one_line_and_short(&p.from)
-                && one_line_and_short(&p.to)
-                && original.contains(&p.from)
-                && text.contains(&p.to)
-        })
+        .filter(|p| term_pair(p) && original.contains(&p.from))
         .collect();
+    let text = apply(original, &pairs);
+    if !pairs_explain(original, replied, &pairs) {
+        info!("LLM correction: the reply changed more than its term pairs; only the pairs were applied");
+    }
+    // Belt and braces: term pairs can't add one.
+    if added_unsafe_char(&text, original) {
+        return Err(Failure::Malformed("added a control character"));
+    }
     Ok(Correction { text, pairs })
 }
 
@@ -351,7 +369,7 @@ pub(crate) mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::sync::oneshot;
 
-    pub(crate) fn message(reply: &Value) -> String {
+    fn message(reply: &Value) -> String {
         json!({
             "type": "message",
             "role": "assistant",
@@ -398,7 +416,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_reply_gives_the_text_and_the_pairs_found_on_both_sides() {
+    fn the_term_pairs_are_applied_to_what_was_said() {
         let original = "ユーズオースのテストを直す";
         let body = message(&json!({
             "text": "useAuth のテストを直す",
@@ -407,12 +425,11 @@ pub(crate) mod tests {
                 // Not in the original as written.
                 { "from": "ユーザーオース", "to": "useAuth", "context_free": true },
                 // Not changed.
-                { "from": "テスト", "to": "テスト", "context_free": false },
-                { "from": "ユーズオース", "to": "useAuth\nx", "context_free": true }
+                { "from": "テスト", "to": "テスト", "context_free": false }
             ]
         }));
         let correction = read_reply(&body, original).unwrap();
-        assert_eq!(correction.text, "useAuth のテストを直す");
+        assert_eq!(correction.text, "useAuthのテストを直す");
         assert_eq!(
             correction.pairs,
             vec![Pair {
@@ -421,6 +438,19 @@ pub(crate) mod tests {
                 context_free: true
             }]
         );
+    }
+
+    #[test]
+    fn a_longer_pair_is_applied_before_a_shorter_one_inside_it() {
+        let body = message(&json!({
+            "text": "useAuth を use する",
+            "pairs": [
+                { "from": "ユーズ", "to": "use", "context_free": false },
+                { "from": "ユーズオース", "to": "useAuth", "context_free": true }
+            ]
+        }));
+        let correction = read_reply(&body, "ユーズオースをユーズする").unwrap();
+        assert_eq!(correction.text, "useAuthをuseする");
     }
 
     #[test]
@@ -442,11 +472,6 @@ pub(crate) mod tests {
             read_reply(&empty, original),
             Err(Failure::Malformed(_))
         ));
-        let broken = message(&json!({ "text": "テストを\n直す", "pairs": [] }));
-        assert!(matches!(
-            read_reply(&broken, original),
-            Err(Failure::Malformed(_))
-        ));
         let answer = message(
             &json!({ "text": "テストを直すには、まず手順を確認し、次にコードを読んで原因を探します。", "pairs": [] }),
         );
@@ -458,47 +483,54 @@ pub(crate) mod tests {
             read_reply("<html>", original),
             Err(Failure::Malformed(_))
         ));
-        // Escapes and Unicode line breaks act like Enter in some windows.
-        for text in [
-            "テストを\u{1b}[201~直す",
-            "テストを\u{2028}直す",
-            "テストを\u{85}直す",
-        ] {
-            let body = message(&json!({ "text": text, "pairs": [] }));
-            assert_eq!(
-                read_reply(&body, original),
-                Err(Failure::Malformed("added a control character")),
-                "{text:?}"
-            );
-        }
     }
 
     #[test]
-    fn a_reply_that_changed_more_than_its_pairs_is_not_used() {
+    fn nothing_but_term_pairs_reaches_the_paste() {
         let original = "ユーズオースのテスト、直す";
+        let pair = json!({ "from": "ユーズオース", "to": "useAuth", "context_free": true });
         // Punctuation changed, which no pair reports (U-22).
+        let body = message(&json!({ "text": "useAuthのテストを直す", "pairs": [pair] }));
+        assert_eq!(
+            read_reply(&body, original).unwrap().text,
+            "useAuthのテスト、直す"
+        );
+        // Reported, but not a term's change.
         let body = message(&json!({
             "text": "useAuthのテストを直す",
-            "pairs": [{ "from": "ユーズオース", "to": "useAuth", "context_free": true }]
-        }));
-        assert_eq!(
-            read_reply(&body, original),
-            Err(Failure::Malformed("changed more than its pairs"))
-        );
-        // A short dictation answered rather than corrected.
-        let body = message(&json!({ "text": "それはテストです", "pairs": [] }));
-        assert_eq!(
-            read_reply(&body, "これ何？"),
-            Err(Failure::Malformed("changed more than its pairs"))
-        );
-        // Spaces around a fixed term don't count as a change.
-        let body = message(&json!({
-            "text": "useAuth のテスト、直す",
-            "pairs": [{ "from": "ユーズオース", "to": "useAuth", "context_free": true }]
+            "pairs": [pair, { "from": "テスト、直す", "to": "テストを直す", "context_free": false }]
         }));
         assert_eq!(
             read_reply(&body, original).unwrap().text,
-            "useAuth のテスト、直す"
+            "useAuthのテスト、直す"
+        );
+        // A short dictation answered rather than corrected.
+        let body = message(&json!({
+            "text": "それはテストです",
+            "pairs": [{ "from": "これ何？", "to": "それはテストです", "context_free": false }]
+        }));
+        assert_eq!(read_reply(&body, "これ何？").unwrap().text, "これ何？");
+        // Escapes, Unicode line breaks and direction marks act in some windows.
+        for to in [
+            "useAuth\u{1b}[201~",
+            "useAuth\u{2028}",
+            "useAuth\u{85}",
+            "useAuth\u{202E}",
+            "useAuth\nx",
+        ] {
+            let body = message(&json!({
+                "text": format!("{to}のテスト、直す"),
+                "pairs": [{ "from": "ユーズオース", "to": to, "context_free": true }]
+            }));
+            let correction = read_reply(&body, original).unwrap();
+            assert_eq!(correction.text, original, "{to:?}");
+            assert!(correction.pairs.is_empty());
+        }
+        // Nor does the reply's own text, whatever it holds.
+        let body = message(&json!({ "text": "テストを\u{1b}直す", "pairs": [] }));
+        assert_eq!(
+            read_reply(&body, "テストを\n直す").unwrap().text,
+            "テストを\n直す"
         );
     }
 
@@ -588,7 +620,7 @@ pub(crate) mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(result.text, "useAuth を直す");
+        assert_eq!(result.text, "useAuthを直す");
         let request = request.await.unwrap();
         assert!(request.starts_with("POST /messages "));
         assert!(request.contains("x-api-key: test-key"));

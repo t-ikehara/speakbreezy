@@ -640,7 +640,7 @@ const TaskbarScreen: React.FC<{
   const { t } = useTranslation();
   const { getSetting } = useSettings();
   // LLM correction sends nothing until the Anthropic key is set.
-  const llmOn =
+  const hasLlmKey =
     (getSetting("post_process_api_keys")?.anthropic ?? "").trim() !== "";
   return (
     <Screen
@@ -677,7 +677,7 @@ const TaskbarScreen: React.FC<{
             />
           }
         />
-        {!llmOn && (
+        {!hasLlmKey && (
           <Row
             title={t("speakbreezy.setup.taskbar.llm")}
             description={t("speakbreezy.setup.taskbar.llmDetail")}

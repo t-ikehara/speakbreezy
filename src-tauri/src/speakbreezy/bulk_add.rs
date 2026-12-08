@@ -127,7 +127,7 @@ pub fn read_line(raw: &str) -> Option<Result<Line, Rejection>> {
 /// Characters that show nothing (Unicode format characters: zero-width,
 /// direction marks, tags, the BOM): a term holding one wouldn't match what's
 /// said, and tags can hide text from the person reading it.
-fn invisible(c: char) -> bool {
+pub(crate) fn invisible(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'

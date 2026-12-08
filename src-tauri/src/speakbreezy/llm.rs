@@ -197,8 +197,11 @@ mod tests {
 
     #[tokio::test]
     async fn an_unusable_reply_pastes_the_dictation_as_it_was_with_a_notice() {
-        use super::correction::tests::{message, serve};
-        let reply = message(&serde_json::json!({ "text": "それは何かの答えです", "pairs": [] }));
+        use super::correction::tests::serve;
+        // Prose instead of the fixed shape.
+        let reply = serde_json::json!({ "stop_reason": "end_turn",
+            "content": [{ "type": "text", "text": "直しました" }] })
+        .to_string();
         let (url, _request) = serve("200 OK", reply, Duration::ZERO).await;
         let config = Config {
             base_url: url,

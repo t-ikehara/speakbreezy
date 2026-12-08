@@ -1197,7 +1197,7 @@
         "keepsAudio": "Audio",
         "keepsFiles": "Code and file contents",
         "keepsTarget": "Text in the target field",
-        "failNote": "When correction can't be done (wrong key, timeout and so on), the uncorrected text is still pasted, and a warning shows at the top of this page.",
+        "failNote": "When correction can't be done (wrong key, timeout and so on), the uncorrected text is still pasted, and a warning shows at the top of this page. When there's no connection (offline), it's pasted without a warning.",
         "correctTitle": "Fix misheard terms with an LLM",
         "correctDetail": "Sent only when unusual katakana or English words are left, and only the spelling of terms is fixed. Punctuation and wording stay as spoken.",
         "keyTitle": "Anthropic API key",
