@@ -11,6 +11,7 @@ pub mod deadline;
 pub mod focus;
 pub mod latency;
 pub mod layer_file;
+pub mod learned;
 pub mod llm;
 pub mod overlay;
 pub mod recordings;

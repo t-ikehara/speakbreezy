@@ -928,6 +928,18 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
+                            // SpeakBreezy: record what the LLM corrected, off
+                            // the paste's path.
+                            if let crate::speakbreezy::llm::Outcome::Corrected(correction) =
+                                &llm_outcome
+                            {
+                                let (ah, sent, correction) =
+                                    (ah.clone(), transcription.clone(), correction.clone());
+                                tauri::async_runtime::spawn_blocking(move || {
+                                    crate::speakbreezy::learned::record(&ah, &sent, &correction)
+                                });
+                            }
+
                             // Save to history if WAV was saved, or if it isn't
                             // kept and there is text
                             if crate::speakbreezy::recordings::should_save_history(

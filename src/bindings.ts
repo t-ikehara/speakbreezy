@@ -412,6 +412,25 @@ async bulkAddVocabulary(text: string, asHints: boolean) : Promise<Result<BulkAdd
     else return { status: "error", error: e  as any };
 }
 },
+async learnedCorrections() : Promise<Result<LearnedList, LearnedError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("learned_corrections") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes a learned pair: it leaves the list and is never learned again.
+ */
+async removeLearnedCorrection(from: string, to: string) : Promise<Result<null, LearnedError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remove_learned_correction", { from, to }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeLazyStreamCloseSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_lazy_stream_close_setting", { enabled }) };
@@ -1368,6 +1387,23 @@ export type LanguageStatus =
  * Auto can't work here; `language` is used instead.
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
+/**
+ * One correction in the settings list.
+ */
+export type LearnedEntry = { from: string; to: string; count: number; last: string; status: Status }
+/**
+ * Why the record couldn't be read or changed. The settings page words it.
+ */
+export type LearnedError = { kind: "notUtf8"; file: string } | 
+/**
+ * The file's last row opens a quote it never closes, so a row appended
+ * would be read as part of it.
+ */
+{ kind: "unclosedQuote"; file: string } | { kind: "unreadable"; file: string; detail: string } | { kind: "unwritable"; file: string; detail: string }
+/**
+ * The settings list, most recent first, and how many rows couldn't be read.
+ */
+export type LearnedList = { entries: LearnedEntry[]; skipped: number }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
@@ -1550,6 +1586,35 @@ export type ShortcutActivation =
 "hold_or_toggle"
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 export type SoundTheme = "marimba" | "pop" | "custom"
+/**
+ * Whether a correction would become a replacement rule, or the first reason
+ * it wouldn't.
+ */
+export type Status = "candidate" | 
+/**
+ * `from` is an ordinary loanword (テスト).
+ */
+"loanword" | 
+/**
+ * `from` overlaps a macro's or a prefix's spoken form.
+ */
+"phrase" | 
+/**
+ * The same `from` was corrected to more than one `to`.
+ */
+"ambiguous" | 
+/**
+ * The same `from` went to the LLM and wasn't corrected.
+ */
+"unfixed" | 
+/**
+ * The LLM didn't always say it holds whatever the sentence.
+ */
+"dependsOnContext" | 
+/**
+ * Seen fewer than `TIMES_NEEDED` times.
+ */
+"notYet"
 /**
  * Phase of the streaming overlay card, emitted to drive its UI state.
  */

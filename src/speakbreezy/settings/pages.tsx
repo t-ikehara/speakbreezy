@@ -62,6 +62,7 @@ import { ReliablePasteToggle } from "@/components/settings/debug/ReliablePaste";
 import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
 import { UPSTREAM_NAME } from "@/speakbreezy/brand";
 import { BulkAdd } from "./BulkAdd";
+import { LearnedList } from "./LearnedList";
 import { LlmCorrection } from "./LlmCorrection";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
 import {
@@ -427,12 +428,6 @@ export const RulesPage: React.FC = () => {
         aside={t("speakbreezy.settings.rules.layersAside")}
       >
         <Row
-          off
-          title={t("speakbreezy.settings.rules.project")}
-          description={t("speakbreezy.settings.rules.projectDetail")}
-          right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
-        />
-        <Row
           title={t("speakbreezy.settings.rules.user")}
           description={t("speakbreezy.settings.rules.userPath")}
           right={
@@ -441,6 +436,7 @@ export const RulesPage: React.FC = () => {
             </Button>
           }
         />
+        <LearnedList />
         <Row
           off
           title={t("speakbreezy.settings.rules.standard")}
