@@ -96,7 +96,7 @@ fn recordable_pair(from: &str, to: &str) -> bool {
 fn left_unfixed(from: &str, corrected: &str, pairs: &[Pair]) -> bool {
     let mut tos: Vec<&str> = pairs
         .iter()
-        .map(|p| p.to.as_str())
+        .map(|p| p.to.trim())
         .filter(|to| !to.is_empty())
         .collect();
     tos.sort_by_key(|to| std::cmp::Reverse(to.len()));
@@ -213,6 +213,13 @@ pub fn candidate_rules(rows: &[Learned], removed: &Removed, phrases: &[String]) 
     replacements::parse(&csv).rules
 }
 
+/// A CSV file's records, blank lines left out, so the first is the header.
+fn filled_records(content: &str) -> impl Iterator<Item = (usize, Option<Vec<String>>)> {
+    csv_records(content)
+        .into_iter()
+        .filter(|(_, f)| !matches!(f, Some(f) if f.iter().all(|v| v.trim().is_empty())))
+}
+
 /// The columns of a file's header, by name.
 fn column(header: &[String], name: &str) -> Option<usize> {
     header.iter().position(|c| c.trim() == name)
@@ -221,9 +228,7 @@ fn column(header: &[String], name: &str) -> Option<usize> {
 /// Reads `corrections.csv`: its rows and how many couldn't be read. Rows for
 /// the same pair are merged.
 pub fn parse_corrections(content: &str) -> (Vec<Learned>, usize) {
-    let mut records = csv_records(content)
-        .into_iter()
-        .filter(|(_, f)| !matches!(f, Some(f) if f.iter().all(|v| v.trim().is_empty())));
+    let mut records = filled_records(content);
     let Some((_, Some(header))) = records.next() else {
         return (Vec::new(), records.count());
     };
@@ -282,9 +287,7 @@ pub fn parse_corrections(content: &str) -> (Vec<Learned>, usize) {
 
 /// Reads `removed.csv`: the pairs and how many rows couldn't be read.
 pub fn parse_removed(content: &str) -> (Removed, usize) {
-    let mut records = csv_records(content)
-        .into_iter()
-        .filter(|(_, f)| !matches!(f, Some(f) if f.iter().all(|v| v.trim().is_empty())));
+    let mut records = filled_records(content);
     let Some((_, Some(header))) = records.next() else {
         return (HashSet::new(), records.count());
     };
@@ -311,7 +314,7 @@ pub fn parse_removed(content: &str) -> (Removed, usize) {
 
 /// The spoken forms in one column of a CSV file, split at `|`.
 fn spoken_forms(content: &str, name: &str) -> Vec<String> {
-    let mut records = csv_records(content).into_iter();
+    let mut records = filled_records(content);
     let Some((_, Some(header))) = records.next() else {
         return Vec::new();
     };
@@ -453,9 +456,7 @@ fn intact(content: &str, names: &[&str]) -> bool {
     if content.trim().is_empty() {
         return true;
     }
-    let header = csv_records(content)
-        .into_iter()
-        .find(|(_, f)| !matches!(f, Some(f) if f.iter().all(|v| v.trim().is_empty())));
+    let header = filled_records(content).next();
     !ends_inside_quote(content)
         && matches!(header, Some((_, Some(h))) if names.iter().all(|n| column(&h, n).is_some()))
 }
@@ -832,6 +833,10 @@ mod tests {
         let mut phrases = spoken_forms(commands, "phrases");
         phrases.extend(spoken_forms(prefixes, "spoken"));
         assert_eq!(phrases, ["ステータス", "状態確認", "フィックス"]);
+        // A blank line before the header, as an editor may leave.
+        let spaced = format!("\n\r\n{commands}");
+        assert!(intact(&spaced, &["phrases"]));
+        assert_eq!(spoken_forms(&spaced, "phrases"), ["ステータス", "状態確認"]);
         let mut rows = Vec::new();
         for n in 0..2 {
             teach(
@@ -1094,7 +1099,10 @@ mod tests {
         // removed is learned again.
         fs::remove_file(&files.corrections).unwrap();
         fs::write(&files.removed, "frm,to\nユーズオース,useAuth\n").unwrap();
-        assert!(record_at(&files, &[], SAID, &c, day(0)).is_err());
+        assert!(matches!(
+            record_at(&files, &[], SAID, &c, day(0)),
+            Err(LearnedError::Damaged { .. })
+        ));
         assert!(!files.corrections.exists());
     }
 
