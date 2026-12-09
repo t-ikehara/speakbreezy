@@ -276,9 +276,11 @@ pub fn register_unfixed_word(
     spelling: String,
 ) -> Result<Registered, BulkAddError> {
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let path = resolve(&app, UNFIXED_FILE).map_err(|e| BulkAddError::Unreadable {
-        file: UNFIXED_FILE.to_string(),
-        detail: format!("{e:?}"),
+    let path = crate::portable::resolve_app_data(&app, UNFIXED_FILE).map_err(|e| {
+        BulkAddError::Unreadable {
+            file: UNFIXED_FILE.to_string(),
+            detail: e.to_string(),
+        }
     })?;
     let ((_, result), listed) =
         register_at(&path, &word, &spelling, Local::now().date_naive(), |line| {
