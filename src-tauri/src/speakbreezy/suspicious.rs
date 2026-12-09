@@ -120,11 +120,14 @@ fn is_loanwords(run: &[char]) -> bool {
     ok[run.len()]
 }
 
-/// Whether `word` is katakana made of ordinary loanwords end to end
-/// (テスト, クラウドサーバー).
-pub fn is_ordinary_loanword(word: &str) -> bool {
-    let chars: Vec<char> = word.trim().chars().collect();
-    !chars.is_empty() && chars.iter().all(|&c| is_katakana(c)) && is_loanwords(&chars)
+/// Whether `word` holds a katakana run made of ordinary loanwords end to end
+/// (テスト, テストを, ユニット テスト, クラウド・サーバー). Spaces and 「・」
+/// end a run like any other character.
+pub fn has_ordinary_loanword(word: &str) -> bool {
+    let chars: Vec<char> = word.chars().collect();
+    chars
+        .split(|&c| !is_katakana(c))
+        .any(|run| run.len() >= 2 && is_loanwords(run))
 }
 
 fn katakana_suspects(text: &str, found: &mut Vec<Suspect>) {

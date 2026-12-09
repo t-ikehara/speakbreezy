@@ -928,17 +928,14 @@ impl ShortcutAction for TranscribeAction {
                                 return;
                             }
 
-                            // SpeakBreezy: record what the LLM corrected, off
-                            // the paste's path.
-                            if let crate::speakbreezy::llm::Outcome::Corrected(correction) =
-                                &llm_outcome
-                            {
-                                let (ah, sent, correction) =
-                                    (ah.clone(), transcription.clone(), correction.clone());
-                                tauri::async_runtime::spawn_blocking(move || {
-                                    crate::speakbreezy::learned::record(&ah, &sent, &correction)
-                                });
-                            }
+                            // SpeakBreezy: what the LLM corrected, recorded
+                            // once nothing can cancel the dictation.
+                            let to_learn = match &llm_outcome {
+                                crate::speakbreezy::llm::Outcome::Corrected(correction) => {
+                                    Some((transcription.clone(), correction.clone()))
+                                }
+                                _ => None,
+                            };
 
                             // Save to history if WAV was saved, or if it isn't
                             // kept and there is text
@@ -972,6 +969,13 @@ impl ShortcutAction for TranscribeAction {
                                 set_tray_state(&ah, TrayIconState::Idle);
                                 return;
                             };
+
+                            if let Some((sent, correction)) = to_learn {
+                                let ah = ah.clone();
+                                tauri::async_runtime::spawn_blocking(move || {
+                                    crate::speakbreezy::learned::record(&ah, &sent, &correction)
+                                });
+                            }
 
                             if final_text.is_empty() {
                                 finish_without_text(&ah, input_silent, sample_count, stop_time);

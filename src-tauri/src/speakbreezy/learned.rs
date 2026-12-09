@@ -128,13 +128,13 @@ pub fn learn(
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
     let mut turned_away = 0;
     for p in pairs {
-        let (from, to) = (p.from.as_str(), p.to.as_str());
+        let (from, to) = (p.from.trim(), p.to.trim());
         let fits = recordable_pair(from, to) && sent.contains(from) && corrected.contains(to);
         if !fits {
             turned_away += 1;
             continue;
         }
-        if removed.contains(&(p.from.clone(), p.to.clone())) || !seen.insert((from, to)) {
+        if removed.contains(&(from.to_string(), to.to_string())) || !seen.insert((from, to)) {
             continue;
         }
         match rows.iter_mut().find(|r| r.from == from && r.to == to) {
@@ -166,20 +166,22 @@ pub fn learn(
     turned_away
 }
 
-/// Each row's status, given the spoken forms of the user's macros and
-/// prefixes.
-pub fn judge(rows: &[Learned], phrases: &[String]) -> Vec<Status> {
+/// Each row's status, given the pairs the user removed and the spoken forms
+/// of the user's macros and prefixes. A removed pair still counts as the
+/// same `from` corrected another way.
+pub fn judge(rows: &[Learned], removed: &Removed, phrases: &[String]) -> Vec<Status> {
     rows.iter()
         .map(|row| {
             let same_from = || rows.iter().filter(|r| r.from == row.from);
-            if suspicious::is_ordinary_loanword(&row.from) {
+            let removed_other = || removed.iter().any(|(f, t)| *f == row.from && *t != row.to);
+            if suspicious::has_ordinary_loanword(&row.from) {
                 Status::Loanword
             } else if phrases
                 .iter()
                 .any(|p| row.from.contains(p.as_str()) || p.contains(row.from.as_str()))
             {
                 Status::Phrase
-            } else if same_from().any(|r| r.to != row.to) {
+            } else if same_from().any(|r| r.to != row.to) || removed_other() {
                 Status::Ambiguous
             } else if same_from().any(|r| r.unfixed > 0) {
                 Status::Unfixed
@@ -197,9 +199,9 @@ pub fn judge(rows: &[Learned], phrases: &[String]) -> Vec<Status> {
 /// The replacement rules the candidates would be, read back the way the
 /// rules files are: literal and for text mode only, as commands are spoken
 /// in katakana.
-pub fn candidate_rules(rows: &[Learned], phrases: &[String]) -> Vec<Rule> {
+pub fn candidate_rules(rows: &[Learned], removed: &Removed, phrases: &[String]) -> Vec<Rule> {
     let mut csv = String::from("from,to,regex,mode,except,note\n");
-    for (row, status) in rows.iter().zip(judge(rows, phrases)) {
+    for (row, status) in rows.iter().zip(judge(rows, removed, phrases)) {
         if status == Status::Candidate {
             csv.push_str(&format!(
                 "{},{},false,text,,\n",
@@ -364,6 +366,11 @@ pub enum LearnedError {
         file: String,
         detail: String,
     },
+    /// The file's header or a quote is broken: writing it again would drop
+    /// what it holds, so it's left alone.
+    Damaged {
+        file: String,
+    },
 }
 
 fn shown(path: &Path) -> String {
@@ -440,6 +447,29 @@ fn append_removed(path: &Path, from: &str, to: &str, today: NaiveDate) -> Result
     file.write_all(text.as_bytes()).map_err(unwritable(path))
 }
 
+/// Whether a file can be read as a whole: empty, or a header with `names`
+/// and no quote left open at the end.
+fn intact(content: &str, names: &[&str]) -> bool {
+    if content.trim().is_empty() {
+        return true;
+    }
+    let header = csv_records(content)
+        .into_iter()
+        .find(|(_, f)| !matches!(f, Some(f) if f.iter().all(|v| v.trim().is_empty())));
+    !ends_inside_quote(content)
+        && matches!(header, Some((_, Some(h))) if names.iter().all(|n| column(&h, n).is_some()))
+}
+
+/// The text of a file that must be read whole.
+fn read_intact(path: &Path, names: &[&str]) -> Result<String, LearnedError> {
+    let content = read_text(path)?;
+    if intact(&content, names) {
+        Ok(content)
+    } else {
+        Err(LearnedError::Damaged { file: shown(path) })
+    }
+}
+
 /// Where the record is.
 struct Files {
     corrections: PathBuf,
@@ -448,12 +478,12 @@ struct Files {
 
 /// The record's rows (expired and removed ones dropped), the removed pairs,
 /// and how many rows couldn't be read.
-fn load(
-    files: &Files,
-    today: NaiveDate,
-) -> Result<(Vec<Learned>, Removed, usize), LearnedError> {
-    let (removed, skipped_removed) = parse_removed(&read_text(&files.removed)?);
-    let (mut rows, skipped) = parse_corrections(&read_text(&files.corrections)?);
+fn load(files: &Files, today: NaiveDate) -> Result<(Vec<Learned>, Removed, usize), LearnedError> {
+    let (removed, skipped_removed) = parse_removed(&read_intact(&files.removed, &["from", "to"])?);
+    let (mut rows, skipped) = parse_corrections(&read_intact(
+        &files.corrections,
+        &["from", "to", "count", "last"],
+    )?);
     prune(&mut rows, &removed, today);
     Ok((rows, removed, skipped + skipped_removed))
 }
@@ -486,7 +516,7 @@ fn record_at(
     replace(&files.corrections, &render_corrections(&rows))?;
     Ok(Recorded {
         rows: rows.len(),
-        candidates: candidate_rules(&rows, phrases).len(),
+        candidates: candidate_rules(&rows, &removed, phrases).len(),
         turned_away,
         skipped,
     })
@@ -524,10 +554,10 @@ fn list_at(
     phrases: &[String],
     today: NaiveDate,
 ) -> Result<LearnedList, LearnedError> {
-    let (rows, _, skipped) = load(files, today)?;
+    let (rows, removed, skipped) = load(files, today)?;
     let mut entries: Vec<LearnedEntry> = rows
         .iter()
-        .zip(judge(&rows, phrases))
+        .zip(judge(&rows, &removed, phrases))
         .map(|(r, status)| LearnedEntry {
             from: r.from.clone(),
             to: r.to.clone(),
@@ -560,17 +590,23 @@ fn files(app: &AppHandle) -> Result<Files, LearnedError> {
     })
 }
 
-/// The spoken forms of the user's macros and prefixes; none when the files
-/// aren't there or can't be read.
+/// The spoken forms of the user's macros and prefixes; none for a file
+/// that isn't there. When one can't be read, an empty form, which every
+/// `from` holds, so that nothing is a candidate.
 fn phrases(app: &AppHandle) -> Vec<String> {
-    [(COMMANDS_FILE, "phrases"), (PREFIXES_FILE, "spoken")]
-        .iter()
-        .filter_map(|(file, name)| {
-            let path = resolve(app, file).ok()?;
-            Some(spoken_forms(&read_text(&path).ok()?, name))
-        })
-        .flatten()
-        .collect()
+    let mut forms = Vec::new();
+    for (file, name) in [(COMMANDS_FILE, "phrases"), (PREFIXES_FILE, "spoken")] {
+        match resolve(app, file).and_then(|path| read_intact(&path, &[name])) {
+            Ok(content) => forms.extend(spoken_forms(&content, name)),
+            Err(e) => {
+                warn!(
+                    "Learned corrections: {file} can't be read, so nothing is a candidate: {e:?}"
+                );
+                return vec![String::new()];
+            }
+        }
+    }
+    forms
 }
 
 /// Records what the LLM corrected in `sent`. Only counts are logged: the
@@ -640,7 +676,7 @@ mod tests {
 
     fn statuses(rows: &[Learned]) -> Vec<(String, Status)> {
         rows.iter()
-            .zip(judge(rows, &[]))
+            .zip(judge(rows, &Removed::new(), &[]))
             .map(|(r, s)| (format!("{}→{}", r.from, r.to), s))
             .collect()
     }
@@ -653,7 +689,7 @@ mod tests {
         let p = [pair("ユーズオース", "useAuth", true)];
         let mut rows = Vec::new();
         teach(&mut rows, SAID, FIXED, &p, day(0));
-        assert_eq!(judge(&rows, &[]), [Status::NotYet]);
+        assert_eq!(judge(&rows, &Removed::new(), &[]), [Status::NotYet]);
         // The same pair twice in one dictation is still one time.
         teach(
             &mut rows,
@@ -663,7 +699,7 @@ mod tests {
             day(1),
         );
         assert_eq!(rows[0].count, 2);
-        assert_eq!(judge(&rows, &[]), [Status::Candidate]);
+        assert_eq!(judge(&rows, &Removed::new(), &[]), [Status::Candidate]);
         assert_eq!(rows[0].last, day(1));
     }
 
@@ -686,7 +722,10 @@ mod tests {
             &[pair("ユーズオース", "UseAuth", true)],
             day(2),
         );
-        assert_eq!(judge(&rows, &[]), [Status::Ambiguous, Status::Ambiguous]);
+        assert_eq!(
+            judge(&rows, &Removed::new(), &[]),
+            [Status::Ambiguous, Status::Ambiguous]
+        );
     }
 
     #[test]
@@ -701,31 +740,32 @@ mod tests {
                 day(n),
             );
         }
-        assert_eq!(judge(&rows, &[]), [Status::Candidate]);
+        assert_eq!(judge(&rows, &Removed::new(), &[]), [Status::Candidate]);
         // Sent with 「レビュー」, which the LLM rightly left alone.
         teach(&mut rows, "レビューを頼む", "レビューを頼む", &[], day(2));
         assert_eq!(rows[0].unfixed, 1);
-        assert_eq!(judge(&rows, &[]), [Status::Unfixed]);
+        assert_eq!(judge(&rows, &Removed::new(), &[]), [Status::Unfixed]);
     }
 
     #[test]
     fn a_from_inside_the_term_put_in_is_not_left_unfixed() {
         // `to` holds `from`: what the LLM put in doesn't count as left.
+        let p = [pair("Next", "Next.js", true)];
         let mut rows = Vec::new();
         for n in 0..2 {
-            teach(
-                &mut rows,
-                "Gitハブを開く",
-                "GitHubを開く",
-                &[pair("Gitハブ", "GitHub", true)],
-                day(n),
-            );
+            teach(&mut rows, "Nextで作る", "Next.jsで作る", &p, day(n));
         }
-        let p = [pair("ギット", "Git", true)];
-        teach(&mut rows, "ギットを使う", "Gitを使う", &p, day(2));
-        teach(&mut rows, "ギットを使う", "Gitを使う", &p, day(3));
-        assert!(rows.iter().all(|r| r.unfixed == 0), "{rows:?}");
-        assert!(judge(&rows, &[]).iter().all(|s| *s == Status::Candidate));
+        assert_eq!(rows[0].unfixed, 0, "{rows:?}");
+        assert_eq!(judge(&rows, &Removed::new(), &[]), [Status::Candidate]);
+        // Left as said next to the term put in, it counts.
+        teach(
+            &mut rows,
+            "NextとNextで作る",
+            "Next.jsとNextで作る",
+            &p,
+            day(2),
+        );
+        assert_eq!(rows[0].unfixed, 1);
     }
 
     #[test]
@@ -740,7 +780,19 @@ mod tests {
                 day(n),
             );
         }
-        assert_eq!(judge(&rows, &[]), [Status::Loanword]);
+        assert_eq!(judge(&rows, &Removed::new(), &[]), [Status::Loanword]);
+        // Inside a longer `from`, past a space, a 「・」 or a particle.
+        for from in [
+            "ユニット テスト",
+            "クラウド・サーバー",
+            "テストを",
+            "ギットのテスト",
+        ] {
+            assert!(suspicious::has_ordinary_loanword(from), "{from}");
+        }
+        for from in ["ユーズオース", "フィックスコミット", "Next"] {
+            assert!(!suspicious::has_ordinary_loanword(from), "{from}");
+        }
     }
 
     #[test]
@@ -767,7 +819,10 @@ mod tests {
             &[pair("ユーズオース", "useAuth", true)],
             day(2),
         );
-        assert_eq!(judge(&rows, &[]), [Status::DependsOnContext]);
+        assert_eq!(
+            judge(&rows, &Removed::new(), &[]),
+            [Status::DependsOnContext]
+        );
     }
 
     #[test]
@@ -794,8 +849,42 @@ mod tests {
                 day(n),
             );
         }
-        assert_eq!(judge(&rows, &phrases), [Status::Phrase, Status::Phrase]);
-        assert_eq!(judge(&rows, &[]), [Status::Candidate, Status::Candidate]);
+        assert_eq!(
+            judge(&rows, &Removed::new(), &phrases),
+            [Status::Phrase, Status::Phrase]
+        );
+        assert_eq!(
+            judge(&rows, &Removed::new(), &[]),
+            [Status::Candidate, Status::Candidate]
+        );
+        // A `from` inside a spoken form, and a spoken-form file that can't be
+        // read (an empty form): nothing is a candidate.
+        let part = vec![row("状態", "state", 2)];
+        assert_eq!(judge(&part, &Removed::new(), &phrases), [Status::Phrase]);
+        assert_eq!(
+            judge(&part, &Removed::new(), &[String::new()]),
+            [Status::Phrase]
+        );
+    }
+
+    fn row(from: &str, to: &str, count: u32) -> Learned {
+        Learned {
+            from: from.into(),
+            to: to.into(),
+            count,
+            unfixed: 0,
+            context_free: true,
+            last: day(0),
+        }
+    }
+
+    #[test]
+    fn a_removed_pair_still_makes_its_from_ambiguous() {
+        let rows = vec![row("ユーズオース", "useAuth", 3)];
+        let removed: Removed = [("ユーズオース".to_string(), "UseAuth".to_string())].into();
+        assert_eq!(judge(&rows, &removed, &[]), [Status::Ambiguous]);
+        let same: Removed = [("ギット".to_string(), "Git".to_string())].into();
+        assert_eq!(judge(&rows, &same, &[]), [Status::Candidate]);
     }
 
     #[test]
@@ -817,7 +906,7 @@ mod tests {
             &[pair("クラウドコード", "Claude Code", true)],
             day(2),
         );
-        let rules = candidate_rules(&rows, &[]);
+        let rules = candidate_rules(&rows, &Removed::new(), &[]);
         assert_eq!(rules.len(), 1);
         assert_eq!(
             (rules[0].from(), rules[0].to()),
@@ -845,10 +934,12 @@ mod tests {
             pair("ユーズ\u{200b}オース", "useAuth", true),
             pair("ギット", "y\nz", true),
             pair("ギット", "ギット", true),
+            pair("ギット", &long, true),
             pair(&fits, "x", true),
         ];
+        let corrected = format!("{corrected} {long}");
         let mut rows = Vec::new();
-        assert_eq!(teach(&mut rows, &sent, &corrected, &pairs, day(0)), 7);
+        assert_eq!(teach(&mut rows, &sent, &corrected, &pairs, day(0)), 8);
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].from, fits);
     }
@@ -924,6 +1015,23 @@ mod tests {
         assert!(text.contains("エスアールシー"));
         let removed = fs::read_to_string(&files.removed).unwrap();
         assert_eq!(removed, "from,to,removed\nギット,Git,2026-12-01\n");
+        // Long after, the removed pair is still not learned again.
+        let later = day(KEEP_DAYS as u32 * 3);
+        for n in 0..2 {
+            record_at(
+                &files,
+                &[],
+                "ギットを使う",
+                &g,
+                later + chrono::Days::new(n),
+            )
+            .unwrap();
+        }
+        assert!(list_at(&files, &[], later)
+            .unwrap()
+            .entries
+            .iter()
+            .all(|e| e.from != "ギット"));
     }
 
     #[test]
@@ -963,6 +1071,31 @@ mod tests {
         let (removed, skipped) = parse_removed("from,to,removed\nギット,Git,\n,Git,\n");
         assert_eq!(removed.len(), 1);
         assert_eq!(skipped, 1);
+    }
+
+    #[test]
+    fn a_record_with_a_broken_header_or_quote_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = files(&dir);
+        fs::create_dir_all(files.corrections.parent().unwrap()).unwrap();
+        let c = corrected(FIXED, &[pair("ユーズオース", "useAuth", true)]);
+        for broken in [
+            "frm,to,count,unfixed,context_free,last\nギット,Git,1,0,true,2026-12-01\n",
+            "from,to,count,unfixed,context_free,last\nギット,Git,1,0,true,2026-12-01\n\"ギット,Git\n",
+        ] {
+            fs::write(&files.corrections, broken).unwrap();
+            assert!(matches!(
+                record_at(&files, &[], SAID, &c, day(0)),
+                Err(LearnedError::Damaged { .. })
+            ));
+            assert_eq!(fs::read_to_string(&files.corrections).unwrap(), broken);
+        }
+        // A removed list that can't be read stops recording, so nothing
+        // removed is learned again.
+        fs::remove_file(&files.corrections).unwrap();
+        fs::write(&files.removed, "frm,to\nユーズオース,useAuth\n").unwrap();
+        assert!(record_at(&files, &[], SAID, &c, day(0)).is_err());
+        assert!(!files.corrections.exists());
     }
 
     #[test]

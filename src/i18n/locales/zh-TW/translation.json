@@ -1139,13 +1139,13 @@
         "learned": {
           "title": "Learned automatically",
           "detail": "Pairs learned from the LLM's corrections. For now they are only recorded, not used as rules",
-          "summary": "{{count}} pairs, {{candidates}} candidates",
+          "summary": "Pairs: {{count}} · candidates: {{candidates}}",
           "open": "Show list",
           "dialogTitle": "Learned automatically",
           "help": "Terms the LLM corrected. A pair corrected twice the same way, and not ruled out below, is a candidate for a replacement rule. Nothing is used as a rule yet. A pair you remove is never learned again.",
           "empty": "Nothing yet. When LLM correction fixes a term, the pair is recorded here.",
           "pair": "{{from}} → {{to}}",
-          "seen": "{{count}} times, last {{last}} · {{status}}",
+          "seen": "Seen {{count}}×, last {{last}} · {{status}}",
           "status": {
             "candidate": "Candidate for a rule",
             "notYet": "Becomes a candidate if corrected again",
@@ -1158,7 +1158,7 @@
           "remove": "Remove",
           "removing": "Removing…",
           "removeLabel": "Remove {{from}} → {{to}}",
-          "skipped": "{{count}} rows of the record could not be read and were skipped",
+          "skipped": "Rows of the record that couldn't be read: {{count}}. They are skipped, and dropped the next time the record is written",
           "close": "Close",
           "loadFailedTitle": "Couldn't read the record",
           "removeFailedTitle": "Couldn't remove it",
@@ -1166,7 +1166,8 @@
             "notUtf8": "{{file}} is not saved as UTF-8.",
             "unclosedQuote": "The last row of {{file}} opens a quote it never closes.",
             "unreadable": "Couldn't read {{file}}: {{detail}}",
-            "unwritable": "Couldn't write {{file}}: {{detail}}"
+            "unwritable": "Couldn't write {{file}}: {{detail}}",
+            "damaged": "The header or a quote in {{file}} is broken, so it is left as it is. Fix or delete it to keep recording."
           }
         },
         "standard": "Standard",

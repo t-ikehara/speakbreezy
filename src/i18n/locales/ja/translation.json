@@ -1158,7 +1158,7 @@
           "remove": "外す",
           "removing": "外しています…",
           "removeLabel": "{{from}} → {{to}} を外す",
-          "skipped": "記録の {{count}} 行を読めなかったので飛ばしました",
+          "skipped": "記録の {{count}} 行を読めなかったので飛ばしました。次に記録するとき、その行は消えます",
           "close": "閉じる",
           "loadFailedTitle": "記録を読めませんでした",
           "removeFailedTitle": "外せませんでした",
@@ -1166,7 +1166,8 @@
             "notUtf8": "{{file}} が UTF-8 で保存されていません。",
             "unclosedQuote": "{{file}} の最後の行で、引用符が閉じていません。",
             "unreadable": "{{file}} を読めませんでした：{{detail}}",
-            "unwritable": "{{file}} に書き込めませんでした：{{detail}}"
+            "unwritable": "{{file}} に書き込めませんでした：{{detail}}",
+            "damaged": "{{file}} の見出しの行か引用符が崩れているので、書き換えずに残しています。直すか消すと、記録を続けます。"
           }
         },
         "standard": "標準",

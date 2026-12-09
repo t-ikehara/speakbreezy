@@ -1399,7 +1399,12 @@ export type LearnedError = { kind: "notUtf8"; file: string } |
  * The file's last row opens a quote it never closes, so a row appended
  * would be read as part of it.
  */
-{ kind: "unclosedQuote"; file: string } | { kind: "unreadable"; file: string; detail: string } | { kind: "unwritable"; file: string; detail: string }
+{ kind: "unclosedQuote"; file: string } | { kind: "unreadable"; file: string; detail: string } | { kind: "unwritable"; file: string; detail: string } | 
+/**
+ * The file's header or a quote is broken: writing it again would drop
+ * what it holds, so it's left alone.
+ */
+{ kind: "damaged"; file: string }
 /**
  * The settings list, most recent first, and how many rows couldn't be read.
  */
