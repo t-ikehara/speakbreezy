@@ -1216,6 +1216,37 @@
             "unreadable": "Couldn't read {{file}} ({{detail}}).",
             "unwritable": "Couldn't write to {{file}} ({{detail}}). Check that it isn't read-only."
           }
+        },
+        "unfixed": {
+          "title": "Words left uncorrected",
+          "detail": "Words that looked misheard and came back from the LLM unchanged. Write how one should be spelled to add it as a rule and a vocabulary word",
+          "summary": "{{count}} words",
+          "open": "Show list",
+          "dialogTitle": "Words left uncorrected",
+          "help": "Words that looked misheard, sent to the LLM and left as they were, most often first. Write how a word should be spelled and add it: it becomes a replacement rule (text mode) and a vocabulary word, as with Add in bulk. If it was heard right, write it the same way to add it to the vocabulary only.",
+          "empty": "Nothing yet. When LLM correction leaves a word that looked misheard, it is counted here.",
+          "seen": "{{count}} times, last {{last}}",
+          "placeholder": "Correct spelling",
+          "spellingLabel": "Correct spelling of {{word}}",
+          "register": "Add",
+          "registering": "Adding…",
+          "registerLabel": "Add {{word}}",
+          "registered": "Added {{word}}: rules {{rules}}, vocabulary words {{terms}}",
+          "already": "{{word}} was already added",
+          "kept": "Not added: a rule of yours already corrects {{word}} to something else",
+          "rejected": "Couldn't add {{word}}",
+          "stillListed": "It was added, but couldn't be taken off this list.",
+          "skipped": "{{count}} rows of the record could not be read and were skipped",
+          "close": "Close",
+          "loadFailedTitle": "Couldn't read the record",
+          "registerFailedTitle": "Couldn't add it",
+          "errors": {
+            "notUtf8": "{{file}} is not saved as UTF-8.",
+            "unclosedQuote": "The last row of {{file}} opens a quote it never closes.",
+            "unreadable": "Couldn't read {{file}}: {{detail}}",
+            "unwritable": "Couldn't write {{file}}: {{detail}}",
+            "damaged": "The header or a quote in {{file}} is broken, so counting is paused to keep it as it is. Fix the file or delete it."
+          }
         }
       },
       "llm": {

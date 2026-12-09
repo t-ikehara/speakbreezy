@@ -930,12 +930,9 @@ impl ShortcutAction for TranscribeAction {
 
                             // SpeakBreezy: what the LLM corrected, recorded
                             // once nothing can cancel the dictation.
-                            let to_learn = match &llm_outcome {
-                                crate::speakbreezy::llm::Outcome::Corrected(correction) => {
-                                    Some((transcription.clone(), correction.clone()))
-                                }
-                                _ => None,
-                            };
+                            let to_learn = llm_outcome
+                                .answered()
+                                .map(|correction| (transcription.clone(), correction.clone()));
 
                             // Save to history if WAV was saved, or if it isn't
                             // kept and there is text
@@ -973,7 +970,12 @@ impl ShortcutAction for TranscribeAction {
                             if let Some((sent, correction)) = to_learn {
                                 let ah = ah.clone();
                                 tauri::async_runtime::spawn_blocking(move || {
-                                    crate::speakbreezy::learned::record(&ah, &sent, &correction)
+                                    crate::speakbreezy::learned::record(&ah, &sent, &correction);
+                                    crate::speakbreezy::unfixed::record(
+                                        &ah,
+                                        &sent,
+                                        &correction.text,
+                                    );
                                 });
                             }
 

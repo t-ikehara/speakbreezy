@@ -19,6 +19,7 @@ pub mod regress;
 pub mod replacements;
 pub mod suspicious;
 pub mod target;
+pub mod unfixed;
 pub mod vocabulary;
 
 use std::collections::HashMap;

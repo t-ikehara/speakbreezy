@@ -63,6 +63,7 @@ import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
 import { UPSTREAM_NAME } from "@/speakbreezy/brand";
 import { BulkAdd } from "./BulkAdd";
 import { LearnedList } from "./LearnedList";
+import { UnfixedList } from "./UnfixedList";
 import { LlmCorrection } from "./LlmCorrection";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
 import {
@@ -448,6 +449,7 @@ export const RulesPage: React.FC = () => {
         <FillerWordRemoval {...row} />
         <CustomWords {...row} />
         <BulkAdd />
+        <UnfixedList />
       </Section>
     </Page>
   );
