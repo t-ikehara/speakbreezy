@@ -365,7 +365,7 @@ fn shown(path: &Path) -> String {
 }
 
 /// A CSV field, quoted when it has to be (RFC 4180).
-fn field(value: &str) -> String {
+pub(crate) fn field(value: &str) -> String {
     if value.contains([',', '"', '\r', '\n']) {
         format!("\"{}\"", value.replace('"', "\"\""))
     } else {
@@ -400,7 +400,7 @@ fn read_text(path: &Path) -> Result<String, BulkAddError> {
 /// Whether the text ends inside a quoted field (RFC 4180), so rows appended
 /// after it would be read as part of that field. A stray quote elsewhere
 /// breaks only its own row.
-fn ends_inside_quote(content: &str) -> bool {
+pub(crate) fn ends_inside_quote(content: &str) -> bool {
     let content = content.strip_prefix('\u{feff}').unwrap_or(content);
     let mut quoted = false;
     let mut field_start = true;
