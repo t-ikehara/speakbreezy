@@ -309,61 +309,64 @@ fn term_pair(pair: &Pair) -> bool {
     !puts_in_kana && !loses_a_word
 }
 
-/// Katakana and ASCII letters and digits run on into one word.
-fn same_word(a: Option<char>, b: Option<char>) -> bool {
-    match (a.and_then(script), b.and_then(script)) {
-        (Some(x), Some(y)) => x == y && matches!(x, Script::Katakana | Script::Latin),
-        _ => false,
-    }
+/// Spaces and commas or stops: the reply may add or drop them around a term.
+fn spacing(c: char) -> bool {
+    c.is_whitespace() || "、。，！？,!?".contains(c)
+}
+
+fn bare(s: &str) -> String {
+    s.chars().filter(|&c| !spacing(c)).collect()
 }
 
 /// `pairs` applied to `before` in one pass over it: at each place the
 /// longest fitting `from` is replaced, and what a pair put in is never
-/// matched again. A `from` inside a longer katakana or ASCII word fits only
-/// when the reply (`replied`, spaces taken out) shows `to` against the same
-/// neighbour: 「タイプスクリプト」 in 「タイプスクリプトファイル」 if it has
-/// 「TypeScriptフ」, but not 「ビュー」 in 「レビュー」 without 「レView」.
-/// Returns the text and which pairs were used.
+/// matched again. A `from` fits only when the reply (`replied`) shows its
+/// `to` between the same neighbours, spaces and commas aside, so a pair
+/// can't take a word along with the term or hit part of a word:
+/// 「コンポーネントフォルダ」→「components」 in 「のコンポーネントフォルダに」
+/// needs 「のcomponentsに」, 「ビュー」 in 「レビュー」 needs 「レView」. A
+/// neighbour another pair replaces is taken as that pair's `to`. Returns the
+/// text and which pairs were used.
 fn apply(before: &str, pairs: &[Pair], replied: &str) -> (String, Vec<bool>) {
+    let replied = bare(replied);
     let mut order: Vec<usize> = (0..pairs.len())
         .filter(|&i| !pairs[i].from.is_empty())
         .collect();
     order.sort_by_key(|&i| std::cmp::Reverse(pairs[i].from.chars().count()));
+    let starts_with_pair = |s: &str| {
+        order
+            .iter()
+            .copied()
+            .find(|&j| s.starts_with(&pairs[j].from))
+    };
     let mut used = vec![false; pairs.len()];
     let mut text = String::with_capacity(before.len());
-    let mut previous: Option<char> = None;
     let mut rest = before;
     while let Some(next) = rest.chars().next() {
         let hit = order.iter().copied().find(|&i| {
-            let (from, to) = (pairs[i].from.as_str(), squash(&pairs[i].to));
+            let from = pairs[i].from.as_str();
             if !rest.starts_with(from) {
                 return false;
             }
-            let after = rest[from.len()..].chars().next();
-            let left_fits = match previous {
-                Some(p) if same_word(Some(p), from.chars().next()) => {
-                    replied.contains(&format!("{p}{to}"))
-                }
-                _ => true,
+            let left = text.chars().rev().find(|&c| !spacing(c));
+            let ahead = rest[from.len()..].trim_start_matches(spacing);
+            let right = match starts_with_pair(ahead) {
+                Some(j) => bare(&pairs[j].to).chars().next(),
+                None => ahead.chars().next(),
             };
-            let right_fits = match after {
-                Some(a) if same_word(from.chars().last(), Some(a)) => {
-                    replied.contains(&format!("{to}{a}"))
-                }
-                _ => true,
-            };
-            left_fits && right_fits
+            let mut shown: String = left.into_iter().collect();
+            shown.push_str(&bare(&pairs[i].to));
+            shown.extend(right);
+            replied.contains(&shown)
         });
         match hit {
             Some(i) => {
                 text.push_str(&pairs[i].to);
                 used[i] = true;
-                previous = pairs[i].from.chars().last();
                 rest = &rest[pairs[i].from.len()..];
             }
             None => {
                 text.push(next);
-                previous = Some(next);
                 rest = &rest[next.len_utf8()..];
             }
         }
@@ -421,7 +424,7 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
         .into_iter()
         .filter(|p| term_pair(p) && replied_squashed.contains(&squash(&p.to)))
         .collect();
-    let (text, used) = apply(original, &pairs, &replied_squashed);
+    let (text, used) = apply(original, &pairs, replied);
     let pairs: Vec<Pair> = pairs
         .into_iter()
         .zip(used)
@@ -693,16 +696,46 @@ pub(crate) mod tests {
         assert_eq!(used, [true, false]);
         // What one pair put in isn't matched by another.
         let chain = [pair("ギット", "Git"), pair("Git", "GitHub")];
-        assert_eq!(apply("ギットとGit", &chain, "").0, "GitとGitHub");
+        assert_eq!(apply("ギットとGit", &chain, "GitとGitHub").0, "GitとGitHub");
         // A pair that ends in kana or kanji still meets its neighbours.
         assert_eq!(
             apply(
                 "ユーズオースを直す",
                 &[pair("ユーズオースを", "useAuthを")],
-                ""
+                "useAuthを直す"
             )
             .0,
             "useAuthを直す"
+        );
+    }
+
+    #[test]
+    fn a_pair_that_takes_a_word_with_the_term_is_not_applied() {
+        let before = "ソースのコンポーネントフォルダにある";
+        let pairs = [pair("コンポーネントフォルダ", "components")];
+        assert_eq!(
+            apply(before, &pairs, "srcのcomponentsフォルダにある").0,
+            before
+        );
+        // Spaces and commas the reply adds or drops don't matter.
+        let pairs = [pair("コンポーネント", "components")];
+        assert_eq!(
+            apply(before, &pairs, "srcの components、フォルダにある").0,
+            "ソースのcomponentsフォルダにある"
+        );
+    }
+
+    #[test]
+    fn terms_side_by_side_are_each_fixed() {
+        let pairs = [pair("ドッカー", "Docker"), pair("コンポーズ", "Compose")];
+        assert_eq!(
+            apply("ドッカーコンポーズで", &pairs, "Docker Composeで").0,
+            "DockerComposeで"
+        );
+        let pairs = [pair("Develop", "develop"), pair("Branch", "branch")];
+        assert_eq!(
+            apply("Develop Branchを", &pairs, "develop branchを").0,
+            "develop branchを"
         );
     }
 
