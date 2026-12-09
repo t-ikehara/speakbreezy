@@ -238,9 +238,52 @@ fn changed_parts<'a>(from: &'a str, to: &'a str) -> (&'a str, &'a str) {
     (&from[..from.len() - end], &to[..to.len() - end])
 }
 
+#[derive(PartialEq, Clone, Copy)]
+enum Script {
+    Katakana,
+    Hiragana,
+    Latin,
+    Symbol,
+    Other,
+}
+
+fn script(c: char) -> Option<Script> {
+    if c.is_whitespace() || c == '・' {
+        None
+    } else if ('\u{30A1}'..='\u{30FA}').contains(&c) || c == 'ー' {
+        Some(Script::Katakana)
+    } else if hiragana(c) {
+        Some(Script::Hiragana)
+    } else if c.is_ascii_alphanumeric() {
+        Some(Script::Latin)
+    } else if c.is_ascii_punctuation() {
+        Some(Script::Symbol)
+    } else {
+        Some(Script::Other)
+    }
+}
+
+/// How many runs of one script `text` has, spaces and 「・」 aside:
+/// 「Componentsフォルダ」 has two, 「ユーズ オース」 one.
+fn runs(text: &str) -> usize {
+    let mut last = None;
+    let mut count = 0;
+    for kind in text.chars().filter_map(script) {
+        if last != Some(kind) {
+            count += 1;
+            last = Some(kind);
+        }
+    }
+    count
+}
+
 /// A pair that only changes a term: short, on one line, no sentence marks,
-/// nothing that acts in a terminal; it doesn't only delete, and it doesn't
-/// swap kana for kana (「テストを」→「テストが」 changes the sentence, U-22).
+/// nothing that acts in a terminal. Its changed part doesn't put in kana
+/// (「テストを」→「テストが」 or 「テスト」→「テストを」 change the sentence,
+/// U-22), and doesn't lose a word along with the term (「Componentsフォルダ」
+/// →「components」, 「ユーズオースを」→「useAuth」). Inside one ASCII word
+/// with no spaces, such as a path, any change is the term's own
+/// (「feature.com.login」→「feature/login」, 「feature//login」).
 fn term_pair(pair: &Pair) -> bool {
     let term = |s: &str| {
         one_line_and_short(s) && !s.contains(SENTENCE_MARKS) && !s.chars().any(unsafe_char)
@@ -251,36 +294,37 @@ fn term_pair(pair: &Pair) -> bool {
     if !term(&pair.from) || !term(&pair.to) {
         return false;
     }
-    let (from, to) = changed_parts(&pair.from, &pair.to);
-    let deletes = to.trim().is_empty() && !from.trim().is_empty();
-    let kana_for_kana = from.chars().any(hiragana) && to.chars().any(hiragana);
-    !deletes && !kana_for_kana
-}
-
-/// Katakana and ASCII letters and digits run on into one word, so a `from`
-/// isn't matched inside such a run (「ビュー」 in 「レビュー」).
-fn word_kind(c: char) -> Option<u8> {
-    if ('\u{30A1}'..='\u{30FA}').contains(&c) || c == 'ー' {
-        Some(1)
-    } else if c.is_ascii_alphanumeric() {
-        Some(2)
-    } else {
-        None
+    let one_ascii_word = |s: &str| s.chars().all(|c| c.is_ascii_graphic());
+    if one_ascii_word(&pair.from) && one_ascii_word(&pair.to) {
+        return true;
     }
+    let (from, to) = changed_parts(&pair.from, &pair.to);
+    let puts_in_kana = to.chars().any(hiragana);
+    let loses_a_word = if to.trim().is_empty() {
+        from.chars()
+            .any(|c| !matches!(script(c), None | Some(Script::Symbol)))
+    } else {
+        runs(to) < runs(from)
+    };
+    !puts_in_kana && !loses_a_word
 }
 
+/// Katakana and ASCII letters and digits run on into one word.
 fn same_word(a: Option<char>, b: Option<char>) -> bool {
-    match (a.and_then(word_kind), b.and_then(word_kind)) {
-        (Some(x), Some(y)) => x == y,
+    match (a.and_then(script), b.and_then(script)) {
+        (Some(x), Some(y)) => x == y && matches!(x, Script::Katakana | Script::Latin),
         _ => false,
     }
 }
 
 /// `pairs` applied to `before` in one pass over it: at each place the
-/// longest `from` that starts and ends on a word's edge is replaced, and what
-/// a pair put in is never matched again. Returns the text and which pairs
-/// were used.
-fn apply(before: &str, pairs: &[Pair]) -> (String, Vec<bool>) {
+/// longest fitting `from` is replaced, and what a pair put in is never
+/// matched again. A `from` inside a longer katakana or ASCII word fits only
+/// when the reply (`replied`, spaces taken out) shows `to` against the same
+/// neighbour: 「タイプスクリプト」 in 「タイプスクリプトファイル」 if it has
+/// 「TypeScriptフ」, but not 「ビュー」 in 「レビュー」 without 「レView」.
+/// Returns the text and which pairs were used.
+fn apply(before: &str, pairs: &[Pair], replied: &str) -> (String, Vec<bool>) {
     let mut order: Vec<usize> = (0..pairs.len())
         .filter(|&i| !pairs[i].from.is_empty())
         .collect();
@@ -291,10 +335,24 @@ fn apply(before: &str, pairs: &[Pair]) -> (String, Vec<bool>) {
     let mut rest = before;
     while let Some(next) = rest.chars().next() {
         let hit = order.iter().copied().find(|&i| {
-            let from = pairs[i].from.as_str();
-            rest.starts_with(from)
-                && !same_word(previous, from.chars().next())
-                && !same_word(from.chars().last(), rest[from.len()..].chars().next())
+            let (from, to) = (pairs[i].from.as_str(), squash(&pairs[i].to));
+            if !rest.starts_with(from) {
+                return false;
+            }
+            let after = rest[from.len()..].chars().next();
+            let left_fits = match previous {
+                Some(p) if same_word(Some(p), from.chars().next()) => {
+                    replied.contains(&format!("{p}{to}"))
+                }
+                _ => true,
+            };
+            let right_fits = match after {
+                Some(a) if same_word(from.chars().last(), Some(a)) => {
+                    replied.contains(&format!("{to}{a}"))
+                }
+                _ => true,
+            };
+            left_fits && right_fits
         });
         match hit {
             Some(i) => {
@@ -363,7 +421,7 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
         .into_iter()
         .filter(|p| term_pair(p) && replied_squashed.contains(&squash(&p.to)))
         .collect();
-    let (text, used) = apply(original, &pairs);
+    let (text, used) = apply(original, &pairs, &replied_squashed);
     let pairs: Vec<Pair> = pairs
         .into_iter()
         .zip(used)
@@ -630,16 +688,38 @@ pub(crate) mod tests {
     fn a_pair_is_applied_only_to_a_whole_word_and_only_once() {
         let pairs = [pair("ビュー", "View"), pair("UI", "UX")];
         // Not inside a longer katakana or ASCII word.
-        let (text, used) = apply("レビューとUIKitとビュー", &pairs);
+        let (text, used) = apply("レビューとUIKitとビュー", &pairs, "レビューとUIKitとView");
         assert_eq!(text, "レビューとUIKitとView");
         assert_eq!(used, [true, false]);
         // What one pair put in isn't matched by another.
         let chain = [pair("ギット", "Git"), pair("Git", "GitHub")];
-        assert_eq!(apply("ギットとGit", &chain).0, "GitとGitHub");
+        assert_eq!(apply("ギットとGit", &chain, "").0, "GitとGitHub");
         // A pair that ends in kana or kanji still meets its neighbours.
         assert_eq!(
-            apply("ユーズオースを直す", &[pair("ユーズオースを", "useAuthを")]).0,
+            apply(
+                "ユーズオースを直す",
+                &[pair("ユーズオースを", "useAuthを")],
+                ""
+            )
+            .0,
             "useAuthを直す"
+        );
+    }
+
+    #[test]
+    fn a_term_inside_a_longer_word_is_fixed_when_the_reply_shows_it_there() {
+        let pairs = [pair("タイプスクリプト", "TypeScript")];
+        let before = "タイプスクリプトファイルを開いて";
+        assert_eq!(
+            apply(before, &pairs, "TypeScriptファイルを開いて").0,
+            "TypeScriptファイルを開いて"
+        );
+        // The reply put it somewhere else.
+        assert_eq!(apply(before, &pairs, "TypeScriptのファイル").0, before);
+        let left = [pair("コンポーズ", "Compose")];
+        assert_eq!(
+            apply("ドッカーコンポーズ", &left, "ドッカーCompose").0,
+            "ドッカーCompose"
         );
     }
 
@@ -651,6 +731,11 @@ pub(crate) mod tests {
             ("フォルダの", "の"),
             ("ユーズオース", ""),
             ("ユーズオース", " "),
+            // A word or a particle lost or put in along with the term.
+            ("Componentsフォルダ", "components"),
+            ("ユーズオースを", "useAuth"),
+            ("テスト", "テストを"),
+            ("ユーズオース", "useAuthを"),
         ] {
             assert!(!term_pair(&pair(from, to)), "{from} → {to}");
         }
@@ -659,6 +744,13 @@ pub(crate) mod tests {
             ("ユーズオースを", "useAuthを"),
             ("ぎっと", "git"),
             ("Hook", "hook"),
+            ("Develop Branch", "develop branch"),
+            ("Git Hub", "GitHub"),
+            ("ユーズ・オース", "useAuth"),
+            ("feature//login", "feature/login"),
+            ("feature.com.login", "feature/login"),
+            ("ネクスト", "Next.js"),
+            ("へんすう", "変数"),
         ] {
             assert!(term_pair(&pair(from, to)), "{from} → {to}");
         }

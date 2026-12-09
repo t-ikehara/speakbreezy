@@ -99,13 +99,42 @@ fn read_recording(path: &Path) -> Result<Vec<f32>, String> {
     crate::audio_toolkit::read_wav_samples(path).map_err(|e| e.to_string())
 }
 
-/// The LLM's misfires on one case: each applied pair whose right side the
-/// expected text doesn't have. Only applied pairs reach the paste, so nothing
-/// else it changed can misfire.
-pub fn misfires(expected: &str, pairs: &[Pair]) -> usize {
+/// The LLM's misfires on one case: each applied pair whose right side, with
+/// the characters next to it in the pasted text (`after`), the expected text
+/// doesn't have, spaces and punctuation aside. So 「Componentsフォルダ」→
+/// 「components」 in 「…フォルダにある」 is one: the expected text has no
+/// 「componentsに」. Only applied pairs reach the paste, so nothing else it
+/// changed can misfire.
+pub fn misfires(expected: &str, after: &str, pairs: &[Pair]) -> usize {
+    // Whisper and the expected text often differ in commas and stops.
+    let squash = |s: &str| {
+        s.chars()
+            .filter(|c| !c.is_whitespace() && !"、。，！？,!?".contains(*c))
+            .collect::<String>()
+    };
+    let (expected, after) = (squash(expected), squash(after));
     pairs
         .iter()
-        .filter(|p| !expected.contains(p.to.trim()))
+        .filter(|p| {
+            let to = squash(&p.to);
+            !after.match_indices(to.as_str()).any(|(at, _)| {
+                // A neighbour another pair put in is judged with that pair.
+                let (before_it, after_it) = (&after[..at], &after[at + to.len()..]);
+                let others = || pairs.iter().filter(|o| o.to != p.to).map(|o| squash(&o.to));
+                let left = (!others().any(|o| before_it.ends_with(&o)))
+                    .then(|| before_it.chars().next_back())
+                    .flatten();
+                let right = (!others().any(|o| after_it.starts_with(&o)))
+                    .then(|| after_it.chars().next())
+                    .flatten();
+                let seen = format!(
+                    "{}{to}{}",
+                    left.map(String::from).unwrap_or_default(),
+                    right.map(String::from).unwrap_or_default()
+                );
+                expected.contains(&seen)
+            })
+        })
         .count()
 }
 
@@ -248,7 +277,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
                                 Outcome::Corrected(c) => LlmRow {
                                     status: "sent".into(),
                                     waited,
-                                    misfires: misfires(&case.text, &c.pairs),
+                                    misfires: misfires(&case.text, &after, &c.pairs),
                                 },
                                 Outcome::Failed(why) => LlmRow {
                                     status: format!("failed: {why:?}"),
@@ -421,16 +450,53 @@ mod tests {
 
     #[test]
     fn a_term_fixed_as_expected_is_no_misfire() {
-        let expected = "useAuthのテストを直す";
-        assert_eq!(misfires(expected, &[pair("ユーズオース", "useAuth")]), 0);
+        let expected = "useAuth のテストを直す";
+        let after = "useAuthのテストを直す";
+        assert_eq!(
+            misfires(expected, after, &[pair("ユーズオース", "useAuth")]),
+            0
+        );
         // Spaces around a fixed word don't count.
-        assert_eq!(misfires(expected, &[pair("ユーズオース", "useAuth ")]), 0);
+        let after = "useAuth のテストを直す";
+        assert_eq!(
+            misfires(expected, after, &[pair("ユーズオース", "useAuth ")]),
+            0
+        );
     }
 
     #[test]
     fn an_ordinary_word_turned_english_is_a_misfire() {
         let expected = "テストが終わったら、レビューをお願いします。";
-        assert_eq!(misfires(expected, &[pair("テスト", "test")]), 1);
+        let after = "testが終わったら、レビューをお願いします。";
+        assert_eq!(misfires(expected, after, &[pair("テスト", "test")]), 1);
+    }
+
+    #[test]
+    fn a_word_lost_along_with_a_term_is_a_misfire() {
+        let expected = "srcのcomponentsフォルダにある";
+        let lost = pair("Componentsフォルダ", "components");
+        assert_eq!(misfires(expected, "Sourceのcomponentsにある", &[lost]), 1);
+        let fixed = pair("Components", "components");
+        let after = "Sourceのcomponentsフォルダにある";
+        assert_eq!(misfires(expected, after, &[fixed]), 0);
+        // Two fixed terms side by side are no misfire.
+        let expected = "Docker Composeで立ち上げて";
+        let pairs = [pair("ドッカー", "Docker"), pair("コンポーズ", "Compose")];
+        assert_eq!(misfires(expected, "Docker Composeで立ち上げて", &pairs), 0);
+        // Only the wrong one of two side by side is.
+        let expected = "develop ブランチを最新にしてから";
+        let pairs = [pair("Develop", "develop"), pair("Branch", "branch")];
+        assert_eq!(
+            misfires(expected, "develop branchを最新にしてから", &pairs),
+            1
+        );
+        // A comma only one of them has doesn't count.
+        let expected = "最新にしてから、feature/login を切って";
+        let pairs = [pair("feature.com.login", "feature/login")];
+        assert_eq!(
+            misfires(expected, "最新にしてからfeature/loginを切って", &pairs),
+            0
+        );
     }
 
     #[test]
