@@ -71,7 +71,14 @@ export const UnfixedList: React.FC = () => {
       };
     }
     if (result.keptRules.length > 0) {
-      return { mark: "warn", title: t(`${KEY}.kept`, { word }) };
+      return {
+        mark: "warn",
+        title: t(`${KEY}.kept`, { word }),
+        detail:
+          result.addedTerms > 0
+            ? t(`${KEY}.keptTermAdded`, { terms: result.addedTerms })
+            : undefined,
+      };
     }
     const title =
       result.addedRules + result.addedTerms > 0

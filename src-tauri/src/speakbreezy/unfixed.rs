@@ -209,6 +209,28 @@ pub fn settled(plan: &Plan) -> bool {
     plan.rejected.is_empty() && plan.kept_rules.is_empty()
 }
 
+/// Adds `word` as `spelling` says through `add` (adding in bulk, which
+/// returns its plan with anything else), then takes it off the list at
+/// `path` when that settles it. Returns what `add` did and whether the word
+/// is still listed.
+fn register_at<T>(
+    path: &Path,
+    word: &str,
+    spelling: &str,
+    today: NaiveDate,
+    add: impl FnOnce(&str) -> Result<(Plan, T), BulkAddError>,
+) -> Result<((Plan, T), bool), BulkAddError> {
+    let added = add(&line_for(word, spelling))?;
+    let mut listed = true;
+    if settled(&added.0) {
+        match remove_at(path, word, today) {
+            Ok(()) => listed = false,
+            Err(e) => warn!("Unfixed words: registered but still listed: {e:?}"),
+        }
+    }
+    Ok((added, listed))
+}
+
 /// What registering a word did.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -254,16 +276,14 @@ pub fn register_unfixed_word(
     spelling: String,
 ) -> Result<Registered, BulkAddError> {
     let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let (plan, result) = bulk_add::add_text(&app, &line_for(&word, &spelling), false)?;
-    let mut listed = true;
-    if settled(&plan) {
-        match resolve(&app, UNFIXED_FILE)
-            .and_then(|path| remove_at(&path, &word, Local::now().date_naive()))
-        {
-            Ok(()) => listed = false,
-            Err(e) => warn!("Unfixed words: registered but still listed: {e:?}"),
-        }
-    }
+    let path = resolve(&app, UNFIXED_FILE).map_err(|e| BulkAddError::Unreadable {
+        file: UNFIXED_FILE.to_string(),
+        detail: format!("{e:?}"),
+    })?;
+    let ((_, result), listed) =
+        register_at(&path, &word, &spelling, Local::now().date_naive(), |line| {
+            bulk_add::add_text(&app, line, false)
+        })?;
     info!("Unfixed words: a word was registered");
     Ok(Registered { result, listed })
 }
@@ -427,23 +447,25 @@ mod tests {
         );
     }
 
-    /// Registers `word` as `spelling` in the user's files under `dir`, as
-    /// the command does, and returns the plan and the list after.
+    /// Registers `word` as `spelling` in the user's files under `dir`, the
+    /// way the command does, and returns the plan and the list after.
     fn register(dir: &tempfile::TempDir, word: &str, spelling: &str) -> (Plan, UnfixedList) {
         let user = dir.path().join("user");
         let unfixed = dir.path().join("learned").join("unfixed.csv");
-        let plan = add_at(
-            &user.join("vocabulary.csv"),
-            &user.join("replacements.csv"),
-            &[],
-            &line_for(word, spelling),
-            false,
-        )
+        let ((plan, ()), listed) = register_at(&unfixed, word, spelling, day(0), |line| {
+            let plan = add_at(
+                &user.join("vocabulary.csv"),
+                &user.join("replacements.csv"),
+                &[],
+                line,
+                false,
+            )?;
+            Ok((plan, ()))
+        })
         .unwrap();
-        if settled(&plan) {
-            remove_at(&unfixed, word, day(0)).unwrap();
-        }
-        (plan, list_at(&unfixed, day(0)).unwrap())
+        let list = list_at(&unfixed, day(0)).unwrap();
+        assert_eq!(listed, list.entries.iter().any(|e| e.word == word));
+        (plan, list)
     }
 
     #[test]
@@ -518,5 +540,31 @@ mod tests {
         let (plan, list) = register(&dir, "ズスタンド", "Zustand");
         assert_eq!(plan.kept_rules, [1]);
         assert_eq!(list.entries.len(), 1);
+        // The user's rule is kept, but the right side still joins the
+        // vocabulary, as adding in bulk does; the page says so.
+        assert!(plan.rules.is_empty());
+        assert_eq!(plan.terms, [("Zustand".into(), true)]);
+        let (terms, _) =
+            vocabulary::parse(&fs::read_to_string(user.join("vocabulary.csv")).unwrap());
+        assert_eq!(terms.len(), 1);
+    }
+
+    #[test]
+    fn a_word_written_as_heard_leaves_the_list_even_with_a_rule_for_it() {
+        // Written as heard, the line is a word, not a rule: the user's rule
+        // isn't looked at, and the word joins the vocabulary as written.
+        let dir = tempfile::tempdir().unwrap();
+        let user = dir.path().join("user");
+        fs::create_dir_all(&user).unwrap();
+        fs::write(
+            user.join("replacements.csv"),
+            "from,to,regex,mode,except,note\nズスタンド,ZuStand,false,text,,\n",
+        )
+        .unwrap();
+        let unfixed = dir.path().join("learned").join("unfixed.csv");
+        record_at(&unfixed, &words(&["ズスタンド"]), day(0)).unwrap();
+        let (plan, list) = register(&dir, "ズスタンド", "ズスタンド");
+        assert_eq!(plan.terms, [("ズスタンド".into(), false)]);
+        assert!(list.entries.is_empty());
     }
 }
