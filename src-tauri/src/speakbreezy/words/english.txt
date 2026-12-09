@@ -1,0 +1,27 @@
+# Ordinary English words and abbreviations: an English word made of one of
+# these, written all small, Capitalized or ALL CAPS, is not sent to the LLM.
+# Whitespace-separated, matched without case. Product names and identifiers
+# with their own casing (GitHub, useAuth) don't belong here: the vocabulary
+# says how to write them (docs/speakbreezy/04-decisions.md, U-24).
+
+ok okay yes no hi hello thanks please sorry
+a an the and or but if of to in on at by for from with without as is are was be
+it this that these those my your our we you he she they i me us them
+new old good bad best top up down off out all any some none more less
+one two three four five six seven eight nine ten first last next
+day week month year today time date am pm
+id ui ux ai pc os it ip api url uri http https html css json xml yaml yml csv pdf txt
+sql db cpu gpu ram ssd hdd usb lan wifi vpn dns ssh ftp tcp udp
+sdk cli gui ide app apps web site page link file files folder data
+dev prod test tests demo beta alpha version release update build run start stop
+log logs error errors bug bugs fix issue issues task tasks todo memo note notes
+mail email chat call meeting team user users admin guest login logout
+key keys token value values code type name list map set get post put delete patch
+true false null none default config setting settings option options mode
+main master branch merge commit push pull clone fork tag repo
+input output read write open close save load send receive
+cloud server client host port proxy cache queue job worker
+image photo video audio sound voice text word words line lines
+tab window button menu icon form field box card panel view screen
+mac windows linux unix
+faq qa kpi okr roi pr mr ci cd

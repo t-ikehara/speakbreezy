@@ -62,6 +62,7 @@ import { ReliablePasteToggle } from "@/components/settings/debug/ReliablePaste";
 import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
 import { UPSTREAM_NAME } from "@/speakbreezy/brand";
 import { BulkAdd } from "./BulkAdd";
+import { LlmCorrection } from "./LlmCorrection";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
 import {
   Band,
@@ -473,19 +474,10 @@ export const LlmPage: React.FC = () => {
   );
   return (
     <Page title={t("speakbreezy.settings.nav.llm")}>
+      <NoticeBand code="LlmCorrectionFailed" />
       <NoticeBand code="PostProcessFailed" />
       <Section>
-        {/* Behind the experimental switch, as upstream, until the LLM task is done. */}
-        {experimental || enabled ? (
-          <PostProcessingToggle {...row} />
-        ) : (
-          <Row
-            off
-            title={t("speakbreezy.settings.llm.toggle")}
-            description={t("speakbreezy.settings.llm.experimental")}
-            right={<Soon>{t("speakbreezy.settings.llm.experimentalTag")}</Soon>}
-          />
-        )}
+        <LlmCorrection />
         <div className="grid grid-cols-2 divide-x divide-line">
           <div className="px-3.5 py-3">
             <p className="font-semibold">
@@ -494,6 +486,7 @@ export const LlmPage: React.FC = () => {
             {list(
               [
                 t("speakbreezy.settings.llm.sendsText"),
+                t("speakbreezy.settings.llm.sendsTerms"),
                 t("speakbreezy.settings.llm.sendsPrompt"),
               ],
               "yes",
@@ -514,12 +507,21 @@ export const LlmPage: React.FC = () => {
           </div>
         </div>
       </Section>
-      {enabled && (
+      <Note>{t("speakbreezy.settings.llm.failNote")}</Note>
+      {/* Upstream's post-processing (its own key, prompts and providers) stays
+          behind the experimental switch: the text mode key doesn't use it (U-16). */}
+      {(experimental || enabled) && (
         <div className="mt-5">
-          <PostProcessingSettings />
+          <Section title={t("speakbreezy.settings.llm.upstreamTitle")}>
+            <PostProcessingToggle {...row} />
+          </Section>
+          {enabled && (
+            <div className="mt-3">
+              <PostProcessingSettings />
+            </div>
+          )}
         </div>
       )}
-      <Note>{t("speakbreezy.settings.llm.failNote")}</Note>
     </Page>
   );
 };

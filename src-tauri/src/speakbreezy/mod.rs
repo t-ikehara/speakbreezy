@@ -1,17 +1,22 @@
 //! SpeakBreezy's own code, kept apart from upstream's files.
 //!
 //! The display name is not here: it is `productName` in `tauri.conf.json`,
-//! read at runtime with `app.package_info().name`.
+//! read at runtime with `app.package_info().name`, or with `brand::name()`
+//! where there is no `AppHandle`.
 
+pub mod brand;
 pub mod bulk_add;
+pub mod correction;
 pub mod deadline;
 pub mod focus;
 pub mod latency;
 pub mod layer_file;
+pub mod llm;
 pub mod overlay;
 pub mod recordings;
 pub mod regress;
 pub mod replacements;
+pub mod suspicious;
 pub mod target;
 pub mod vocabulary;
 

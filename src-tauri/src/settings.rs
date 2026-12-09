@@ -479,6 +479,10 @@ pub struct AppSettings {
     /// Off by default: only the text goes into history (`speakbreezy::recordings`).
     #[serde(default)]
     pub keep_recordings: bool,
+    /// SpeakBreezy: LLM correction of misheard terms, on by default; it needs
+    /// an Anthropic API key to do anything (`speakbreezy::llm`).
+    #[serde(default = "default_llm_correction")]
+    pub llm_correction: bool,
     #[serde(default)]
     pub paste_method: PasteMethod,
     #[serde(default)]
@@ -725,6 +729,10 @@ fn default_app_language() -> String {
 }
 
 fn default_show_tray_icon() -> bool {
+    true
+}
+
+fn default_llm_correction() -> bool {
     true
 }
 
@@ -1044,6 +1052,7 @@ pub fn get_default_settings() -> AppSettings {
         history_limit: default_history_limit(),
         recording_retention_period: default_recording_retention_period(),
         keep_recordings: false,
+        llm_correction: default_llm_correction(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),

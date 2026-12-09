@@ -55,6 +55,7 @@ pub enum NoticeCode {
     FilePostProcessFailed,
     ReplacementsSkipped,
     PasteTargetChanged,
+    LlmCorrectionFailed,
 }
 
 impl NoticeCode {
@@ -73,7 +74,8 @@ impl NoticeCode {
             Self::PostProcessFailed
             | Self::FilePostProcessFailed
             | Self::ReplacementsSkipped
-            | Self::PasteTargetChanged => NoticeLevel::Warning,
+            | Self::PasteTargetChanged
+            | Self::LlmCorrectionFailed => NoticeLevel::Warning,
         }
     }
 
@@ -94,6 +96,7 @@ impl NoticeCode {
             Self::FilePostProcessFailed => &strings.file_post_process_failed_title,
             Self::ReplacementsSkipped => &strings.replacements_skipped_title,
             Self::PasteTargetChanged => &strings.paste_target_changed_title,
+            Self::LlmCorrectionFailed => &strings.llm_correction_failed_title,
         }
     }
 }

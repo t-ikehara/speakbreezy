@@ -172,6 +172,8 @@ const settingUpdaters: {
     commands.changeAppendTrailingSpaceSetting(value as boolean),
   keep_recordings: (value) =>
     commands.changeKeepRecordingsSetting(value as boolean),
+  llm_correction: (value) =>
+    commands.changeLlmCorrectionSetting(value as boolean),
   log_level: (value) => commands.setLogLevel(value as any),
   app_language: (value) => commands.changeAppLanguageSetting(value as string),
   theme: (value) => commands.changeThemeSetting(value as string),

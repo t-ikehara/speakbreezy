@@ -75,4 +75,19 @@ pub struct CliArgs {
     /// CSV's folder + audio/int.
     #[arg(long, value_name = "DIR", requires = "regress")]
     pub audio_dir: Option<PathBuf>,
+
+    /// SpeakBreezy: also run --regress through LLM correction, sending a
+    /// case only when something in it looks misheard, as dictation does.
+    /// Uses the Anthropic API key from the settings.
+    #[arg(long, requires = "regress")]
+    pub llm: bool,
+
+    /// SpeakBreezy: like --llm, but send every case.
+    #[arg(long, requires = "regress")]
+    pub llm_always: bool,
+
+    /// SpeakBreezy: show which cases --llm would send, and the words that
+    /// make it, without sending anything or needing a key.
+    #[arg(long, requires = "regress")]
+    pub llm_dry_run: bool,
 }

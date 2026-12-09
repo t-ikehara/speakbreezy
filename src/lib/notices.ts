@@ -66,6 +66,10 @@ const NOTICE_DISPLAY: Record<NoticeCode, NoticeDisplay> = {
     title: "errors.pasteTargetChangedTitle",
     explanation: (t) => t("errors.pasteTargetChanged"),
   },
+  LlmCorrectionFailed: {
+    title: "errors.llmCorrectionFailedTitle",
+    explanation: (t) => t("errors.llmCorrectionFailed"),
+  },
 };
 
 export const noticeDisplay = (code: NoticeCode) => NOTICE_DISPLAY[code];

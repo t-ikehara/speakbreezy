@@ -127,7 +127,7 @@ pub fn read_line(raw: &str) -> Option<Result<Line, Rejection>> {
 /// Characters that show nothing (Unicode format characters: zero-width,
 /// direction marks, tags, the BOM): a term holding one wouldn't match what's
 /// said, and tags can hide text from the person reading it.
-fn invisible(c: char) -> bool {
+pub(crate) fn invisible(c: char) -> bool {
     matches!(
         c,
         '\u{00AD}'
@@ -219,6 +219,12 @@ fn side(raw: &str) -> Result<String, Rejection> {
     } else {
         Ok(text.to_string())
     }
+}
+
+/// Whether `text` passes as a term: what a paste would take. LLM correction
+/// sends only such terms from the user's files, which can be edited by hand.
+pub fn is_term(text: &str) -> bool {
+    side(text).is_ok()
 }
 
 /// What a paste adds, given what's already in the user's files.
