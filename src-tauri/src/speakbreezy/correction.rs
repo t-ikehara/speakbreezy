@@ -325,8 +325,9 @@ fn bare(s: &str) -> String {
 /// can't take a word along with the term or hit part of a word:
 /// 「コンポーネントフォルダ」→「components」 in 「のコンポーネントフォルダに」
 /// needs 「のcomponentsに」, 「ビュー」 in 「レビュー」 needs 「レView」. A
-/// neighbour another pair replaces is taken as that pair's `to`. Returns the
-/// text and which pairs were used.
+/// neighbour where another pair's `from` starts is taken as that pair's `to`;
+/// at the start or end of the text, the reply must start or end there too.
+/// Returns the text and which pairs were used.
 fn apply(before: &str, pairs: &[Pair], replied: &str) -> (String, Vec<bool>) {
     let replied = bare(replied);
     let mut order: Vec<usize> = (0..pairs.len())
@@ -357,7 +358,13 @@ fn apply(before: &str, pairs: &[Pair], replied: &str) -> (String, Vec<bool>) {
             let mut shown: String = left.into_iter().collect();
             shown.push_str(&bare(&pairs[i].to));
             shown.extend(right);
-            replied.contains(&shown)
+            // A side with no neighbour is the end of the text, in the reply too.
+            match (left, right) {
+                (None, None) => replied == shown,
+                (None, Some(_)) => replied.starts_with(&shown),
+                (Some(_), None) => replied.ends_with(&shown),
+                (Some(_), Some(_)) => replied.contains(&shown),
+            }
         });
         match hit {
             Some(i) => {
@@ -754,6 +761,46 @@ pub(crate) mod tests {
             apply("ドッカーコンポーズ", &left, "ドッカーCompose").0,
             "ドッカーCompose"
         );
+    }
+
+    #[test]
+    fn a_pair_at_an_end_of_the_text_needs_the_reply_to_end_there_too() {
+        // A word taken along at the end, with or without a stop.
+        let pairs = [pair("タイプスクリプトファイル", "TypeScript")];
+        let before = "これはタイプスクリプトファイル。";
+        assert_eq!(
+            apply(before, &pairs, "これはTypeScriptファイル。").0,
+            before
+        );
+        let pairs = [pair("コンポーネントフォルダ", "components")];
+        let before = "ソースのコンポーネントフォルダ";
+        assert_eq!(apply(before, &pairs, "srcのcomponentsフォルダ").0, before);
+        // And at the start.
+        let pairs = [pair("エスアールシーコンポーネント", "components")];
+        let before = "エスアールシーコンポーネントを開く";
+        assert_eq!(apply(before, &pairs, "src/componentsを開く").0, before);
+        // A term at an end is still fixed.
+        let pairs = [pair("タイプスクリプト", "TypeScript")];
+        assert_eq!(
+            apply("これはタイプスクリプト。", &pairs, "これはTypeScript。").0,
+            "これはTypeScript。"
+        );
+        assert_eq!(
+            apply("タイプスクリプトを使う", &pairs, "TypeScriptを使う").0,
+            "TypeScriptを使う"
+        );
+        assert_eq!(
+            apply("タイプスクリプト", &pairs, "TypeScript").0,
+            "TypeScript"
+        );
+    }
+
+    #[test]
+    fn a_neighbour_the_reply_changed_without_a_pair_keeps_the_term_as_said() {
+        // The cost of checking neighbours: the reply dropped 「の」 unreported.
+        let pairs = [pair("ギット", "Git")];
+        let before = "ギットのブランチを切る";
+        assert_eq!(apply(before, &pairs, "Gitブランチを切る").0, before);
     }
 
     #[test]

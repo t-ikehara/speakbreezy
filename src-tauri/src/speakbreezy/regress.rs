@@ -103,8 +103,9 @@ fn read_recording(path: &Path) -> Result<Vec<f32>, String> {
 /// the characters next to it in the pasted text (`after`), the expected text
 /// doesn't have, spaces and punctuation aside. So 「Componentsフォルダ」→
 /// 「components」 in 「…フォルダにある」 is one: the expected text has no
-/// 「componentsに」. Only applied pairs reach the paste, so nothing else it
-/// changed can misfire.
+/// 「componentsに」. At an end of the pasted text, the expected text must end
+/// there too. Only applied pairs reach the paste, so nothing else it changed
+/// can misfire.
 pub fn misfires(expected: &str, after: &str, pairs: &[Pair]) -> usize {
     // Whisper and the expected text often differ in commas and stops.
     let squash = |s: &str| {
@@ -132,7 +133,13 @@ pub fn misfires(expected: &str, after: &str, pairs: &[Pair]) -> usize {
                     left.map(String::from).unwrap_or_default(),
                     right.map(String::from).unwrap_or_default()
                 );
-                expected.contains(&seen)
+                // At an end of the pasted text, the expected text must end there too.
+                match (before_it.is_empty(), after_it.is_empty()) {
+                    (true, true) => expected == seen,
+                    (true, false) => expected.starts_with(&seen),
+                    (false, true) => expected.ends_with(&seen),
+                    (false, false) => expected.contains(&seen),
+                }
             })
         })
         .count()
@@ -497,6 +504,23 @@ mod tests {
             misfires(expected, "最新にしてからfeature/loginを切って", &pairs),
             0
         );
+        // A word lost at an end of the text is one too.
+        let lost = [pair("タイプスクリプトファイル", "TypeScript")];
+        assert_eq!(
+            misfires("これはTypeScriptファイル。", "これはTypeScript。", &lost),
+            1
+        );
+        let lost = [pair("エスアールシーコンポーネント", "components")];
+        assert_eq!(
+            misfires("srcのcomponentsを開く", "componentsを開く", &lost),
+            1
+        );
+        let fixed = [pair("タイプスクリプト", "TypeScript")];
+        assert_eq!(
+            misfires("これはTypeScript。", "これはTypeScript", &fixed),
+            0
+        );
+        assert_eq!(misfires("TypeScriptを使う", "TypeScriptを使う", &fixed), 0);
     }
 
     #[test]
