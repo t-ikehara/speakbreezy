@@ -86,6 +86,7 @@ Windows で日常の開発に使う音声入力アプリ。話した文章を入
 | `bun src/speakbreezy/overlay/wave.test.ts` | 録音オーバーレイの縦線のテスト（高さは声の強さに比例して最大7割、揺らぎで隣どうしに差が出る、文字起こし中にそろう） |
 | `bun src/speakbreezy/overlay/state.test.ts` | 録音オーバーレイの状態の振り分けのテスト（言葉を出すのは通知のときだけ、色は録音中だけ） |
 | `bun src/speakbreezy/onboarding/plan.test.ts` | 初回の案内のモデルの計画のテスト（代わりのモデルを先に使う、標準のモデルが入ったら切り替える、利用者が選んだら計画を捨てる、再開は5回まで） |
+| `bun src/speakbreezy/standard/list.test.ts` | 標準リストの一覧のテスト（効いている数は項目とジャンルがオンのものだけ、項目は同じキーでまとめてオンオフする） |
 | `src-tauri/target/debug/handy.exe --regress tests/expected.csv` | 回帰テスト（テストセットを話して入れたときと同じ流れに通し、用語の正解数を出す。先に `src-tauri/` で `cargo build`。`--json` で JSON） |
 | `src-tauri/target/debug/handy.exe --regress tests/expected.csv --llm` | 回帰テストに LLM 補正も通す（送った数・待った時間・誤爆の数も出す。設定の Anthropic の API キーを使う。`--llm-always` で全部送る、`--llm-dry-run` で送る文と怪しい語だけを見る） |
 | `bun scripts/speakbreezy/generate-icons.ts` | ロゴからアプリとトレイのアイコンを作り直す |
