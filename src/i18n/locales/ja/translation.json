@@ -1420,6 +1420,7 @@
       "examples": "{{terms}} など",
       "separator": "・",
       "genreLabel": "{{name}} を使う",
+      "loadFailedTitle": "標準のルールと語を読めませんでした",
       "saveFailedTitle": "切り替えられませんでした"
     }
   }

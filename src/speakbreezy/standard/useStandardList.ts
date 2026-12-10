@@ -5,17 +5,21 @@ import { withItem, type ItemKind, type List } from "./list";
 /**
  * The standard list and a way to turn its genres and items on or off. With
  * `preview` (Debug › Onboarding preview), changes are shown but not saved.
+ * `loadFailed` is reading the list; `saveFailed` is the last switch.
  */
 export function useStandardList(preview = false) {
   const [list, setList] = useState<List | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  const [saveFailed, setSaveFailed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadFailed(null);
+    setSaveFailed(null);
     try {
       setList(await commands.standardList());
     } catch (e) {
-      setFailed(String(e));
+      setLoadFailed(String(e));
     }
   }, []);
 
@@ -24,7 +28,7 @@ export function useStandardList(preview = false) {
   }, [load]);
 
   const set = async (kind: ItemKind, key: string, on: boolean) => {
-    setFailed(null);
+    setSaveFailed(null);
     if (preview) {
       setList((l) => l && withItem(l, kind, key, on));
       return;
@@ -33,13 +37,13 @@ export function useStandardList(preview = false) {
     try {
       const result = await commands.setStandardItem(kind, key, on);
       if (result.status === "ok") setList(result.data);
-      else setFailed(result.error);
+      else setSaveFailed(result.error);
     } catch (e) {
-      setFailed(String(e));
+      setSaveFailed(String(e));
     } finally {
       setBusy(false);
     }
   };
 
-  return { list, busy, failed, set, reload: load };
+  return { list, busy, loadFailed, saveFailed, set, reload: load };
 }

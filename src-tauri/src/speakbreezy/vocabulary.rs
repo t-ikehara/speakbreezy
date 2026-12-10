@@ -228,6 +228,8 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>
             standard::terms_on(file, terms, &settings)
         })
         .collect();
+    let off = standard::off_labels(&settings, |g| g.vocabulary);
+    results.extend(off.into_iter().map(|label| (label, None)));
     report_files(app, &results);
     let words = custom_word_terms(custom_words);
     let user = match files.iter().position(|f| f.label == USER_FILE) {

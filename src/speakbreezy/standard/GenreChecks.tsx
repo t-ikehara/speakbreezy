@@ -13,7 +13,15 @@ const KEY = "speakbreezy.standard";
  */
 export const GenreChecks: React.FC<{ preview: boolean }> = ({ preview }) => {
   const { t } = useTranslation();
-  const { list, busy, failed, set } = useStandardList(preview);
+  const { list, busy, loadFailed, saveFailed, set } = useStandardList(preview);
+  if (loadFailed)
+    return (
+      <div className="mt-5">
+        <Band mark="fail" title={t(`${KEY}.loadFailedTitle`)}>
+          <p className="mt-0.5 text-sb-caption">{loadFailed}</p>
+        </Band>
+      </div>
+    );
   if (!list) return null;
   return (
     <>
@@ -39,10 +47,10 @@ export const GenreChecks: React.FC<{ preview: boolean }> = ({ preview }) => {
           );
         })}
       </Section>
-      {failed && (
+      {saveFailed && (
         <div className="mt-2">
           <Band mark="fail" title={t(`${KEY}.saveFailedTitle`)}>
-            <p className="mt-0.5 text-sb-caption">{failed}</p>
+            <p className="mt-0.5 text-sb-caption">{saveFailed}</p>
           </Band>
         </div>
       )}

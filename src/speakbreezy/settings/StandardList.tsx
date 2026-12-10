@@ -17,7 +17,7 @@ const STANDARD = "speakbreezy.standard";
 export const StandardList: React.FC = () => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const { list, busy, failed, set, reload } = useStandardList();
+  const { list, busy, loadFailed, saveFailed, set, reload } = useStandardList();
   const total = list ? counts(list) : null;
 
   const openList = () => {
@@ -58,9 +58,14 @@ export const StandardList: React.FC = () => {
       >
         <div className="space-y-3 text-sb-body">
           <p className="text-ink-2">{t(`${KEY}.help`)}</p>
-          {failed && (
+          {loadFailed && (
+            <Band mark="fail" title={t(`${STANDARD}.loadFailedTitle`)}>
+              <p className="mt-0.5 text-sb-caption">{loadFailed}</p>
+            </Band>
+          )}
+          {saveFailed && (
             <Band mark="fail" title={t(`${STANDARD}.saveFailedTitle`)}>
-              <p className="mt-0.5 text-sb-caption">{failed}</p>
+              <p className="mt-0.5 text-sb-caption">{saveFailed}</p>
             </Band>
           )}
           <div className="max-h-96 space-y-3 overflow-y-auto">

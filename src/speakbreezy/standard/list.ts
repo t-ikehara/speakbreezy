@@ -1,23 +1,10 @@
-/** The standard list as the backend sends it (`speakbreezy::standard`). */
-export interface Rule {
-  from: string;
-  to: string;
-  on: boolean;
-}
-export interface Term {
-  term: string;
-  on: boolean;
-}
-export interface Genre {
-  id: string;
-  on: boolean;
-  rules: Rule[];
-  terms: Term[];
-}
-export interface List {
-  genres: Genre[];
-}
-export type ItemKind = "genre" | "rule" | "term";
+import type {
+  StandardGenre as Genre,
+  StandardItemKind as ItemKind,
+  StandardList as List,
+} from "@/bindings";
+
+export type { Genre, ItemKind, List };
 
 /** How many items take effect (their genre and they are on), of all. */
 export function counts(list: List): { on: number; total: number } {

@@ -440,6 +440,8 @@ fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
             standard::rules_on(file, rules, &settings)
         })
         .collect();
+    let off = standard::off_labels(&settings, |g| g.rules);
+    results.extend(off.into_iter().map(|label| (label, None)));
     report_files(app, &results);
     rules
 }

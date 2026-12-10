@@ -80,6 +80,16 @@ pub fn vocabulary_files(settings: &AppSettings) -> Vec<StandardFile> {
     on_genres(settings).map(|g| g.vocabulary).collect()
 }
 
+/// The standard files of the genres that are off: not read, so whatever was
+/// reported about them is cleared.
+pub fn off_labels(settings: &AppSettings, file: fn(&Genre) -> StandardFile) -> Vec<&'static str> {
+    GENRES
+        .iter()
+        .filter(|g| !settings.standard_list.genre_on(g.id))
+        .map(|g| file(g).1)
+        .collect()
+}
+
 fn on_genres(settings: &AppSettings) -> impl Iterator<Item = &'static Genre> + '_ {
     GENRES
         .iter()
@@ -339,15 +349,29 @@ mod tests {
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/expected.csv"),
         )
         .unwrap();
-        let ordinary: Vec<&str> = content
-            .lines()
-            .filter(|line| line.starts_with('N'))
-            .filter_map(|line| line.split(',').nth(1))
+        let ordinary: Vec<String> = replacements::csv_records(&content)
+            .into_iter()
+            .filter_map(|(_, fields)| fields)
+            .filter(|fields| fields.first().is_some_and(|id| id.starts_with('N')))
+            .filter_map(|fields| fields.get(1).cloned())
             .collect();
         assert_eq!(ordinary.len(), 10);
         for sentence in ordinary {
-            assert_eq!(text(&rules, sentence), sentence);
+            assert_eq!(text(&rules, &sentence), sentence);
         }
+    }
+
+    #[test]
+    fn the_rules_leave_command_mode_and_icloud_alone() {
+        // Macros are said in katakana (Phase 3), so the standard rules are
+        // text mode only, like the learned ones.
+        let rules = all_rules();
+        let merged = merge_layers(&[&rules]);
+        assert_eq!(
+            apply(&merged, "クロードコード", Mode::Command),
+            "クロードコード"
+        );
+        assert_eq!(text(&rules, "icloud.md を開いて"), "icloud.md を開いて");
     }
 
     #[test]
@@ -387,6 +411,14 @@ mod tests {
         assert!(terms
             .iter()
             .all(|(_, label)| !label.starts_with("standard/ai/")));
+        assert_eq!(
+            off_labels(&settings, |g| g.rules),
+            vec!["standard/ai/replacements.csv"]
+        );
+        assert_eq!(
+            off_labels(&settings, |g| g.vocabulary),
+            vec!["standard/ai/vocabulary.csv"]
+        );
     }
 
     #[test]

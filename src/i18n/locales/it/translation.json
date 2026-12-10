@@ -1420,6 +1420,7 @@
       "examples": "{{terms}} and more",
       "separator": ", ",
       "genreLabel": "Use {{name}}",
+      "loadFailedTitle": "Couldn't read the standard rules and words",
       "saveFailedTitle": "Couldn't change it"
     }
   }
