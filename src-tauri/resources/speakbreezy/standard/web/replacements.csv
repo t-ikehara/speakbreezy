@@ -1,0 +1,4 @@
+from,to,regex,mode,except,note
+コンポーネンツ,components,,text,,テストセットで聞き間違えた形（spike HD-067）
+Text-SM,text-sm,,text,,テストセットで聞き間違えた形（spike HD-091）
+Text-Base,text-base,,text,,テストセットで聞き間違えた形（spike HD-091）

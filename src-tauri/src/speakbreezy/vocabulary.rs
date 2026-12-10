@@ -13,13 +13,14 @@ use log::info;
 use once_cell::sync::Lazy;
 use tauri::AppHandle;
 
-use super::layer_file::{layer_files, read_cached, report_files, Cache};
+use super::layer_file::{
+    layer_files, read_cached, report_files, standard_file, Cache, StandardFile,
+};
 use super::replacements::csv_records;
-use crate::settings::AppSettings;
+use super::standard;
+use crate::settings::{get_settings, AppSettings};
 
 pub(crate) const USER_FILE: &str = "user/vocabulary.csv";
-const STANDARD_FILE: &str = "resources/speakbreezy/standard/vocabulary.csv";
-const STANDARD_LABEL: &str = "standard/vocabulary.csv";
 
 /// Whisper's room for the vocabulary, in tokens (spike HD-022). transcribe-cpp
 /// keeps the words that fit, front first, and drops the rest (HD-023).
@@ -211,11 +212,11 @@ pub fn custom_word_terms(custom_words: &[String]) -> impl Iterator<Item = Term> 
 /// Each layer's terms, highest first, and the index of the user's layer. The
 /// settings' custom words join the user's layer as `hint=true`, after its rows.
 fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>, usize) {
+    let settings = get_settings(app);
     let files = layer_files(
         app,
         USER_FILE,
-        STANDARD_FILE,
-        STANDARD_LABEL,
+        &standard::vocabulary_files(&settings),
         &STANDARD_MISSING,
     );
     let mut results = Vec::new();
@@ -224,9 +225,11 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>
         .map(|file| {
             let (terms, problem) = read_cached(&CACHE, file, parse);
             results.push((file.label, problem));
-            terms
+            standard::terms_on(file, terms, &settings)
         })
         .collect();
+    let off = standard::off_labels(&settings, |g| g.vocabulary);
+    results.extend(off.into_iter().map(|label| (label, None)));
     report_files(app, &results);
     let words = custom_word_terms(custom_words);
     let user = match files.iter().position(|f| f.label == USER_FILE) {
@@ -242,6 +245,22 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>
         }
     };
     (layers, user)
+}
+
+/// Every term of a bundled standard file, on or off, for the list in
+/// Settings, and what is wrong with the file if it can't be read whole.
+pub(crate) fn standard_terms(
+    app: &AppHandle,
+    file: &StandardFile,
+) -> (Arc<Vec<Term>>, Option<String>) {
+    match standard_file(app, file, &STANDARD_MISSING) {
+        Some(file) if file.path.exists() => read_cached(&CACHE, &file, parse),
+        Some(file) => (Arc::default(), Some(format!("{}: not found", file.label))),
+        None => (
+            Arc::default(),
+            Some(format!("{}: no resource folder", file.1)),
+        ),
+    }
 }
 
 fn merged_layers(app: &AppHandle, custom_words: &[String]) -> (Vec<(usize, Term)>, usize) {

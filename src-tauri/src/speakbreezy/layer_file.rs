@@ -21,37 +21,61 @@ use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 pub struct LayerFile {
     pub label: &'static str,
     pub path: PathBuf,
+    /// Bundled with the app: its items can be turned off one by one.
+    pub standard: bool,
 }
 
-/// The user's file (`user/<name>` in the app data folder) and the standard
-/// one bundled with the app (`resources/speakbreezy/standard/<name>`), highest
-/// first. The project layer joins in front when a project can be chosen
-/// (03-roadmap.md, Phase 2).
+/// A standard file bundled with the app: its path under the resources and
+/// how the notice names it.
+pub type StandardFile = (&'static str, &'static str);
+
+/// The user's file (`user/<name>` in the app data folder), then the standard
+/// ones bundled with the app (one per genre that is on), highest first.
 pub fn layer_files(
     app: &AppHandle,
     user: &'static str,
-    standard: &'static str,
-    standard_label: &'static str,
+    standard: &[StandardFile],
     missing_logged: &AtomicBool,
 ) -> Vec<LayerFile> {
     let mut files = Vec::new();
     match crate::portable::resolve_app_data(app, user) {
-        Ok(path) => files.push(LayerFile { label: user, path }),
+        Ok(path) => files.push(LayerFile {
+            label: user,
+            path,
+            standard: false,
+        }),
         Err(e) => warn!("No app data folder for {user}: {e}"),
     }
-    match app.path().resolve(standard, BaseDirectory::Resource) {
+    files.extend(
+        standard
+            .iter()
+            .filter_map(|file| standard_file(app, file, missing_logged)),
+    );
+    files
+}
+
+/// Where a bundled standard file is, logging once when one is missing.
+pub fn standard_file(
+    app: &AppHandle,
+    &(resource, label): &StandardFile,
+    missing_logged: &AtomicBool,
+) -> Option<LayerFile> {
+    match app.path().resolve(resource, BaseDirectory::Resource) {
         Ok(path) => {
             if !path.exists() && !missing_logged.swap(true, Ordering::Relaxed) {
                 warn!("A bundled standard file is missing: {}", path.display());
             }
-            files.push(LayerFile {
-                label: standard_label,
+            Some(LayerFile {
+                label,
                 path,
-            });
+                standard: true,
+            })
         }
-        Err(e) => warn!("No resource folder for {standard_label}: {e}"),
+        Err(e) => {
+            warn!("No resource folder for {label}: {e}");
+            None
+        }
     }
-    files
 }
 
 /// A file's contents as they were when read.
@@ -233,6 +257,7 @@ mod tests {
         let file = LayerFile {
             label: "user/file.csv",
             path,
+            standard: false,
         };
         let (items, problem) = read_cached(&TEST_CACHE, &file, lines);
         assert!(items.is_empty());
@@ -245,6 +270,7 @@ mod tests {
         let file = LayerFile {
             label: "user/file.csv",
             path: path.clone(),
+            standard: false,
         };
         fs::write(&path, "a\n").unwrap();
         assert_eq!(read_cached(&TEST_CACHE, &file, lines).0.len(), 1);
@@ -260,6 +286,7 @@ mod tests {
         let file = LayerFile {
             label: "standard/file.csv",
             path: path.clone(),
+            standard: false,
         };
         fs::write(&path, [0xff, 0xfe, 0x00]).unwrap();
         let (items, problem) = read_cached(&TEST_CACHE, &file, lines);

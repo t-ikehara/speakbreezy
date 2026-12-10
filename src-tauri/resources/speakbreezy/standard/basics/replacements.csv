@@ -1,0 +1,3 @@
+from,to,regex,mode,except,note
+スクリプツ,scripts,,text,,テストセットで聞き間違えた形（spike HD-067）
+Node20,Node 20,,text,,テストセットで聞き間違えた形（spike HD-067）

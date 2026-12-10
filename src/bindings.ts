@@ -451,6 +451,17 @@ async registerUnfixedWord(word: string, spelling: string) : Promise<Result<Regis
     else return { status: "error", error: e  as any };
 }
 },
+async standardList() : Promise<StandardList> {
+    return await TAURI_INVOKE("standard_list");
+},
+async setStandardItem(kind: StandardItemKind, key: string, on: boolean) : Promise<Result<StandardList, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_standard_item", { kind, key, on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeLazyStreamCloseSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_lazy_stream_close_setting", { enabled }) };
@@ -1202,7 +1213,12 @@ keep_recordings?: boolean;
  * SpeakBreezy: LLM correction of misheard terms, on by default; it needs
  * an Anthropic API key to do anything (`speakbreezy::llm`).
  */
-llm_correction?: boolean; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
+llm_correction?: boolean; 
+/**
+ * SpeakBreezy: the genres and items of the standard list turned off
+ * (`speakbreezy::standard`).
+ */
+standard_list?: StandardListSettings; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
 /**
  * Experimental, macOS only: move a Bluetooth headset (AirPods) to this
  * Mac while recording, so its microphone does not return silence while
@@ -1620,6 +1636,36 @@ export type ShortcutActivation =
 "hold_or_toggle"
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 export type SoundTheme = "marimba" | "pop" | "custom"
+/**
+ * A genre and everything in it, on or off.
+ */
+export type StandardGenre = { id: string; on: boolean; rules: StandardRule[]; terms: StandardTerm[] }
+/**
+ * What turning something on or off changes.
+ */
+export type StandardItemKind = "genre" | "rule" | "term"
+/**
+ * The whole standard list, for Settings and the first-run setup, and what
+ * is wrong with any bundled file that couldn't be read whole.
+ */
+export type StandardList = { genres: StandardGenre[]; problems: string[] }
+/**
+ * What of the standard list is turned off. Only what is off is kept, so a
+ * genre or an item an update adds starts on.
+ */
+export type StandardListSettings = { off_genres: string[]; 
+/**
+ * Rules by `from` as written.
+ */
+off_rules: string[]; off_terms: string[] }
+/**
+ * A rule of the standard list, and whether it is on.
+ */
+export type StandardRule = { from: string; to: string; on: boolean }
+/**
+ * A term of the standard list, and whether it is on.
+ */
+export type StandardTerm = { term: string; on: boolean }
 /**
  * Whether a correction would become a replacement rule, or the first reason
  * it wouldn't.

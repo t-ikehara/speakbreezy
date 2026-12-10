@@ -17,6 +17,7 @@ pub mod overlay;
 pub mod recordings;
 pub mod regress;
 pub mod replacements;
+pub mod standard;
 pub mod suspicious;
 pub mod target;
 pub mod unfixed;
