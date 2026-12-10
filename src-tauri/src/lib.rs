@@ -748,6 +748,8 @@ pub fn run(cli_args: CliArgs) {
             speakbreezy::learned::remove_learned_correction,
             speakbreezy::unfixed::unfixed_words,
             speakbreezy::unfixed::register_unfixed_word,
+            speakbreezy::standard::standard_list,
+            speakbreezy::standard::set_standard_item,
             shortcut::change_lazy_stream_close_setting,
             shortcut::change_vad_enabled_setting,
             shortcut::change_long_form_chunking_setting,

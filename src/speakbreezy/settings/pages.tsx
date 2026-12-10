@@ -63,6 +63,7 @@ import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
 import { UPSTREAM_NAME } from "@/speakbreezy/brand";
 import { BulkAdd } from "./BulkAdd";
 import { LearnedList } from "./LearnedList";
+import { StandardList } from "./StandardList";
 import { UnfixedList } from "./UnfixedList";
 import { LlmCorrection } from "./LlmCorrection";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
@@ -438,12 +439,7 @@ export const RulesPage: React.FC = () => {
           }
         />
         <LearnedList />
-        <Row
-          off
-          title={t("speakbreezy.settings.rules.standard")}
-          description={t("speakbreezy.settings.rules.standardDetail")}
-          right={<Soon>{t("speakbreezy.settings.soon")}</Soon>}
-        />
+        <StandardList />
       </Section>
       <Section title={t("speakbreezy.settings.rules.other")}>
         <FillerWordRemoval {...row} />

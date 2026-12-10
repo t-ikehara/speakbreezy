@@ -1,0 +1,3 @@
+from,to,regex,mode,except,note
+クロードコード,Claude Code,,,,テストセットで聞き間違えた形（spike HD-067）
+cloud.md,CLAUDE.md,,,,テストセットで聞き間違えた形（spike HD-067）

@@ -25,6 +25,7 @@ import {
   type OnboardingStep,
 } from "@/components/onboarding/onboardingStore";
 import { BrandMark } from "../BrandMark";
+import { GenreChecks } from "../standard/GenreChecks";
 import { Icon, KeyCap, Mark, ModeChip } from "../settings/marks";
 import { Band, Pledge, Pledges, Row, Section } from "../settings/parts";
 import { useSetupModels, type SetupModel } from "./setupModels";
@@ -367,9 +368,10 @@ const ModelRow: React.FC<{
 
 const ModelScreen: React.FC<{
   models: Models;
+  preview: boolean;
   onBack: () => void;
   onNext: () => void;
-}> = ({ models, onBack, onNext }) => {
+}> = ({ models, preview, onBack, onNext }) => {
   const { t } = useTranslation();
   const { standard, standIn: small } = models;
   const have = models.view === "have";
@@ -448,6 +450,7 @@ const ModelScreen: React.FC<{
       <p className="mx-0.5 mt-2 text-sb-caption text-ink-2">
         {t("speakbreezy.setup.model.others")}
       </p>
+      <GenreChecks preview={preview} />
     </Screen>
   );
 };
@@ -779,7 +782,14 @@ export const SetupFlow: React.FC<SetupFlowProps> = ({
     case "mic":
       return <MicScreen models={models} preview={preview} onNext={next} />;
     case "model":
-      return <ModelScreen models={models} onBack={back} onNext={next} />;
+      return (
+        <ModelScreen
+          models={models}
+          preview={preview}
+          onBack={back}
+          onNext={next}
+        />
+      );
     case "key":
       return (
         <KeyScreen

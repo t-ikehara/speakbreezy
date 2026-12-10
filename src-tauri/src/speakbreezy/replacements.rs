@@ -11,15 +11,14 @@ use once_cell::sync::Lazy;
 use regex::{Captures, Regex};
 use tauri::AppHandle;
 
-use super::layer_file::{layer_files, read_cached, report_files, Cache};
+use super::layer_file::{
+    layer_files, read_cached, report_files, standard_file, Cache, StandardFile,
+};
+use super::standard;
 use crate::settings::get_settings;
 
 /// Where the user's rules live, under the app data folder.
 pub(crate) const USER_RULES_FILE: &str = "user/replacements.csv";
-
-/// The standard rules bundled with the app, and how the notice names them.
-const STANDARD_RULES_FILE: &str = "resources/speakbreezy/standard/replacements.csv";
-const STANDARD_RULES_LABEL: &str = "standard/replacements.csv";
 
 /// Which dictation mode a rule applies to (the `mode` column).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -425,11 +424,11 @@ fn parse_rules(content: &str) -> (Vec<Rule>, Vec<usize>) {
 /// Each layer's rules, highest first. Reading the files reports skipped
 /// lines, or clears that report once none are left.
 fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
+    let settings = get_settings(app);
     let files = layer_files(
         app,
         USER_RULES_FILE,
-        STANDARD_RULES_FILE,
-        STANDARD_RULES_LABEL,
+        &standard::rule_files(&settings),
         &STANDARD_MISSING,
     );
     let mut results = Vec::new();
@@ -438,11 +437,18 @@ fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
         .map(|file| {
             let (rules, problem) = read_cached(&CACHE, file, parse_rules);
             results.push((file.label, problem));
-            rules
+            standard::rules_on(file, rules, &settings)
         })
         .collect();
     report_files(app, &results);
     rules
+}
+
+/// Every rule of a bundled standard file, on or off, for the list in Settings.
+pub(crate) fn standard_rules(app: &AppHandle, file: &StandardFile) -> Arc<Vec<Rule>> {
+    standard_file(app, file, &STANDARD_MISSING)
+        .map(|file| read_cached(&CACHE, &file, parse_rules).0)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

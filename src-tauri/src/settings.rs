@@ -483,6 +483,10 @@ pub struct AppSettings {
     /// an Anthropic API key to do anything (`speakbreezy::llm`).
     #[serde(default = "default_llm_correction")]
     pub llm_correction: bool,
+    /// SpeakBreezy: the genres and items of the standard list turned off
+    /// (`speakbreezy::standard`).
+    #[serde(default)]
+    pub standard_list: crate::speakbreezy::standard::StandardListSettings,
     #[serde(default)]
     pub paste_method: PasteMethod,
     #[serde(default)]
@@ -1053,6 +1057,7 @@ pub fn get_default_settings() -> AppSettings {
         recording_retention_period: default_recording_retention_period(),
         keep_recordings: false,
         llm_correction: default_llm_correction(),
+        standard_list: Default::default(),
         paste_method: PasteMethod::default(),
         clipboard_handling: ClipboardHandling::default(),
         auto_submit: default_auto_submit(),
