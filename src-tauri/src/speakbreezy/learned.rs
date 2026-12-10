@@ -35,11 +35,11 @@ const MAX_CHARS: usize = 30;
 /// How many times a correction is seen before it's a candidate (仮: 2).
 const TIMES_NEEDED: u32 = 2;
 /// A pair not seen for this long is dropped, as history is (U-08: 3 months).
-const KEEP_DAYS: i64 = 90;
+pub(crate) const KEEP_DAYS: i64 = 90;
 
 const CORRECTIONS_HEADER: [&str; 6] = ["from", "to", "count", "unfixed", "context_free", "last"];
 const REMOVED_HEADER: [&str; 3] = ["from", "to", "removed"];
-const DATE: &str = "%Y-%m-%d";
+pub(crate) const DATE: &str = "%Y-%m-%d";
 
 /// The pairs the user removed, as (from, to).
 type Removed = HashSet<(String, String)>;
@@ -80,7 +80,7 @@ pub enum Status {
 
 /// Whether a side of a pair can be recorded: not empty, not too long, and
 /// no line break, control or invisible character.
-fn recordable(word: &str) -> bool {
+pub(crate) fn recordable(word: &str) -> bool {
     !word.trim().is_empty()
         && word.chars().count() <= MAX_CHARS
         && !word
@@ -214,14 +214,14 @@ pub fn candidate_rules(rows: &[Learned], removed: &Removed, phrases: &[String]) 
 }
 
 /// A CSV file's records, blank lines left out, so the first is the header.
-fn filled_records(content: &str) -> impl Iterator<Item = (usize, Option<Vec<String>>)> {
+pub(crate) fn filled_records(content: &str) -> impl Iterator<Item = (usize, Option<Vec<String>>)> {
     csv_records(content)
         .into_iter()
         .filter(|(_, f)| !matches!(f, Some(f) if f.iter().all(|v| v.trim().is_empty())))
 }
 
 /// The columns of a file's header, by name.
-fn column(header: &[String], name: &str) -> Option<usize> {
+pub(crate) fn column(header: &[String], name: &str) -> Option<usize> {
     header.iter().position(|c| c.trim() == name)
 }
 
@@ -381,7 +381,7 @@ fn shown(path: &Path) -> String {
 }
 
 /// The text of a file, or empty when there's none.
-fn read_text(path: &Path) -> Result<String, LearnedError> {
+pub(crate) fn read_text(path: &Path) -> Result<String, LearnedError> {
     match fs::read(path) {
         Ok(bytes) => {
             String::from_utf8(bytes).map_err(|_| LearnedError::NotUtf8 { file: shown(path) })
@@ -403,7 +403,7 @@ fn unwritable(path: &Path) -> impl Fn(std::io::Error) -> LearnedError + '_ {
 
 /// Replaces a file's contents through a temporary file, so a failed write
 /// leaves the old record whole.
-fn replace(path: &Path, text: &str) -> Result<(), LearnedError> {
+pub(crate) fn replace(path: &Path, text: &str) -> Result<(), LearnedError> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(unwritable(path))?;
     }
@@ -462,7 +462,7 @@ fn intact(content: &str, names: &[&str]) -> bool {
 }
 
 /// The text of a file that must be read whole.
-fn read_intact(path: &Path, names: &[&str]) -> Result<String, LearnedError> {
+pub(crate) fn read_intact(path: &Path, names: &[&str]) -> Result<String, LearnedError> {
     let content = read_text(path)?;
     if intact(&content, names) {
         Ok(content)
@@ -577,7 +577,7 @@ fn list_at(
 /// One change to the record at a time.
 static WRITING: Mutex<()> = Mutex::new(());
 
-fn resolve(app: &AppHandle, relative: &str) -> Result<PathBuf, LearnedError> {
+pub(crate) fn resolve(app: &AppHandle, relative: &str) -> Result<PathBuf, LearnedError> {
     crate::portable::resolve_app_data(app, relative).map_err(|e| LearnedError::Unreadable {
         file: relative.to_string(),
         detail: e.to_string(),

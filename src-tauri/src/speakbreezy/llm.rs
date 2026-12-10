@@ -39,6 +39,15 @@ impl Outcome {
     pub fn should_notify(&self) -> bool {
         matches!(self, Outcome::Failed(f) if !matches!(f, Failure::Network(_)))
     }
+
+    /// What the LLM answered, the only dictations learned from: one that
+    /// wasn't sent, or got no usable answer, teaches nothing.
+    pub fn answered(&self) -> Option<&Correction> {
+        match self {
+            Outcome::Corrected(c) => Some(c),
+            _ => None,
+        }
+    }
 }
 
 /// The user's terms: the LLM's glossary, and what makes an English word
@@ -194,6 +203,24 @@ mod tests {
         );
         assert!(!outcome.should_notify());
         assert!(Outcome::Failed(Failure::Timeout).should_notify());
+    }
+
+    #[test]
+    fn only_an_answered_dictation_is_learned_from() {
+        let c = Correction {
+            text: "useAuthを直す".into(),
+            pairs: Vec::new(),
+        };
+        assert_eq!(Outcome::Corrected(c.clone()).answered(), Some(&c));
+        for outcome in [
+            Outcome::Off,
+            Outcome::NotSent,
+            Outcome::Failed(Failure::Timeout),
+            Outcome::Failed(Failure::Network("offline".into())),
+            Outcome::Failed(Failure::Malformed("prose")),
+        ] {
+            assert_eq!(outcome.answered(), None, "{outcome:?}");
+        }
     }
 
     #[tokio::test]

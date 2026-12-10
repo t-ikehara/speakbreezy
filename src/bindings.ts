@@ -431,6 +431,26 @@ async removeLearnedCorrection(from: string, to: string) : Promise<Result<null, L
     else return { status: "error", error: e  as any };
 }
 },
+async unfixedWords() : Promise<Result<UnfixedList, LearnedError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("unfixed_words") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Adds a word as `spelling` says, the way adding in bulk does, and takes it
+ * off the list when that settles it.
+ */
+async registerUnfixedWord(word: string, spelling: string) : Promise<Result<Registered, BulkAddError>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("register_unfixed_word", { word, spelling }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeLazyStreamCloseSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_lazy_stream_close_setting", { enabled }) };
@@ -1523,6 +1543,15 @@ export type RecordingPhase =
 export type RecordingRetentionPeriod = "never" | "preserve_limit" | "days_3" | "weeks_2" | "months_3"
 export type RecordingStateEvent = { phase: RecordingPhase }
 /**
+ * What registering a word did.
+ */
+export type Registered = { result: BulkAddResult; 
+/**
+ * Still in the list: something was turned away or kept, or the list
+ * couldn't be rewritten.
+ */
+listed: boolean }
+/**
  * A rejected line, for the settings page.
  */
 export type RejectedLine = { line: number; reason: Rejection }
@@ -1700,6 +1729,15 @@ export type TranscriptionOutcome =
  */
 "failed"
 export type TypingTool = "auto" | "wtype" | "kwtype" | "dotool" | "ydotool" | "xdotool"
+/**
+ * One word in the settings list.
+ */
+export type UnfixedEntry = { word: string; count: number; last: string }
+/**
+ * The settings list, most often left first, and how many rows couldn't be
+ * read.
+ */
+export type UnfixedList = { entries: UnfixedEntry[]; skipped: number }
 export type VadBackend = "silero" | "earshot"
 export type WindowsMicrophonePermissionStatus = { supported: boolean; overall_access: PermissionAccess; device_access: PermissionAccess; app_access: PermissionAccess; desktop_app_access: PermissionAccess }
 

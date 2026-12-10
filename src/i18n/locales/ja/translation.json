@@ -1216,6 +1216,38 @@
             "unreadable": "{{file}} を読めませんでした（{{detail}}）。",
             "unwritable": "{{file}} に書き込めませんでした（{{detail}}）。読み取り専用になっていないか確かめてください。"
           }
+        },
+        "unfixed": {
+          "title": "直らなかった語",
+          "detail": "聞き間違いらしいのに、LLM に送っても直らなかった語。正しい書き方を入れると、置換ルールと語彙に足します",
+          "summary": "{{count}} 語",
+          "open": "一覧を見る",
+          "dialogTitle": "直らなかった語",
+          "help": "聞き間違いらしい語のうち、LLM に送っても直らなかったものです。多い順に並べています。正しい書き方を入れて足すと、まとめて足すと同じく、置換ルール（テキストモード）と語彙の語になります。聞こえたとおりで正しいときは、同じ書き方を入れると語彙だけに足します。",
+          "empty": "まだありません。聞き間違いらしい語が LLM 補正で直らなかったとき、ここに数えます。",
+          "seen": "{{count}} 回・最後 {{last}}",
+          "placeholder": "正しい書き方",
+          "spellingLabel": "{{word}} の正しい書き方",
+          "register": "足す",
+          "registering": "足しています…",
+          "registerLabel": "{{word}} を足す",
+          "registered": "{{word}} を足しました：置換ルール {{rules}}・語彙 {{terms}}",
+          "already": "{{word}} はもう足してあります",
+          "kept": "{{word}} を別の書き方に直す置換ルールがあるので、置換ルールは足しませんでした",
+          "keptTermAdded": "正しい書き方は語彙に足しました（{{terms}} 語）。",
+          "rejected": "{{word}} を足せませんでした",
+          "stillListed": "足しましたが、この一覧から外せませんでした。",
+          "skipped": "記録の {{count}} 行を読めなかったので飛ばしました",
+          "close": "閉じる",
+          "loadFailedTitle": "記録を読めませんでした",
+          "registerFailedTitle": "足せませんでした",
+          "errors": {
+            "notUtf8": "{{file}} が UTF-8 で保存されていません。",
+            "unclosedQuote": "{{file}} の最後の行で、引用符が閉じていません。",
+            "unreadable": "{{file}} を読めませんでした：{{detail}}",
+            "unwritable": "{{file}} に書き込めませんでした：{{detail}}",
+            "damaged": "{{file}} の見出しか引用符が崩れているので、中身を残すため数えるのを止めています。ファイルを直すか消してください。"
+          }
         }
       },
       "llm": {

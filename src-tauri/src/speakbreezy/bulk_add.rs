@@ -635,36 +635,22 @@ fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
-/// Adds each line of `text` to the user's vocabulary and, for a line joined
-/// by an arrow, the user's replacement rules (text mode only). With
-/// `as_hints`, the terms on lines of their own become `hint=true`.
-#[tauri::command]
-#[specta::specta]
-pub fn bulk_add_vocabulary(
-    app: AppHandle,
-    text: String,
+/// Plans `text` against the two files and appends what's new to them.
+pub(crate) fn add_at(
+    vocabulary_path: &Path,
+    rules_path: &Path,
+    custom_words: &[String],
+    text: &str,
     as_hints: bool,
-) -> Result<BulkAddResult, BulkAddError> {
-    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
-    let resolve = |relative: &str| {
-        crate::portable::resolve_app_data(&app, relative).map_err(|e| BulkAddError::Unreadable {
-            file: relative.to_string(),
-            detail: e.to_string(),
-        })
-    };
-    let vocabulary_path = resolve(USER_VOCABULARY_FILE)?;
-    let rules_path = resolve(USER_RULES_FILE)?;
-
-    let custom_words = get_settings(&app).custom_words;
-    let terms = known_terms(&read_text(&vocabulary_path)?, &custom_words);
-    let rules = if has_rule_lines(&text) {
-        text_rules(&read_text(&rules_path)?)
+) -> Result<Plan, BulkAddError> {
+    let terms = known_terms(&read_text(vocabulary_path)?, custom_words);
+    let rules = if has_rule_lines(text) {
+        text_rules(&read_text(rules_path)?)
     } else {
         HashMap::new()
     };
-
-    let plan = plan(&text, &terms, &rules);
-    add(&vocabulary_path, &rules_path, &plan, as_hints)?;
+    let plan = plan(text, &terms, &rules);
+    add(vocabulary_path, rules_path, &plan, as_hints)?;
     info!(
         "Added in bulk: {} term(s), {} rule(s); {} already there, {} rule(s) kept, {} rejected",
         plan.terms.len(),
@@ -673,8 +659,11 @@ pub fn bulk_add_vocabulary(
         plan.kept_rules.len(),
         plan.rejected.len()
     );
+    Ok(plan)
+}
 
-    Ok(BulkAddResult {
+fn result_of(plan: &Plan, hints_over_cap: usize) -> BulkAddResult {
+    BulkAddResult {
         added_terms: count(plan.terms.len()),
         added_rules: count(plan.rules.len()),
         already: count(plan.already),
@@ -687,8 +676,43 @@ pub fn bulk_add_vocabulary(
                 reason: *reason,
             })
             .collect(),
-        hints_over_cap: count(vocabulary::manual_hints_past_cap(&app, &custom_words)),
-    })
+        hints_over_cap: count(hints_over_cap),
+    }
+}
+
+/// Adds each line of `text` to the user's files, as `bulk_add_vocabulary`
+/// does, and returns the plan with the result.
+pub(crate) fn add_text(
+    app: &AppHandle,
+    text: &str,
+    as_hints: bool,
+) -> Result<(Plan, BulkAddResult), BulkAddError> {
+    let _writing = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let resolve = |relative: &str| {
+        crate::portable::resolve_app_data(app, relative).map_err(|e| BulkAddError::Unreadable {
+            file: relative.to_string(),
+            detail: e.to_string(),
+        })
+    };
+    let vocabulary_path = resolve(USER_VOCABULARY_FILE)?;
+    let rules_path = resolve(USER_RULES_FILE)?;
+    let custom_words = get_settings(app).custom_words;
+    let plan = add_at(&vocabulary_path, &rules_path, &custom_words, text, as_hints)?;
+    let result = result_of(&plan, vocabulary::manual_hints_past_cap(app, &custom_words));
+    Ok((plan, result))
+}
+
+/// Adds each line of `text` to the user's vocabulary and, for a line joined
+/// by an arrow, the user's replacement rules (text mode only). With
+/// `as_hints`, the terms on lines of their own become `hint=true`.
+#[tauri::command]
+#[specta::specta]
+pub fn bulk_add_vocabulary(
+    app: AppHandle,
+    text: String,
+    as_hints: bool,
+) -> Result<BulkAddResult, BulkAddError> {
+    add_text(&app, &text, as_hints).map(|(_, result)| result)
 }
 
 #[cfg(test)]
