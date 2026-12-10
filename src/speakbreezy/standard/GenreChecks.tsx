@@ -14,17 +14,17 @@ const KEY = "speakbreezy.standard";
 export const GenreChecks: React.FC<{ preview: boolean }> = ({ preview }) => {
   const { t } = useTranslation();
   const { list, busy, loadFailed, saveFailed, set } = useStandardList(preview);
-  if (loadFailed)
-    return (
-      <div className="mt-5">
-        <Band mark="fail" title={t(`${KEY}.loadFailedTitle`)}>
-          <p className="mt-0.5 text-sb-caption">{loadFailed}</p>
-        </Band>
-      </div>
-    );
-  if (!list) return null;
+  const loadBand = loadFailed ? (
+    <div className="mt-5">
+      <Band mark="fail" title={t(`${KEY}.loadFailedTitle`)}>
+        <p className="mt-0.5 text-sb-caption">{loadFailed}</p>
+      </Band>
+    </div>
+  ) : null;
+  if (!list) return loadBand;
   return (
     <>
+      {loadBand}
       <Section title={t(`${KEY}.genresTitle`)}>
         {list.genres.map((g) => {
           const name = t(`${KEY}.genres.${g.id}`);
@@ -32,9 +32,13 @@ export const GenreChecks: React.FC<{ preview: boolean }> = ({ preview }) => {
             <Row
               key={g.id}
               title={name}
-              description={t(`${KEY}.examples`, {
-                terms: examples(g).join(t(`${KEY}.separator`)),
-              })}
+              description={
+                g.terms.length > 0
+                  ? t(`${KEY}.examples`, {
+                      terms: examples(g).join(t(`${KEY}.separator`)),
+                    })
+                  : undefined
+              }
               right={
                 <Switch
                   checked={g.on}

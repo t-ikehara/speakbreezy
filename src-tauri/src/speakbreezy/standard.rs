@@ -152,19 +152,24 @@ pub struct StandardGenre {
     pub terms: Vec<StandardTerm>,
 }
 
-/// The whole standard list, for Settings and the first-run setup.
+/// The whole standard list, for Settings and the first-run setup, and what
+/// is wrong with any bundled file that couldn't be read whole.
 #[derive(Serialize, Debug, Clone, Type)]
 pub struct StandardList {
     pub genres: Vec<StandardGenre>,
+    pub problems: Vec<String>,
 }
 
 fn list(app: &AppHandle) -> StandardList {
     let settings = settings::get_settings(app);
     let list = &settings.standard_list;
+    let mut problems = Vec::new();
     let genres = GENRES
         .iter()
         .map(|genre| {
-            let rules = replacements::standard_rules(app, &genre.rules)
+            let (rules, problem) = replacements::standard_rules(app, &genre.rules);
+            problems.extend(problem);
+            let rules = rules
                 .iter()
                 .map(|r| StandardRule {
                     from: r.from().to_string(),
@@ -172,7 +177,9 @@ fn list(app: &AppHandle) -> StandardList {
                     on: list.rule_on(r.from()),
                 })
                 .collect();
-            let terms = vocabulary::standard_terms(app, &genre.vocabulary)
+            let (terms, problem) = vocabulary::standard_terms(app, &genre.vocabulary);
+            problems.extend(problem);
+            let terms = terms
                 .iter()
                 .map(|t| StandardTerm {
                     term: t.term.clone(),
@@ -187,7 +194,7 @@ fn list(app: &AppHandle) -> StandardList {
             }
         })
         .collect();
-    StandardList { genres }
+    StandardList { genres, problems }
 }
 
 /// What turning something on or off changes.
@@ -249,7 +256,12 @@ pub fn set_standard_item(
     let known = list(&app);
     let mut settings = settings::get_settings(&app);
     set(&mut settings.standard_list, &known, kind, &key, on)?;
+    let custom_words = settings.custom_words.clone();
     settings::write_settings(&app, settings);
+    // Reads the layers as a dictation would, so a notice about a file of a
+    // genre just turned off is cleared now.
+    replacements::text_rule_targets(&app);
+    vocabulary::all_terms(&app, &custom_words);
     Ok(list(&app))
 }
 
@@ -362,6 +374,18 @@ mod tests {
     }
 
     #[test]
+    fn every_rule_is_text_mode_and_every_term_is_from_the_test_set() {
+        assert!(all_rules().iter().all(|r| !r.covers(Mode::Command)));
+        let test_set = std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/expected.csv"),
+        )
+        .unwrap();
+        for term in all_terms() {
+            assert!(test_set.contains(&term.term), "{}", term.term);
+        }
+    }
+
+    #[test]
     fn the_rules_leave_command_mode_and_icloud_alone() {
         // Macros are said in katakana (Phase 3), so the standard rules are
         // text mode only, like the learned ones.
@@ -466,6 +490,7 @@ mod tests {
                     on: true,
                 }],
             }],
+            problems: Vec::new(),
         }
     }
 

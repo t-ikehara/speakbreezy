@@ -446,11 +446,20 @@ fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
     rules
 }
 
-/// Every rule of a bundled standard file, on or off, for the list in Settings.
-pub(crate) fn standard_rules(app: &AppHandle, file: &StandardFile) -> Arc<Vec<Rule>> {
-    standard_file(app, file, &STANDARD_MISSING)
-        .map(|file| read_cached(&CACHE, &file, parse_rules).0)
-        .unwrap_or_default()
+/// Every rule of a bundled standard file, on or off, for the list in
+/// Settings, and what is wrong with the file if it can't be read whole.
+pub(crate) fn standard_rules(
+    app: &AppHandle,
+    file: &StandardFile,
+) -> (Arc<Vec<Rule>>, Option<String>) {
+    match standard_file(app, file, &STANDARD_MISSING) {
+        Some(file) if file.path.exists() => read_cached(&CACHE, &file, parse_rules),
+        Some(file) => (Arc::default(), Some(format!("{}: not found", file.label))),
+        None => (
+            Arc::default(),
+            Some(format!("{}: no resource folder", file.1)),
+        ),
+    }
 }
 
 #[cfg(test)]

@@ -1645,9 +1645,10 @@ export type StandardGenre = { id: string; on: boolean; rules: StandardRule[]; te
  */
 export type StandardItemKind = "genre" | "rule" | "term"
 /**
- * The whole standard list, for Settings and the first-run setup.
+ * The whole standard list, for Settings and the first-run setup, and what
+ * is wrong with any bundled file that couldn't be read whole.
  */
-export type StandardList = { genres: StandardGenre[] }
+export type StandardList = { genres: StandardGenre[]; problems: string[] }
 /**
  * What of the standard list is turned off. Only what is off is kept, so a
  * genre or an item an update adds starts on.

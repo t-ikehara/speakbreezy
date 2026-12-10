@@ -5,21 +5,22 @@ import { withItem, type ItemKind, type List } from "./list";
 /**
  * The standard list and a way to turn its genres and items on or off. With
  * `preview` (Debug › Onboarding preview), changes are shown but not saved.
- * `loadFailed` is reading the list; `saveFailed` is the last switch.
+ * `loadFailed` is reading the list or a bundled file in it; `saveFailed` is
+ * the last switch.
  */
 export function useStandardList(preview = false) {
   const [list, setList] = useState<List | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loadFailed, setLoadFailed] = useState<string | null>(null);
+  const [callFailed, setCallFailed] = useState<string | null>(null);
   const [saveFailed, setSaveFailed] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    setLoadFailed(null);
+    setCallFailed(null);
     setSaveFailed(null);
     try {
       setList(await commands.standardList());
     } catch (e) {
-      setLoadFailed(String(e));
+      setCallFailed(String(e));
     }
   }, []);
 
@@ -44,6 +45,9 @@ export function useStandardList(preview = false) {
       setBusy(false);
     }
   };
+
+  const loadFailed =
+    callFailed ?? (list?.problems.length ? list.problems.join(" / ") : null);
 
   return { list, busy, loadFailed, saveFailed, set, reload: load };
 }

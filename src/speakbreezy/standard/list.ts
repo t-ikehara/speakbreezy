@@ -35,6 +35,7 @@ export function withItem(
   on: boolean,
 ): List {
   return {
+    ...list,
     genres: list.genres.map((g) => ({
       ...g,
       on: kind === "genre" && g.id === key ? on : g.on,

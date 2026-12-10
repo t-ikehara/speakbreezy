@@ -21,11 +21,12 @@ const list: List = {
       terms: [{ term: "Claude Code", on: true }],
     },
   ],
+  problems: [],
 };
 
 // An item counts only when it and its genre are on.
 assert.deepEqual(counts(list), { on: 4, total: 7 });
-assert.deepEqual(counts({ genres: [] }), { on: 0, total: 0 });
+assert.deepEqual(counts({ genres: [], problems: [] }), { on: 0, total: 0 });
 
 // The first terms show what a genre is about.
 assert.deepEqual(examples(list.genres[0]), [
@@ -40,6 +41,12 @@ const aiOn = withItem(list, "genre", "ai", true);
 assert.equal(aiOn.genres[1].on, true);
 assert.deepEqual(counts(aiOn), { on: 6, total: 7 });
 assert.equal(list.genres[1].on, false, "the list itself is not changed");
+assert.deepEqual(
+  withItem({ ...list, problems: ["x: not found"] }, "genre", "ai", true)
+    .problems,
+  ["x: not found"],
+  "what couldn't be read stays",
+);
 
 // A rule or term turns off by its key, in whichever genre holds it.
 const off = withItem(list, "term", "GitHub", false);

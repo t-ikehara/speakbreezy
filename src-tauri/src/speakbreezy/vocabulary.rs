@@ -247,11 +247,20 @@ fn layer_terms(app: &AppHandle, custom_words: &[String]) -> (Vec<Arc<Vec<Term>>>
     (layers, user)
 }
 
-/// Every term of a bundled standard file, on or off, for the list in Settings.
-pub(crate) fn standard_terms(app: &AppHandle, file: &StandardFile) -> Arc<Vec<Term>> {
-    standard_file(app, file, &STANDARD_MISSING)
-        .map(|file| read_cached(&CACHE, &file, parse).0)
-        .unwrap_or_default()
+/// Every term of a bundled standard file, on or off, for the list in
+/// Settings, and what is wrong with the file if it can't be read whole.
+pub(crate) fn standard_terms(
+    app: &AppHandle,
+    file: &StandardFile,
+) -> (Arc<Vec<Term>>, Option<String>) {
+    match standard_file(app, file, &STANDARD_MISSING) {
+        Some(file) if file.path.exists() => read_cached(&CACHE, &file, parse),
+        Some(file) => (Arc::default(), Some(format!("{}: not found", file.label))),
+        None => (
+            Arc::default(),
+            Some(format!("{}: no resource folder", file.1)),
+        ),
+    }
 }
 
 fn merged_layers(app: &AppHandle, custom_words: &[String]) -> (Vec<(usize, Term)>, usize) {
