@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::AppHandle;
 
-use super::layer_file::{LayerFile, StandardFile};
+use super::layer_file::{report_files, LayerFile, StandardFile};
 use super::replacements::{self, Rule};
 use super::vocabulary::{self, Term};
 use crate::settings::{self, AppSettings};
@@ -257,9 +257,13 @@ pub fn set_standard_item(
     let mut settings = settings::get_settings(&app);
     set(&mut settings.standard_list, &known, kind, &key, on)?;
     let custom_words = settings.custom_words.clone();
+    let mut off = off_labels(&settings, |g| g.rules);
+    off.extend(off_labels(&settings, |g| g.vocabulary));
     settings::write_settings(&app, settings);
-    // Reads the layers as a dictation would, so a notice about a file of a
-    // genre just turned off is cleared now.
+    // Clears what was reported about the files just turned off in one go,
+    // then reads the layers as a dictation would, so the notice matches now.
+    let cleared: Vec<_> = off.into_iter().map(|label| (label, None)).collect();
+    report_files(&app, &cleared);
     replacements::text_rule_targets(&app);
     vocabulary::all_terms(&app, &custom_words);
     Ok(list(&app))
@@ -376,13 +380,23 @@ mod tests {
     #[test]
     fn every_rule_is_text_mode_and_every_term_is_from_the_test_set() {
         assert!(all_rules().iter().all(|r| !r.covers(Mode::Command)));
-        let test_set = std::fs::read_to_string(
+        let content = std::fs::read_to_string(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/expected.csv"),
         )
         .unwrap();
+        // The `terms` column, plus GitHub from the ordinary sentence N09.
+        let mut test_terms: Vec<String> = replacements::csv_records(&content)
+            .into_iter()
+            .skip(1)
+            .filter_map(|(_, fields)| fields?.get(2).cloned())
+            .flat_map(|terms| terms.split('|').map(str::to_string).collect::<Vec<_>>())
+            .filter(|t| !t.is_empty())
+            .collect();
+        test_terms.push("GitHub".into());
         for term in all_terms() {
-            assert!(test_set.contains(&term.term), "{}", term.term);
+            assert!(test_terms.contains(&term.term), "{}", term.term);
         }
+        assert!(!test_terms.iter().any(|t| t == "Docker"));
     }
 
     #[test]
