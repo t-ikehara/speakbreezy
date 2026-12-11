@@ -207,7 +207,11 @@ enum Effect {
 /// Commands processed sequentially by the coordinator thread.
 enum Command {
     Input(InputEvent),
-    Cancel { recording_was_active: bool },
+    /// SpeakBreezy: an external press that may only start a recording.
+    StartIfIdle(InputEvent),
+    Cancel {
+        recording_was_active: bool,
+    },
     ProcessingFinished,
 }
 
@@ -287,6 +291,16 @@ impl CoordinatorState {
     /// A recording is running and outlives its key (a tap, or toggle mode).
     fn is_recording_locked(&self) -> bool {
         matches!(self.stage, Stage::Recording(_)) && self.hold.as_ref().is_some_and(|h| h.locked)
+    }
+
+    /// SpeakBreezy: `input` as a start, only from idle: it must never stop or
+    /// queue behind a recording someone else began.
+    fn on_start_if_idle(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
+        if self.stage != Stage::Idle || self.pending_press.is_some() {
+            debug!("Start for '{}' ignored: not idle", input.binding_id);
+            return None;
+        }
+        self.on_input(input, now)
     }
 
     fn on_input(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
@@ -623,6 +637,12 @@ impl TranscriptionCoordinator {
                                 run_effect(&app, &mut state, effect);
                             }
                         }
+                        Command::StartIfIdle(input) => {
+                            let now = input.received_at;
+                            if let Some(effect) = state.on_start_if_idle(input, now) {
+                                run_effect(&app, &mut state, effect);
+                            }
+                        }
                         Command::Cancel {
                             recording_was_active,
                         } => {
@@ -685,6 +705,23 @@ impl TranscriptionCoordinator {
             Duration::ZERO,
             true,
         );
+    }
+
+    /// SpeakBreezy: an external press that starts a recording only if none
+    /// is running or being transcribed.
+    pub fn send_external_start(&self, binding_id: &str, source: &str) {
+        let input = InputEvent {
+            binding_id: binding_id.to_string(),
+            hotkey_string: source.to_string(),
+            is_pressed: true,
+            mode: ShortcutActivation::Toggle,
+            hold_threshold: Duration::ZERO,
+            external: true,
+            received_at: Instant::now(),
+        };
+        if self.tx.send(Command::StartIfIdle(input)).is_err() {
+            warn!("Transcription coordinator channel closed");
+        }
     }
 
     fn send(
@@ -1245,6 +1282,26 @@ mod tests {
             "second external edge inside DEBOUNCE must stop the recording"
         );
         assert_eq!(state.stage, Stage::Processing);
+    }
+
+    #[test]
+    fn a_start_if_idle_only_starts() {
+        let mut state = CoordinatorState::new();
+        let now = Instant::now();
+
+        let effect = state.on_start_if_idle(toggle_input(true), now);
+        assert!(matches!(effect, Some(Effect::Start { .. })));
+        // A second one, while recording, doesn't stop it.
+        let effect = state.on_start_if_idle(toggle_input(true), now + Duration::from_millis(5));
+        assert!(effect.is_none());
+        assert!(matches!(state.stage, Stage::Recording(_)));
+
+        let effect = state.on_input(toggle_input(true), now + Duration::from_millis(10));
+        assert!(matches!(effect, Some(Effect::Stop { .. })));
+        // Nor does it queue behind the transcription.
+        let effect = state.on_start_if_idle(toggle_input(true), now + Duration::from_millis(15));
+        assert!(effect.is_none());
+        assert!(state.pending_press.is_none());
     }
 
     /// Physical keyboard presses keep the debounce: a repeat inside the window

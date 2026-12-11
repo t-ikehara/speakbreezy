@@ -20,7 +20,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MsgWaitForMultipleObjects, PeekMessageW, RegisterClassW, SetWindowsHookExW, TranslateMessage,
     UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, MSG, MSLLHOOKSTRUCT, PM_REMOVE,
     QS_ALLINPUT, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOW_EX_STYLE, WINDOW_STYLE, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_POWERBROADCAST, WM_QUIT,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
+    WM_POWERBROADCAST, WM_QUIT,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW,
 };
 
@@ -28,7 +29,7 @@ use crate::error::Result;
 use crate::platform::state::{
     release_events, stale_modifiers, swallow_modifier_event, BlockingHotkeys, RECONCILABLE,
 };
-use crate::input_count::{self, ENIGO_MARKER};
+use crate::input_count;
 use crate::types::{Key, KeyEvent, Modifiers};
 
 use super::keycode::{is_altgr_phantom_ctrl, map_key, vk_to_modifier};
@@ -660,7 +661,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                     });
                 }
 
-                if is_key_down && !should_block && kb_struct.dwExtraInfo != ENIGO_MARKER {
+                if input_count::counts_key(is_key_down, should_block, kb_struct.dwExtraInfo) {
                     input_count::note();
                 }
             }
@@ -688,6 +689,15 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
 unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // If code < 0, we must pass to next hook without processing
     if code < 0 {
+        return CallNextHookEx(None, code, wparam, lparam);
+    }
+
+    // SpeakBreezy: the wheel only counts as the user's input (no state).
+    if matches!(wparam.0 as u32, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+        let mouse_struct = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+        if input_count::counts_mouse(true, false, mouse_struct.dwExtraInfo) {
+            input_count::note();
+        }
         return CallNextHookEx(None, code, wparam, lparam);
     }
 
@@ -781,7 +791,7 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
                 });
             }
 
-            if button_down && !should_block && mouse_struct.dwExtraInfo != ENIGO_MARKER {
+            if input_count::counts_mouse(button_down, should_block, mouse_struct.dwExtraInfo) {
                 input_count::note();
             }
         }

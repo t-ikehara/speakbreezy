@@ -116,6 +116,7 @@ pub fn paste_to_target(
                 window,
                 *paste_method,
                 settings.append_trailing_space,
+                super::redo::before_paste(),
             ));
         }
         let report = match &planned {
@@ -129,10 +130,10 @@ pub fn paste_to_target(
         REPORT.with(|r| *r.borrow_mut() = Some(report));
         planned
     });
-    if let (Ok(PasteOutcome::Pasted), Some((text, window, method, trailing))) =
+    if let (Ok(PasteOutcome::Pasted), Some((text, window, method, trailing, before))) =
         (&outcome, sent.into_inner())
     {
-        super::redo::remember(text, window, method, trailing);
+        super::redo::remember(text, window, method, trailing, before);
     }
     outcome
 }

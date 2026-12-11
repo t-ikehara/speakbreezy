@@ -1130,7 +1130,7 @@
         "redo": "Redo",
         "redoAside": "Not assigned at first",
         "unassigned": "Not assigned",
-        "redoNote": "Undo erases the pasted text with Backspace, but only for a short single line, in the same window, within 60 seconds, with no key or click since. Otherwise it only starts recording. To remove a key, press the reset button next to it."
+        "redoNote": "Undo erases the pasted text with Backspace, but only for a short single line, in the same window, within 60 seconds, with no key, click or scroll since, and not for text an editor may turn into a list or a heading. Otherwise it only starts recording. If the window didn’t take the paste, it may erase text that was already there. To remove a key, press the reset button next to it."
       },
       "mic": {
         "mic": "Microphone",

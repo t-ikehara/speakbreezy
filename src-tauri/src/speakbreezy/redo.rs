@@ -85,15 +85,28 @@ static LAST: Mutex<Option<LastPaste>> = Mutex::new(None);
 /// One key's work at a time.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-/// Remembers a paste that went through. Called right after it.
-pub fn remember(text: String, window: WindowId, method: PasteMethod, trailing_space: bool) {
+/// Where things stand right before the paste keys go out: the user's input
+/// after this is theirs, typed after the paste.
+pub fn before_paste() -> (Option<u64>, Instant) {
+    (handy_keys::user_input_count(), Instant::now())
+}
+
+/// Remembers a paste that went through, with [`before_paste`] as taken
+/// before it.
+pub fn remember(
+    text: String,
+    window: WindowId,
+    method: PasteMethod,
+    trailing_space: bool,
+    (inputs, at): (Option<u64>, Instant),
+) {
     *LAST.lock().unwrap_or_else(PoisonError::into_inner) = Some(LastPaste {
         text,
         window,
         method,
         trailing_space,
-        at: Instant::now(),
-        inputs: handy_keys::user_input_count(),
+        at,
+        inputs,
     });
 }
 
@@ -127,6 +140,9 @@ pub enum Keep {
     /// Empty, too long, or with a character one Backspace may not remove
     /// whole (line breaks, emoji, combining marks, and anything unusual).
     Text,
+    /// Starts like a list or a heading, which some editors turn into
+    /// formatting, taking characters away.
+    MayBeFormatted,
     /// The shortcut's modifiers were still held.
     ModifiersHeld,
 }
@@ -168,7 +184,21 @@ pub fn erasable(
     {
         return Err(Keep::Text);
     }
+    if may_be_formatted(&last.text) {
+        return Err(Keep::MayBeFormatted);
+    }
     Ok(count)
+}
+
+/// Starts like Markdown a rich editor (Notion, Slack) may turn into a list,
+/// a quote, a heading or code as it's pasted.
+fn may_be_formatted(text: &str) -> bool {
+    let text = text.trim_start();
+    let digits = text.chars().take_while(char::is_ascii_digit).count();
+    ["- ", "* ", "+ ", "> ", "#", "`", "[ ]", "[x]"]
+        .iter()
+        .any(|start| text.starts_with(start))
+        || (digits > 0 && matches!(text[digits..].chars().next(), Some('.' | ')')))
 }
 
 /// Characters a single Backspace removes whole everywhere checked: printable
@@ -184,12 +214,13 @@ fn one_backspace(c: char) -> bool {
         | '\u{2190}'..='\u{21FF}'
         | '\u{2460}'..='\u{24FF}'
         | '\u{25A0}'..='\u{25FF}'
-        | '\u{3000}'..='\u{3098}'
+        | '\u{3000}'..='\u{3029}'
+        | '\u{3030}'..='\u{3098}'
         | '\u{309B}'..='\u{30FF}'
         | '\u{3400}'..='\u{4DBF}'
         | '\u{4E00}'..='\u{9FFF}'
         | '\u{F900}'..='\u{FAFF}'
-        | '\u{FF01}'..='\u{FF9F}'
+        | '\u{FF01}'..='\u{FF9D}'
         | '\u{FFE0}'..='\u{FFEE}'
     )
 }
@@ -230,7 +261,10 @@ fn undo_and_record(app: &AppHandle) {
         },
         Err(keep) => info!("Undo and record: left the last paste in place ({keep:?})"),
     }
-    crate::signal_handle::send_transcription_input(app, "transcribe", "undo and record");
+    // Only from idle: a recording the user began meanwhile isn't stopped.
+    if let Some(coordinator) = app.try_state::<crate::TranscriptionCoordinator>() {
+        coordinator.send_external_start("transcribe", "undo and record");
+    }
 }
 
 /// "Paste again".
@@ -253,6 +287,9 @@ fn paste_again(app: &AppHandle, window: Option<WindowId>) {
         info!("Paste again: a dictation is in progress; doing nothing");
         return;
     }
+    // Whatever happens next, the earlier paste is no longer the last thing
+    // in the window; a successful paste here is remembered instead.
+    forget();
     if !modifiers_released(MODIFIER_WAIT) {
         info!("Paste again: the shortcut's modifiers were still held; not pasting");
         return;
@@ -325,16 +362,20 @@ fn modifiers_released(_wait: Duration) -> bool {
 #[cfg(target_os = "windows")]
 fn send_backspaces(count: usize) -> Result<(), String> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-        VK_BACK,
+        MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+        KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, VK_BACK,
     };
+
+    // SAFETY: MapVirtualKeyW only translates a key code. Some apps read the
+    // scan code rather than the virtual key, as enigo also fills it in.
+    let scan = unsafe { MapVirtualKeyW(u32::from(VK_BACK.0), MAPVK_VK_TO_VSC) } as u16;
 
     let key = |flags| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: VK_BACK,
-                wScan: 0,
+                wScan: scan,
                 dwFlags: flags,
                 time: 0,
                 dwExtraInfo: handy_keys::ENIGO_MARKER,
@@ -383,7 +424,7 @@ mod tests {
     #[test]
     fn a_short_line_in_the_same_window_untouched_is_erased_by_characters() {
         assert_eq!(check(&pasted("useAuth を直して")), Ok(12));
-        assert_eq!(check(&pasted("ｶﾞ、「テスト」・100％")), Ok(13));
+        assert_eq!(check(&pasted("カ、「テスト」・100％")), Ok(12));
     }
 
     #[test]
@@ -486,9 +527,50 @@ mod tests {
             "ZWJ\u{200D}",
             "select\u{FE0F}",
             "control\u{7}",
+            "ｶﾞ",
+            "ﾊﾟ",
+            "声調\u{302A}",
         ] {
             assert_eq!(check(&pasted(text)), Err(Keep::Text), "{text:?}");
         }
+    }
+
+    #[test]
+    fn text_an_editor_may_turn_into_formatting_is_left() {
+        for text in [
+            "- 項目",
+            "* item",
+            "> 引用",
+            "# 見出し",
+            "1. 手順",
+            "2) 手順",
+            "`code`",
+            "[ ] todo",
+        ] {
+            assert_eq!(check(&pasted(text)), Err(Keep::MayBeFormatted), "{text:?}");
+        }
+        for text in ["1つ目を直す", "-1 を足す", "a - b", "100% です"] {
+            assert!(check(&pasted(text)).is_ok(), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_recording_start_forgets_and_a_paste_remembers() {
+        remember(
+            "abc".into(),
+            7,
+            PasteMethod::CtrlV,
+            false,
+            (Some(3), Instant::now()),
+        );
+        forget();
+        assert!(take().is_none());
+        let before = (Some(3), Instant::now());
+        remember("abc".into(), 7, PasteMethod::CtrlV, false, before);
+        let last = take().expect("remembered");
+        assert_eq!(last.inputs, Some(3), "counted from before the paste keys");
+        assert_eq!(last.at, before.1);
+        assert!(take().is_none(), "taken once");
     }
 
     #[test]

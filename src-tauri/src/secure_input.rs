@@ -406,6 +406,10 @@ mod imp {
     }
 
     fn plan_fallback_binding(id: &str, binding: &ShortcutBinding) -> ShadowPlan {
+        // SpeakBreezy: a binding left without a key has nothing to cover.
+        if binding.current_binding.is_empty() {
+            return ShadowPlan::Immune;
+        }
         let Ok(hotkey) = binding.current_binding.parse::<handy_keys::Hotkey>() else {
             warn!(
                 "SecureInput fallback: '{}' has unparseable binding '{}', skipping",
