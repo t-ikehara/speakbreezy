@@ -190,15 +190,27 @@ pub fn erasable(
     Ok(count)
 }
 
-/// Starts like Markdown a rich editor (Notion, Slack) may turn into a list,
-/// a quote, a heading or code as it's pasted.
+/// Looks like Markdown a rich editor (Notion, Slack) may turn into a list,
+/// a quote, a heading, code, emphasis, a link or an emoji as it's pasted,
+/// taking characters away. Spoken symbols ("バッククォート") make these.
 fn may_be_formatted(text: &str) -> bool {
-    let text = text.trim_start();
-    let digits = text.chars().take_while(char::is_ascii_digit).count();
-    ["- ", "* ", "+ ", "> ", "#", "`", "[ ]", "[x]"]
+    let start = text.trim_start();
+    let digits = start.chars().take_while(char::is_ascii_digit).count();
+    let starts_block = ["- ", "* ", "+ ", "> ", "#", "[ ]", "[x]"]
         .iter()
-        .any(|start| text.starts_with(start))
-        || (digits > 0 && matches!(text[digits..].chars().next(), Some('.' | ')')))
+        .any(|block| start.starts_with(block))
+        || (digits > 0 && matches!(start[digits..].chars().next(), Some('.' | ')')));
+    let inline = text.contains(['`', '*', '_', '~']) || text.contains("](");
+    // An emoji name between colons, as Slack writes `:smile:`.
+    let pieces: Vec<&str> = text.split(':').collect();
+    let emoji = pieces.len() > 2
+        && pieces[1..pieces.len() - 1].iter().any(|name| {
+            !name.is_empty()
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+'))
+        });
+    starts_block || inline || emoji
 }
 
 /// Characters a single Backspace removes whole everywhere checked: printable
@@ -544,18 +556,30 @@ mod tests {
             "# 見出し",
             "1. 手順",
             "2) 手順",
-            "`code`",
             "[ ] todo",
+            "この `useAuth` を直して",
+            "*重要* です",
+            "snake_case を直す",
+            "~~消す~~",
+            "[リンク](url)",
+            "了解 :smile: です",
         ] {
             assert_eq!(check(&pasted(text)), Err(Keep::MayBeFormatted), "{text:?}");
         }
-        for text in ["1つ目を直す", "-1 を足す", "a - b", "100% です"] {
+        for text in [
+            "1つ目を直す",
+            "-1 を足す",
+            "a - b",
+            "100% です",
+            "時刻は 10:30 です",
+            "例: これ",
+        ] {
             assert!(check(&pasted(text)).is_ok(), "{text:?}");
         }
     }
 
     #[test]
-    fn a_recording_start_forgets_and_a_paste_remembers() {
+    fn forgetting_and_remembering_keep_what_was_taken_before_the_paste() {
         remember(
             "abc".into(),
             7,

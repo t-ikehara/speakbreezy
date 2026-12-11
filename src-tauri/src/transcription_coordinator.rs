@@ -297,7 +297,7 @@ impl CoordinatorState {
     /// queue behind a recording someone else began.
     fn on_start_if_idle(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
         if self.stage != Stage::Idle || self.pending_press.is_some() {
-            debug!("Start for '{}' ignored: not idle", input.binding_id);
+            log::info!("Start for '{}' ignored: not idle", input.binding_id);
             return None;
         }
         self.on_input(input, now)
