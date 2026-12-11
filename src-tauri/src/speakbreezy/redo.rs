@@ -140,8 +140,8 @@ pub enum Keep {
     /// Empty, too long, or with a character one Backspace may not remove
     /// whole (line breaks, emoji, combining marks, and anything unusual).
     Text,
-    /// Starts like a list or a heading, which some editors turn into
-    /// formatting, taking characters away.
+    /// Looks like Markdown, which some editors turn into formatting,
+    /// taking characters away ([`may_be_formatted`]).
     MayBeFormatted,
     /// The shortcut's modifiers were still held.
     ModifiersHeld,
@@ -196,20 +196,17 @@ pub fn erasable(
 fn may_be_formatted(text: &str) -> bool {
     let start = text.trim_start();
     let digits = start.chars().take_while(char::is_ascii_digit).count();
-    let starts_block = ["- ", "* ", "+ ", "> ", "#", "[ ]", "[x]"]
+    let starts_block = ["- ", "* ", "+ ", "> ", "#", "--", "[ ]", "[x]"]
         .iter()
         .any(|block| start.starts_with(block))
         || (digits > 0 && matches!(start[digits..].chars().next(), Some('.' | ')')));
-    let inline = text.contains(['`', '*', '_', '~']) || text.contains("](");
-    // An emoji name between colons, as Slack writes `:smile:`.
+    let inline = text.contains(['`', '*', '_', '~', '\\', '$']) || text.contains("](");
+    // An emoji name between colons, as Slack writes `:smile:` or `:了解:`.
     let pieces: Vec<&str> = text.split(':').collect();
     let emoji = pieces.len() > 2
-        && pieces[1..pieces.len() - 1].iter().any(|name| {
-            !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+'))
-        });
+        && pieces[1..pieces.len() - 1]
+            .iter()
+            .any(|name| !name.is_empty() && !name.contains(char::is_whitespace));
     starts_block || inline || emoji
 }
 
@@ -563,6 +560,10 @@ mod tests {
             "~~消す~~",
             "[リンク](url)",
             "了解 :smile: です",
+            "了解 :了解: です",
+            "---",
+            "\\! を書く",
+            "$x$ を足す",
         ] {
             assert_eq!(check(&pasted(text)), Err(Keep::MayBeFormatted), "{text:?}");
         }
