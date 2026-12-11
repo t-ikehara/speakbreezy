@@ -936,6 +936,14 @@ mod tests {
         let entry =
             HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, false).unwrap();
         assert_eq!(entry.apply_log, Some(log.clone()));
+        // Rewritten once the paste is done, while the first log is there.
+        let pasted = ApplyLog {
+            paste: apply_log::PasteLog::Nothing,
+            ..log.clone()
+        };
+        let entry =
+            HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &pasted, true).unwrap();
+        assert_eq!(entry.apply_log, Some(pasted));
         let logs: Vec<Option<String>> = conn
             .prepare("SELECT speakbreezy_apply_log FROM transcription_history ORDER BY id")
             .unwrap()

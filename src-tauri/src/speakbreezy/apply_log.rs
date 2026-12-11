@@ -164,6 +164,18 @@ pub struct Timings {
     pub total_ms: Option<u32>,
 }
 
+impl ApplyLog {
+    /// The log as it stands before anything is recorded from the dictation
+    /// (that waits for the user's hook, which a cancel can stop).
+    pub fn before_recording(&self) -> ApplyLog {
+        ApplyLog {
+            learned: Vec::new(),
+            unfixed: Vec::new(),
+            ..self.clone()
+        }
+    }
+}
+
 /// What a dictation went through up to the paste.
 pub struct Steps<'a> {
     pub heard: &'a str,
@@ -416,6 +428,10 @@ mod tests {
         assert_eq!(log.timings.transcribe_ms, 700);
         assert_eq!(log.timings.llm_ms, Some(1400));
         assert_eq!(log.paste, PasteLog::Pending);
+        // Written before the hook: nothing recorded yet.
+        let early = log.before_recording();
+        assert!(early.learned.is_empty() && early.unfixed.is_empty());
+        assert_eq!(early.rules, log.rules);
     }
 
     #[test]

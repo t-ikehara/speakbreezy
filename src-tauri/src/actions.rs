@@ -999,11 +999,7 @@ impl ShortcutAction for TranscribeAction {
                             // paste is done. Nothing is recorded yet: that
                             // waits for the hook.
                             if let Some(id) = history_id {
-                                let before_paste = crate::speakbreezy::apply_log::ApplyLog {
-                                    learned: Vec::new(),
-                                    unfixed: Vec::new(),
-                                    ..apply_log.clone()
-                                };
+                                let before_paste = apply_log.before_recording();
                                 if let Err(e) =
                                     hm.set_apply_log(id, &saved_text, &before_paste, false)
                                 {
@@ -1074,6 +1070,11 @@ impl ShortcutAction for TranscribeAction {
                                         if rm_for_paste.was_cancelled_since(cancel_generation) {
                                             debug!(
                                                 "Transcription operation cancelled before paste"
+                                            );
+                                            // What was recorded goes in the log.
+                                            finish_log(
+                                                crate::speakbreezy::apply_log::PasteLog::Pending,
+                                                Instant::now(),
                                             );
                                             utils::hide_recording_overlay(&ah_clone);
                                             set_tray_state(&ah_clone, TrayIconState::Idle);
