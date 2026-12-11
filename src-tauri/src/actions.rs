@@ -996,9 +996,17 @@ impl ShortcutAction for TranscribeAction {
                             }
                             // SpeakBreezy: the apply log, written now as not
                             // pasted (a cancel stops here) and again once the
-                            // paste is done.
+                            // paste is done. Nothing is recorded yet: that
+                            // waits for the hook.
                             if let Some(id) = history_id {
-                                if let Err(e) = hm.set_apply_log(id, &saved_text, &apply_log) {
+                                let before_paste = crate::speakbreezy::apply_log::ApplyLog {
+                                    learned: Vec::new(),
+                                    unfixed: Vec::new(),
+                                    ..apply_log.clone()
+                                };
+                                if let Err(e) =
+                                    hm.set_apply_log(id, &saved_text, &before_paste, false)
+                                {
                                     warn!("Apply log not written: {e}");
                                 }
                             }
@@ -1009,7 +1017,7 @@ impl ShortcutAction for TranscribeAction {
                                 apply_log.timings.total_ms =
                                     u32::try_from((done - stop_time).as_millis()).ok();
                                 if let Err(e) =
-                                    hm_for_log.set_apply_log(id, &saved_text, &apply_log)
+                                    hm_for_log.set_apply_log(id, &saved_text, &apply_log, true)
                                 {
                                     debug!("Apply log not updated: {e}");
                                 }

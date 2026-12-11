@@ -453,10 +453,12 @@ impl HistoryManager {
         Ok(entry)
     }
 
-    /// SpeakBreezy: replaces an entry's apply log, if the entry still holds
-    /// `text` (it may have been deleted or transcribed again meanwhile).
-    pub fn set_apply_log(&self, id: i64, text: &str, log: &ApplyLog) -> Result<()> {
-        let entry = Self::set_apply_log_with_conn(&self.get_connection()?, id, text, log)?;
+    /// SpeakBreezy: writes an entry's apply log, if the entry still holds
+    /// `text` (it may have been deleted or transcribed again meanwhile). A
+    /// `rewrite` needs the earlier log still there: transcribing again
+    /// clears it, even when the text comes out the same.
+    pub fn set_apply_log(&self, id: i64, text: &str, log: &ApplyLog, rewrite: bool) -> Result<()> {
+        let entry = Self::set_apply_log_with_conn(&self.get_connection()?, id, text, log, rewrite)?;
         if let Err(e) = (HistoryUpdatePayload::Updated { entry }).emit(&self.app_handle) {
             error!("Failed to emit history-updated event: {}", e);
         }
@@ -468,11 +470,13 @@ impl HistoryManager {
         id: i64,
         text: &str,
         log: &ApplyLog,
+        rewrite: bool,
     ) -> Result<HistoryEntry> {
         let updated = conn.execute(
             "UPDATE transcription_history SET speakbreezy_apply_log = ?1
-             WHERE id = ?2 AND transcription_text = ?3",
-            params![apply_log::to_json(log), id, text],
+             WHERE id = ?2 AND transcription_text = ?3
+               AND (?4 = 0 OR speakbreezy_apply_log IS NOT NULL)",
+            params![apply_log::to_json(log), id, text, rewrite],
         )?;
         if updated == 0 {
             return Err(anyhow!("History entry {} is gone or changed", id));
@@ -929,7 +933,8 @@ mod tests {
             heard: "せかんど".into(),
             ..ApplyLog::default()
         };
-        let entry = HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log).unwrap();
+        let entry =
+            HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, false).unwrap();
         assert_eq!(entry.apply_log, Some(log.clone()));
         let logs: Vec<Option<String>> = conn
             .prepare("SELECT speakbreezy_apply_log FROM transcription_history ORDER BY id")
@@ -958,11 +963,18 @@ mod tests {
             .unwrap();
         assert_eq!(entry.apply_log, None);
         // A paste finishing after that doesn't write the old log back.
-        assert!(HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log).is_err());
+        assert!(HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, true).is_err());
+        // Even when the text came out the same.
+        conn.execute(
+            "UPDATE transcription_history SET transcription_text = 'second' WHERE id = 2",
+            [],
+        )
+        .unwrap();
+        assert!(HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, true).is_err());
         // Nor to an entry deleted meanwhile; the log goes with its row.
         conn.execute("DELETE FROM transcription_history WHERE id = 1", [])
             .unwrap();
-        assert!(HistoryManager::set_apply_log_with_conn(&conn, 1, "first", &log).is_err());
+        assert!(HistoryManager::set_apply_log_with_conn(&conn, 1, "first", &log, false).is_err());
         let rows: i64 = conn
             .query_row("SELECT COUNT(*) FROM transcription_history", [], |row| {
                 row.get(0)

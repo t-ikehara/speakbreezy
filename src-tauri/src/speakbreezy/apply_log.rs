@@ -144,7 +144,7 @@ pub enum PasteLog {
         started: Option<String>,
         now: Option<String>,
     },
-    /// The paste method is "none": left on the clipboard.
+    /// The paste method is "none": not pasted.
     Skipped,
     /// Handed to the user's script.
     Script,

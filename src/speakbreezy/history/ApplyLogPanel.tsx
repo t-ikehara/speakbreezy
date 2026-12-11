@@ -319,7 +319,7 @@ function pasteLine(
 /** What the time runs to: the paste, the copy, or the end. */
 function timeTo(paste: PasteLog): "paste" | "copy" | "end" {
   if (paste.kind === "pasted") return "paste";
-  if (paste.kind === "copied" || paste.kind === "skipped") return "copy";
+  if (paste.kind === "copied") return "copy";
   return "end";
 }
 

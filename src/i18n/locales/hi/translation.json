@@ -1505,8 +1505,8 @@
           "blocked": "Not pasted: the window runs as administrator",
           "failed": "Couldn't paste",
           "nothing": "Nothing was left to paste",
-          "pending": "Stopped before pasting (cancelled, or the app closed)",
-          "skipped": "Only copied: the paste method is set to none",
+          "pending": "Stopped before pasting (cancelled, the app closed, or still pasting)",
+          "skipped": "Not pasted: the paste method is set to none",
           "script": "Handed to your script"
         },
         "unknownApp": "an unknown app",
