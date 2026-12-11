@@ -16,6 +16,7 @@ pub mod learned;
 pub mod llm;
 pub mod overlay;
 pub mod recordings;
+pub mod redo;
 pub mod regress;
 pub mod replacements;
 pub mod standard;

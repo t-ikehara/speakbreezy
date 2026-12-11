@@ -137,11 +137,13 @@
 mod error;
 mod listener;
 mod manager;
+mod input_count;
 mod platform;
 mod types;
 
 pub use error::{Error, Result};
 pub use listener::{BlockingHotkeys, KeyboardListener};
+pub use input_count::{user_input_count, ENIGO_MARKER};
 pub use manager::HotkeyManager;
 pub use types::{Hotkey, HotkeyEvent, HotkeyId, HotkeyState, Key, KeyEvent, Modifiers};
 

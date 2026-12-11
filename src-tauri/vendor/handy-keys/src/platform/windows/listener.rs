@@ -28,6 +28,7 @@ use crate::error::Result;
 use crate::platform::state::{
     release_events, stale_modifiers, swallow_modifier_event, BlockingHotkeys, RECONCILABLE,
 };
+use crate::input_count::{self, ENIGO_MARKER};
 use crate::types::{Key, KeyEvent, Modifiers};
 
 use super::keycode::{is_altgr_phantom_ctrl, map_key, vk_to_modifier};
@@ -455,6 +456,8 @@ pub(crate) fn spawn(blocking_hotkeys: Option<BlockingHotkeys>) -> Result<Windows
             }
         };
 
+        input_count::hooks_started();
+
         // Watch for session changes (Win+L lock/unlock, RDP connect) and
         // suspend/resume: the secure desktop swallows key-up events, so
         // modifier state must be reconciled when the session comes back, and
@@ -514,6 +517,7 @@ pub(crate) fn spawn(blocking_hotkeys: Option<BlockingHotkeys>) -> Result<Windows
             let _ = UnhookWindowsHookEx(kb_hook);
             let _ = UnhookWindowsHookEx(mouse_hook);
         }
+        input_count::hooks_stopped();
 
         // Clear thread-local state
         HOOK_CONTEXT.with(|ctx| {
@@ -655,6 +659,10 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                         changed_modifier: None,
                     });
                 }
+
+                if is_key_down && !should_block && kb_struct.dwExtraInfo != ENIGO_MARKER {
+                    input_count::note();
+                }
             }
         }
     });
@@ -712,6 +720,11 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
             // event), so reconcile before reading them.
             reconcile_modifiers(ctx);
 
+            let button_down = matches!(
+                wparam.0 as u32,
+                WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
+            );
+
             // Only report left/right clicks when modifiers are held (to avoid noise)
             let has_modifiers = !ctx.current_modifiers.is_empty();
 
@@ -766,6 +779,10 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
                     is_key_down: is_down,
                     changed_modifier: None,
                 });
+            }
+
+            if button_down && !should_block && mouse_struct.dwExtraInfo != ENIGO_MARKER {
+                input_count::note();
             }
         }
     });

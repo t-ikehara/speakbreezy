@@ -348,6 +348,14 @@
           "transcribe_with_post_process": {
             "name": "後処理のショートカット",
             "description": "文字起こしに常に AI 後処理を適用するキーボードショートカット。 (任意)"
+          },
+          "speakbreezy_undo_and_record": {
+            "name": "取り消して録音し直す",
+            "description": "直前に貼った文字を消し、すぐ録音を始めます。"
+          },
+          "speakbreezy_paste_again": {
+            "name": "もう一度貼る",
+            "description": "直前の結果を、前面のウィンドウにもう一度貼ります。"
           }
         },
         "errors": {
@@ -1118,7 +1126,11 @@
         "commandNoMatch": "合うものがなければ「一致なし」と出して、何も貼りません",
         "commandEnter": "Enter は押しません",
         "commandShell": "シェルの種類（PowerShell 7／Git Bash）",
-        "trouble": "うまくいかないとき"
+        "trouble": "うまくいかないとき",
+        "redo": "やり直す",
+        "redoAside": "はじめは割り当てなし",
+        "unassigned": "割り当てなし",
+        "redoNote": "取り消すキーは、貼った文字を Backspace で消します。消すのは、短い1行の文を同じウィンドウに貼って60秒以内で、そのあとキーもマウスも押していないときだけです。それ以外は消さずに録音だけ始めます。割り当てを外すには、右の戻すボタンを押します。"
       },
       "mic": {
         "mic": "マイク",

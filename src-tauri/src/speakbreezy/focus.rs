@@ -90,7 +90,9 @@ pub fn paste_to_target(
     started: Option<WindowId>,
 ) -> Result<PasteOutcome, String> {
     REPORT.with(|r| r.borrow_mut().take());
-    clipboard::paste(text, app, |settings, text| {
+    // What went to which window, for the key that takes the paste back.
+    let sent = RefCell::new(None);
+    let outcome = clipboard::paste(text, app, |settings, text| {
         let now = foreground_window();
         let breaks = line_breaks(&text);
         // The name plan looks up, kept for the report: nothing more runs
@@ -108,6 +110,14 @@ pub fn paste_to_target(
                 name
             },
         );
+        if let (PastePlan::Paste { text, paste_method }, Some(window)) = (&planned, now) {
+            *sent.borrow_mut() = Some((
+                text.clone(),
+                window,
+                *paste_method,
+                settings.append_trailing_space,
+            ));
+        }
         let report = match &planned {
             PastePlan::CopyInstead(_) => Raw::CopiedInstead { started, now },
             PastePlan::Paste { text, paste_method } => Raw::Pasted {
@@ -118,7 +128,13 @@ pub fn paste_to_target(
         };
         REPORT.with(|r| *r.borrow_mut() = Some(report));
         planned
-    })
+    });
+    if let (Ok(PasteOutcome::Pasted), Some((text, window, method, trailing))) =
+        (&outcome, sent.into_inner())
+    {
+        super::redo::remember(text, window, method, trailing);
+    }
+    outcome
 }
 
 /// Where the last paste on this thread went, for the apply log.
@@ -194,8 +210,9 @@ fn line_breaks(text: &str) -> usize {
 /// as before.
 const GUARDED: bool = cfg!(target_os = "windows");
 
+/// The window that has the focus now.
 #[cfg(target_os = "windows")]
-fn foreground_window() -> Option<WindowId> {
+pub fn foreground_window() -> Option<WindowId> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
     // SAFETY: GetForegroundWindow takes no arguments and only returns a handle.
@@ -204,7 +221,7 @@ fn foreground_window() -> Option<WindowId> {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn foreground_window() -> Option<WindowId> {
+pub fn foreground_window() -> Option<WindowId> {
     None
 }
 
