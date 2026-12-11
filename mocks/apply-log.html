@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpeakBreezy 適用ログ（モック）</title>
+<style>
+/* ===== 色のトークン ===== */
+[data-theme="light"]{color-scheme:light;
+  --bg:#F3F3F3; --card:#FBFBFB; --card-line:#E0E0E0; --divider:#E6E6E6;
+  --hover:#EBEBEB; --sel:#E4E4E4;
+  --ctl:#FFFFFF; --ctl-line:#858585;
+  --t1:#1B1B1B; --t2:#5C5C5C; --t3:#636363;
+  --accent:#6C5C7F; --accent-h:#5C4D6E; --on-accent:#FFFFFF;
+  --warn:#F2C200; --warn-edge:#5C4A00; --warn-bg:#FFF4CE; --warn-line:#8A6D00;
+  --fail:#C42B1C; --on-fail:#FFFFFF; --fail-bg:#FDE7E9;
+  --fly:#FCFCFC; --chip-line:#1A1A1A; --desk:#D9DEE5;
+  --shadow-fly:0 8px 24px rgba(0,0,0,.18); --shadow-win:0 18px 48px rgba(0,0,0,.22);
+}
+[data-theme="dark"]{color-scheme:dark;
+  --bg:#202020; --card:#2B2B2B; --card-line:#3A3A3A; --divider:#3D3D3D;
+  --hover:#333333; --sel:#3A3A3A;
+  --ctl:#333333; --ctl-line:#9A9A9A;
+  --t1:#FFFFFF; --t2:#CCCCCC; --t3:#A6A6A6;
+  --accent:#C6B6D8; --accent-h:#D4C8E2; --on-accent:#1B1B1B;
+  --warn:#FCE100; --warn-edge:#FCE100; --warn-bg:#433519; --warn-line:#B59A00;
+  --fail:#FF99A4; --on-fail:#1B1B1B; --fail-bg:#442726;
+  --fly:#2C2C2C; --chip-line:#8A8A8A; --desk:#111418;
+  --shadow-fly:0 8px 24px rgba(0,0,0,.5); --shadow-win:0 18px 48px rgba(0,0,0,.6);
+}
+:root{
+  --m-text:#5EC8F2; --m-cmd:#8FE39B; --m-sh:#FFC56B; --pill:#1A1A1A;
+  --font:"Segoe UI Variable Text","Segoe UI Variable","Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif;
+  --font-d:"Segoe UI Variable Display","Segoe UI Variable","Segoe UI","Yu Gothic UI","Meiryo UI",sans-serif;
+  --mono:"Cascadia Mono",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html{font-size:14px}
+body{margin:0;font-family:var(--font);font-size:14px;line-height:20px;background:var(--bg);color:var(--t1)}
+[data-theme]{color:var(--t1)}
+h1,h2,h3,h4,p{margin:0}
+svg.ic{width:16px;height:16px;flex:none;display:inline-block;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+svg.ic.s12{width:12px;height:12px;vertical-align:-1px}
+
+/* ===== 資料のページ ===== */
+.bar{position:sticky;top:0;z-index:20;display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 24px;background:var(--card);border-bottom:1px solid var(--card-line)}
+.bar b{font-weight:600}
+.seg{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap}
+.doc{max-width:1560px;margin:0 auto;padding:32px 24px 96px}
+.doc>section{margin-top:56px}
+.doc>h1{font:600 28px/36px var(--font-d)}
+.doc h2{font:600 20px/28px var(--font-d);margin-bottom:12px}
+.doc h3{font:600 14px/20px var(--font);margin:24px 0 8px}
+.lead{max-width:860px;margin-top:12px;padding-left:20px}
+.lead li{margin:4px 0}
+.note{color:var(--t2);font-size:12px;line-height:16px;max-width:820px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+.panel{background:var(--bg);border:1px solid var(--card-line);border-radius:8px;padding:16px}
+.spec{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.spec>small{color:var(--t2);font-size:12px;width:96px;flex:none}
+table.t{border-collapse:collapse;font-size:12px;line-height:16px}
+table.t td,table.t th{padding:4px 14px 4px 0;text-align:left;border-bottom:1px solid var(--divider);vertical-align:baseline}
+table.t th{font-weight:600;color:var(--t2);white-space:nowrap}
+table.t code,.note code{font-family:var(--mono);font-size:12px}
+table.t i.sw{display:inline-block;width:20px;height:14px;border-radius:3px;border:1px solid var(--ctl-line);vertical-align:-3px;margin-right:6px}
+td.ng{color:var(--fail);font-weight:600}
+.sample{display:inline-block;font-size:12px;line-height:16px;color:var(--t2);border:1px dashed var(--ctl-line);border-radius:4px;padding:0 6px;margin-left:8px;font-weight:400}
+
+/* ===== 部品 ===== */
+.btn{font:inherit;color:var(--t1);min-height:32px;padding:5px 12px;border-radius:4px;border:1px solid var(--ctl-line);background:var(--ctl);cursor:pointer;display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
+.btn:hover,.btn.is-hover{background:var(--hover)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.pri:hover,.btn.pri.is-hover{background:var(--accent-h);border-color:var(--accent-h)}
+.btn.quiet{border-color:transparent;background:transparent}
+.btn.quiet:hover{background:var(--hover)}
+.btn.icon{width:32px;padding:0;justify-content:center}
+.btn[disabled],.cb[disabled],.inp[disabled]{color:var(--t3);background:transparent;border-style:dashed;cursor:default}
+.btn.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+:focus-visible,.is-focus{outline:2px solid var(--accent);outline-offset:2px}
+.cb{font:inherit;color:var(--t1);min-height:32px;padding:5px 8px 5px 12px;border-radius:4px;border:1px solid var(--ctl-line);background:var(--ctl);display:inline-flex;gap:10px;align-items:center;justify-content:space-between;cursor:pointer;text-align:left;max-width:100%}
+.cb:hover{background:var(--hover)}
+.cb>svg{color:var(--t2)}
+.inp{font:inherit;color:var(--t1);height:32px;padding:0 10px;border-radius:4px;border:1px solid var(--ctl-line);border-bottom-width:2px;background:var(--ctl);min-width:0}
+.inp::placeholder{color:var(--t3);opacity:1}
+.inp.num{width:64px;text-align:right}
+.tg{display:inline-flex;gap:10px;align-items:center;cursor:pointer;border-radius:10px;user-select:none}
+.tg::before{content:"オフ";min-width:2em;text-align:right}
+.tg.on::before{content:"オン"}
+.tg i{width:40px;height:20px;border-radius:10px;border:1px solid var(--ctl-line);background:var(--ctl);position:relative;display:block}
+.tg i::after{content:"";position:absolute;left:3px;top:3px;width:12px;height:12px;border-radius:6px;background:var(--t2);transition:left .12s}
+.tg.on i{background:var(--accent);border-color:var(--accent)}
+.tg.on i::after{left:23px;background:var(--on-accent)}
+.rd{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}
+.rd>i{flex:none;width:20px;height:20px;border-radius:10px;border:1px solid var(--ctl-line);background:var(--ctl);position:relative}
+.rd.on>i{background:var(--accent);border-color:var(--accent)}
+.rd.on>i::after{content:"";position:absolute;inset:5px;border-radius:5px;background:var(--on-accent)}
+.rd small{display:block;color:var(--t2);font-size:12px;line-height:16px}
+.sg{display:inline-flex;border:1px solid var(--ctl-line);border-radius:4px;background:var(--ctl);padding:2px;gap:2px}
+.sg button{font:inherit;color:var(--t1);border:0;background:transparent;min-height:26px;padding:2px 10px;border-radius:3px;cursor:pointer;white-space:nowrap}
+.sg button:hover{background:var(--hover)}
+.sg button.on{background:var(--accent);color:var(--on-accent);font-weight:600}
+.sg button[disabled]{color:var(--t3);cursor:default;background:transparent}
+.kc{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:26px;padding:0 8px;border:1px solid var(--ctl-line);border-bottom-width:2px;border-radius:4px;background:var(--card);font-size:12px;font-weight:600;white-space:nowrap}
+.kc.sm{height:20px;min-width:22px;padding:0 6px}
+.kc.wait{border-style:dashed;border-color:var(--accent);font-weight:400;min-width:136px}
+.kc.bad{border-color:var(--fail);text-decoration:line-through;text-decoration-color:var(--fail)}
+.tag{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border:1px solid var(--ctl-line);border-radius:4px;font-size:12px;background:var(--ctl);white-space:nowrap}
+.soon{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px dashed var(--ctl-line);border-radius:4px;font-size:12px;line-height:16px;color:var(--t2);white-space:nowrap;font-weight:400}
+.lnk{color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer;background:none;border:0;font:inherit;padding:0;border-radius:2px}
+/* モードの印：大（キーとモードのページだけ）と小 */
+.mode{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px 0 8px;border-radius:12px;background:var(--pill);border:1px solid var(--chip-line);font-size:12px;font-weight:600;line-height:16px;white-space:nowrap;flex:none;min-width:92px}
+.mchip{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:18px;padding:0 6px;border-radius:9px;background:var(--pill);border:1px solid var(--chip-line);flex:none;vertical-align:-4px}
+.mode svg,.mchip svg{width:12px;height:12px;flex:none}
+[data-mode="text"]{color:var(--m-text)} [data-mode="cmd"]{color:var(--m-cmd)} [data-mode="sh"]{color:var(--m-sh)}
+.bang{display:inline-flex;align-items:flex-end;gap:1px;font:400 12px/12px var(--mono);height:12px}
+.bang i{display:block;width:6px;height:1px;margin-bottom:1px;background:currentColor}
+
+.mlabel{display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
+/* 状態の印 */
+.mk{display:inline-block;width:16px;height:16px;flex:none;vertical-align:-3px}
+.mk.lg{width:36px;height:36px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mk .spin{transform-origin:12px 12px;animation:spin 1.6s linear infinite}
+@media (prefers-reduced-motion:reduce){.mk .spin{animation:none}.tg i::after{transition:none}}
+/* 知らせの帯 */
+.ib{display:flex;gap:12px;align-items:flex-start;padding:12px 12px 12px 14px;border-radius:4px;border:1px solid var(--ctl-line);background:var(--card);margin-bottom:8px}
+.ib.warn{background:var(--warn-bg);border-color:var(--warn-line)}
+.ib.fail{background:var(--fail-bg);border-color:var(--fail)}
+.ib>div{flex:1;min-width:0}
+.ib b{font-weight:600;display:block}
+.ib .act{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+.ib.join{margin:0;border-radius:0 0 4px 4px;border-width:1px 0 0}
+/* 進み・入り・音量 */
+.pg{height:4px;border-radius:2px;background:var(--ctl-line);position:relative;overflow:hidden}
+.pg>i{position:absolute;inset:0 auto 0 0;background:var(--t1);border-radius:2px}
+.pgbox{border:0;height:6px;border-radius:3px;outline:1px solid var(--ctl-line);background:var(--ctl)}
+.meter{display:flex;gap:3px;align-items:center;height:20px}
+.meter i{width:4px;height:8px;border-radius:2px;border:1px solid var(--ctl-line)}
+.meter i.on{background:var(--t1);border-color:var(--t1);height:16px}
+.sl{position:relative;width:120px;height:20px;display:inline-block}
+.sl::before{content:"";position:absolute;left:0;right:0;top:8px;height:4px;border-radius:2px;background:var(--ctl-line)}
+.sl::after{content:"";position:absolute;left:0;width:60%;top:8px;height:4px;border-radius:2px;background:var(--accent)}
+.sl i{position:absolute;left:calc(60% - 9px);top:1px;width:18px;height:18px;border-radius:9px;background:var(--ctl);border:5px solid var(--accent);z-index:1}
+
+
+
+
+/* ===== 窓 ===== */
+.stage{background:var(--desk);border-radius:8px;padding:32px;display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start;overflow:auto}
+.win{width:722px;flex:none;border-radius:8px;border:1px solid var(--ctl-line);box-shadow:var(--shadow-win);overflow:hidden;background:var(--bg);position:relative}
+.tbar{height:32px;display:flex;align-items:center;font-size:12px;line-height:16px;background:var(--bg)}
+.tbar .ttl{display:flex;gap:10px;align-items:center;padding-left:12px;flex:1}
+.tbar .cap{width:46px;height:32px;display:flex;align-items:center;justify-content:center}
+.tbar .cap svg{stroke-width:1}
+.wbody{height:600px;display:flex;flex-direction:column;border-top:1px solid var(--divider)}
+.sline{flex:none;min-height:40px;display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;padding:6px 20px;border-bottom:1px solid var(--divider);border-left:1px solid var(--divider);background:var(--card)}
+.win[data-page="home"] .sline{display:none}
+.rcol{display:flex;flex-direction:column;min-width:0;min-height:0}
+.sline b{font-weight:600}
+.sline .dot{color:var(--t2)}
+.sline .sp{flex:1}
+.wmain{flex:1;min-height:0;display:grid;grid-template-columns:184px 1fr}
+.nav{display:flex;flex-direction:column;padding:6px 4px 8px;min-height:0}
+.nav button{font:inherit;color:var(--t1);height:36px;margin:1px 0;padding:0 8px 0 14px;border:0;background:transparent;border-radius:4px;display:flex;gap:12px;align-items:center;text-align:left;cursor:pointer;position:relative;width:100%}
+.nav button:hover{background:var(--hover)}
+.nav button.on{background:var(--sel);font-weight:600}
+.nav button.on::before{content:"";position:absolute;left:0;top:10px;width:3px;height:16px;border-radius:2px;background:var(--accent)}
+.nav button:focus-visible{outline-offset:-2px}
+.nav button span{flex:1}
+.nav .gap{flex:1}
+.nav .nb{display:none}
+.main{flex:1;overflow:auto;padding:8px 24px 24px 20px;min-width:0;min-height:0;scrollbar-width:thin}
+.page{display:none}
+.page.on{display:block}
+.page>h1{font:600 28px/36px var(--font-d);margin:4px 0 16px}
+.page>h3{font:600 14px/20px var(--font);margin:20px 0 6px}
+.page>h3:first-of-type{margin-top:0}
+.page>h3 small{font-weight:400;color:var(--t2);font-size:12px;margin-left:8px}
+.page>.note{margin:6px 2px}
+.grp{background:var(--card);border:1px solid var(--card-line);border-radius:4px;margin-bottom:4px}
+.row{display:flex;gap:12px;align-items:center;min-height:48px;padding:8px 14px}
+.row+.row,.grp>details+.row,.row+details,.grp>details+details,.row+.keep,.keep+.row{border-top:1px solid var(--divider)}
+.rt{flex:1;min-width:0}
+.rt>b{font-weight:400;display:block}
+.rt>span{display:block;color:var(--t2);font-size:12px;line-height:16px}
+.rc{display:flex;gap:8px;align-items:center;flex:none;max-width:62%;flex-wrap:wrap;justify-content:flex-end;text-align:right}
+.row.link{cursor:pointer}
+.row.link:hover{background:var(--hover)}
+.row.off .rt>b{color:var(--t3)}
+.row.keying{outline:2px solid var(--accent);outline-offset:-2px;border-radius:4px}
+details.exp>summary{list-style:none;display:flex;gap:12px;align-items:center;min-height:48px;padding:8px 14px;cursor:pointer}
+details.exp>summary::-webkit-details-marker{display:none}
+details.exp>summary>svg.chev{margin-left:auto;transition:transform .12s}
+details.exp[open]>summary>svg.chev{transform:rotate(180deg)}
+details.exp>summary:hover{background:var(--hover)}
+details.exp>summary:focus-visible{outline-offset:-2px}
+details.exp>.row{border-top:1px solid var(--divider);padding-left:28px}
+.hero{display:flex;gap:16px;align-items:flex-start;padding:8px 0 0}
+.hero h1{font:600 28px/36px var(--font-d)}
+.hero p{color:var(--t2);margin-top:4px}
+.hero .mk.lg{width:40px;height:40px;margin-top:-2px}
+.heroact{margin:12px 0 0 56px}
+.hero .txt{flex:1;min-width:0}
+.keep{padding:6px 14px 8px}
+.keep ul{list-style:none;margin:0;padding:0}
+.keep li{display:flex;gap:10px;align-items:flex-start;padding:4px 0}
+.keep li>svg{margin-top:2px}
+.keep small{display:block;color:var(--t2);font-size:12px;line-height:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--divider)}
+.two>div{padding:12px 14px}
+.two>div+div{border-left:1px solid var(--divider)}
+.two ul{list-style:none;margin:6px 0 0;padding:0}
+.two li{display:flex;gap:8px;padding:2px 0}
+.hrow{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:10px 14px}
+.hrow+.hrow{border-top:1px solid var(--divider)}
+.hrow time{font-size:12px;color:var(--t2);line-height:20px}
+.hrow p{margin:6px 0 0;overflow-wrap:anywhere}
+.hrow .meta{display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;font-size:12px;line-height:16px}
+.hrow .acts{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.hrow.sel{background:var(--sel);box-shadow:inset 3px 0 0 var(--accent)}
+.mrow{padding:12px 14px}
+.mrow+.mrow{border-top:1px solid var(--divider)}
+.mrow .top{display:flex;gap:10px;align-items:center}
+.mrow .top b{font-weight:600;flex:1;min-width:0}
+.mrow .info{margin:4px 0 0 30px;font-size:12px;line-height:16px;color:var(--t2);display:flex;gap:4px 14px;flex-wrap:wrap}
+.mrow .dl{margin:8px 0 0 30px}
+.sx{display:none}
+.win[data-state="nomodel"] .sx-nomodel,.win[data-state="dlsmall"] .sx-dlsmall,.win[data-state="dlnone"] .sx-dlnone,
+.win[data-state="nomic"] .sx-nomic,.win[data-state="micdenied"] .sx-micdenied,.win[data-state="llmfail"] .sx-llmfail,.win[data-state="csvbad"] .sx-csvbad{display:flex}
+.win[data-state="nomodel"] .nb-model,.win[data-state="dlsmall"] .nb-model,.win[data-state="dlnone"] .nb-model,
+.win[data-state="nomic"] .nb-mic,.win[data-state="micdenied"] .nb-mic,.win[data-state="llmfail"] .nb-llm,.win[data-state="csvbad"] .nb-rules{display:inline-block}
+/* メニュー・ダイアログ */
+.menu{width:264px;background:var(--fly);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:var(--shadow-fly);padding:4px}
+.menu .mi{min-height:32px;display:flex;gap:12px;align-items:center;padding:4px 10px;border-radius:4px}
+.menu .mi.hov{background:var(--sel)}
+.menu .mi.dis{color:var(--t3)}
+.menu .mi span{flex:1}
+.menu .mi small{font-size:12px;color:var(--t2)}
+.menu hr{border:0;border-top:1px solid var(--divider);margin:4px -4px}
+.menu .st{padding:8px 10px;font-size:12px;line-height:16px;display:flex;gap:8px;align-items:flex-start}
+.dlg{width:400px;background:var(--fly);border:1px solid var(--ctl-line);border-radius:8px;box-shadow:var(--shadow-fly);overflow:hidden}
+.dlg .b{padding:24px}
+.dlg h4{font:600 20px/28px var(--font-d);margin:0 0 12px}
+.dlg .f{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:16px 24px;background:var(--bg);border-top:1px solid var(--divider)}
+.dlg .f .btn{justify-content:center}
+.scrim{position:absolute;inset:32px 0 0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:5}
+.scrim.on{display:flex}
+/* タスクバーの見本 */
+.taskbar{display:inline-flex;gap:14px;align-items:center;height:48px;padding:0 14px;border-radius:4px}
+.taskbar.l{background:#E9EEF4;color:#1B1B1B}
+.taskbar.d{background:#1C1F26;color:#FFFFFF}
+.taskbar small{font-size:12px}
+.taskbar svg{display:block}
+.taskbar.x15{height:60px;gap:18px;padding:0 18px}
+.taskbar.x15 small{font-size:15px}
+.sizes{display:inline-flex;gap:16px;align-items:flex-end;padding:12px 16px;border-radius:4px}
+.sizes.l{background:#E9EEF4;color:#1B1B1B}.sizes.d{background:#1C1F26;color:#FFFFFF}
+.try.off{border-style:dashed;color:var(--t3);display:flex;align-items:center;justify-content:center}
+.trayset{display:grid;grid-template-columns:auto auto auto;gap:8px 16px;align-items:center;justify-content:start;font-size:12px;color:var(--t2)}
+.zoom{display:inline-flex;gap:16px;padding:12px 16px;border-radius:4px}
+.zoom.l{background:#E9EEF4;color:#1B1B1B} .zoom.d{background:#1C1F26;color:#FFFFFF}
+/* 初回の案内 */
+.ob{height:600px;display:flex;flex-direction:column;padding:8px 40px 24px;border-top:1px solid var(--divider)}
+.steps{display:flex;gap:4px;margin:8px 0 24px;font-size:12px;line-height:16px;list-style:none;padding:0}
+.steps li{flex:1;padding-top:8px;border-top:2px solid var(--ctl-line);color:var(--t2);display:flex;gap:6px;align-items:center;white-space:nowrap}
+.steps li.now{border-top:4px solid var(--accent);padding-top:6px;color:var(--t1);font-weight:600}
+.steps li.done{border-top-color:var(--t1);color:var(--t1)}
+.ob h1{font:600 28px/36px var(--font-d);margin-bottom:8px}
+.ob .sub{color:var(--t2);margin-bottom:20px;max-width:580px}
+.ob h3{font:600 14px/20px var(--font);margin:20px 0 6px}
+.ob .foot{margin-top:auto;display:flex;gap:12px;align-items:center}
+.ob .foot .bgd{flex:1;min-width:0;font-size:12px;line-height:16px;color:var(--t2)}
+.ob .foot .bgd>div:first-child{display:flex;gap:8px;align-items:center;margin-bottom:6px;color:var(--t1)}
+.ob .foot .btn{min-width:88px;justify-content:center}
+.try{border:1px solid var(--ctl-line);border-bottom-width:2px;border-radius:4px;background:var(--ctl);padding:12px 14px;min-height:92px}
+.caret{display:inline-block;width:1px;height:18px;background:var(--t1);vertical-align:-3px;margin-left:1px}
+.pic{position:relative;width:268px;height:132px;border:1px solid var(--ctl-line);border-radius:8px;background:var(--desk);overflow:hidden;flex:none}
+.pic .tb{position:absolute;left:0;right:0;bottom:0;height:36px;background:var(--card);border-top:1px solid var(--card-line);display:flex;gap:12px;align-items:center;justify-content:flex-end;padding:0 12px;font-size:12px}
+.pic .fl{position:absolute;right:118px;bottom:46px;padding:10px;border-radius:8px;background:var(--fly);border:1px solid var(--ctl-line);display:grid;grid-template-columns:repeat(3,16px);gap:10px}
+.pic .ph{width:16px;height:16px;border-radius:3px;border:1px solid var(--ctl-line)}
+.pic .slot{width:20px;height:20px;border-radius:3px;border:1px dashed var(--t1)}
+.logo-tiles{display:flex;gap:24px;align-items:flex-end;flex-wrap:wrap}
+.logo-tiles figure{margin:0;text-align:center;font-size:12px;color:var(--t2)}
+.logo-tiles figcaption{margin-top:6px}
+.onbg{display:inline-flex;gap:16px;align-items:center;padding:12px 16px;border-radius:4px}
+.wordmark{display:inline-flex;gap:12px;align-items:center;font:600 28px/36px var(--font-d);letter-spacing:-.2px;color:var(--t1)}
+
+/* ===== 適用ログ ===== */
+.hrow .head{cursor:pointer;border-radius:2px}
+.hrow[data-row]:not(.sel):hover{background:var(--hover)}
+.hrow .head:focus-visible{outline-offset:2px}
+.hrow .log{display:none;margin-top:10px}
+.hrow.open .log{display:block}
+.hrow.open .sum{display:none}
+.hrow .sum{margin-top:6px;font-size:12px;line-height:16px;color:var(--t2)}
+.hrow .acts{align-items:center;margin-top:0;gap:4px 12px}
+.hrow .acts .sp{flex:1}
+.legend{display:inline-flex;gap:12px;font-size:12px;line-height:16px;color:var(--t2)}
+mark.ch{background:none;color:inherit;border-bottom:2px solid var(--t2);padding-bottom:1px}
+mark.ch.llm{border-bottom:2px dotted var(--accent)}
+mark.gone{background:none;color:var(--t3);text-decoration:line-through}
+.log h4{font:600 12px/16px var(--font);color:var(--t2);margin:14px 0 4px}
+.lg{border-top:1px solid var(--divider);border-bottom:1px solid var(--divider)}
+.lr{display:grid;grid-template-columns:112px 1fr;gap:10px;padding:8px 2px;font-size:12px;line-height:16px}
+.lr+.lr{border-top:1px solid var(--divider)}
+.lk{color:var(--t2)}
+.lv{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pr{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:20px}
+.pr>span:first-child{min-width:0;overflow-wrap:anywhere}
+.pr small{display:block;color:var(--t2);font-size:12px;line-height:16px;margin-top:2px}
+.pr.dim{color:var(--t2)}
+.pr .btn{min-height:28px;flex:none}
+.pr .lnk{flex:none;font-size:12px}
+.pr .off{color:var(--t3)}
+.pr .off small{color:var(--t3)}
+.pr .mk{width:14px;height:14px;vertical-align:-2px}
+.log .tm{margin-top:6px;font-size:12px;line-height:16px;color:var(--t2)}
+.log .none{font-size:12px;line-height:16px;color:var(--t2)}
+.hints{margin-top:8px;font-size:12px;line-height:16px}
+.hints[hidden]{display:none}
+.hints b{font-weight:600;margin-right:8px}
+.hints p+p{margin-top:4px;color:var(--t2)}
+.panel .hrow{grid-template-columns:36px 1fr}
+.panel>.lg{background:var(--card);border:1px solid var(--card-line);border-radius:4px;padding:0 10px}
+.win[data-page="history"] .wbody{height:900px}
+.doc .cols{grid-template-columns:repeat(auto-fit,minmax(500px,1fr))}
+.legend{display:none;margin:4px 0 8px}
+.hrow.open .legend{display:flex}
+.lg,.lr+.lr{border-color:color-mix(in srgb,var(--t1) 14%,transparent)}
+</style>
+</head>
+<body data-theme="light">
+<div class="bar">
+  <b>SpeakBreezy 適用ログ（モック）</b>
+  <span class="seg">テーマ
+    <button class="btn" data-set-theme="light">ライト</button>
+    <button class="btn" data-set-theme="dark">ダーク</button>
+  </span>
+  <span class="note">文・語・行の番号・時間・回数は見本の値です。</span>
+</div>
+
+<div class="doc">
+  <h1>適用ログ</h1>
+  <ul class="lead">
+    <li>履歴の1件を開くと、その回の流れが出ます。出すのは置換ルール（どの層の何行目か）、LLM 補正（送ったか、どの語を直したか）、ヒント語、貼り方の4つで、毎回この順に出し、何もなかった欄は「なし」と書きます。</li>
+    <li>その回に記録したもの（自動で覚えたもの、直らなかった語）は、別の見出しに出します。自動で覚えたものは、ここから外せます。外した組は、二度と覚えません。状態の文は設定の一覧と同じで、開いたときの今の状態を出します。</li>
+    <li>開くと「貼った文／聞き取った文」を切り替えられます。変わったところに線が付き、置換ルールは実線、LLM 補正は点線です。どのルールで変わったかは、下の欄で分かります。</li>
+    <li>聞き取った文（置換と補正の前の文）も、履歴に残すようにします。記録は履歴と一緒に残り、履歴と一緒に消えます（残す期間・件数・消す）。音声は残しません。</li>
+  </ul>
+
+  <section>
+    <h2>1. 履歴の一覧と、開いた1件</h2>
+    <p class="note">行の上の段（時刻と結果）を押すと開き、もう一度押すと閉じます。文は選んでコピーできます。「貼った文／聞き取った文」と「外す」は押せます。</p>
+    <div class="stage">
+      <div class="win" data-page="history">
+        <div class="tbar"><span class="ttl">SpeakBreezy</span><span class="cap"><i data-i="min"></i></span><span class="cap"><i data-i="max"></i></span><span class="cap"><i data-i="x"></i></span></div>
+        <div class="wbody">
+          <div class="wmain">
+            <nav class="nav" aria-label="設定のページ">
+              <button data-page="home"><i data-i="home"></i><span>ホーム</span></button>
+              <button class="on" data-page="history"><i data-i="history"></i><span>履歴</span></button>
+              <button><i data-i="keyboard"></i><span>キーとモード</span></button>
+              <button><i data-i="mic"></i><span>マイクと音</span></button>
+              <button><i data-i="globe"></i><span>言語とモデル</span></button>
+              <button><i data-i="swap"></i><span>置換ルール</span></button>
+              <button><i data-i="send"></i><span>LLM 補正</span></button>
+              <button><i data-i="paste"></i><span>貼り方</span></button>
+              <div class="gap"></div>
+              <button><i data-i="gear"></i><span>アプリ</span></button>
+            </nav>
+            <div class="rcol">
+              <div class="main">
+                <div class="page on">
+                  <h1>履歴</h1>
+                  <div style="display:flex;gap:8px;margin-bottom:12px"><input class="inp" style="flex:1" placeholder="履歴を探す" aria-label="履歴を探す"></div>
+                  <h3>今日</h3>
+                  <div class="grp">
+
+                    <div class="hrow sel open" data-row><time>14:32</time><div>
+                      <div class="head" role="button" tabindex="0" aria-expanded="true"><div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="ok"></i> 貼った</span><span>Windows Terminal</span></div></div>
+                      <p class="said" data-view="pasted"><mark class="ch">Claude Code</mark>で package.json の<mark class="ch">scripts</mark>を見て、<mark class="ch llm">useAuth</mark>のテストを足してください</p>
+                      <p class="said" data-view="heard" hidden><mark class="gone">えー、</mark><mark class="ch">クロードコード</mark>でpackage.jsonの<mark class="ch">スクリプツ</mark>を見て、<mark class="ch llm">ユーズオース</mark>のテストを足してください</p>
+                      <div class="sum">置換 2 件　LLM 1 語　記録 1 組</div>
+                      <div class="legend"><span><mark class="ch">　　</mark> 置換ルール</span><span><mark class="ch llm">　　</mark> LLM 補正</span></div>
+                      <div class="log">
+                        <div class="acts"><div class="sg" role="group" aria-label="出す文"><button class="on" data-show="pasted">貼った文</button><button data-show="heard">聞き取った文</button></div><span class="sp"></span><button class="btn icon" aria-label="出している文をコピー" title="出している文をコピー"><i data-i="copy"></i></button><button class="btn icon" aria-label="★を付ける"><i data-i="star"></i></button><button class="btn icon" aria-label="消す"><i data-i="trash"></i></button></div>
+                        <h4>この回の流れ</h4>
+                        <div class="lg">
+                          <div class="lr"><div class="lk">置換ルール</div><div class="lv">
+                            <div class="pr"><span>クロードコード → Claude Code<small>標準・AI ツール</small></span><button class="lnk">標準の一覧</button></div>
+                            <div class="pr"><span>スクリプツ → scripts<small>標準・開発の基本</small></span><button class="lnk">標準の一覧</button></div>
+                            <div class="pr dim"><span>フィラー「えー」を消した</span></div>
+                          </div></div>
+                          <div class="lr"><div class="lk">LLM 補正</div><div class="lv">
+                            <div class="pr"><span>送った（怪しい語：ユーズオース）</span></div>
+                            <div class="pr"><span>ユーズオース → useAuth<small>貼った文に入れた</small></span></div>
+                          </div></div>
+                          <div class="lr"><div class="lk">ヒント語</div><div class="lv">
+                            <div class="pr"><span>6 語をすべて渡した。文に出たのは package.json</span><button class="lnk" data-hints>渡した語</button></div>
+                          </div></div>
+                          <div class="lr"><div class="lk">貼り方</div><div class="lv">
+                            <div class="pr"><span>Windows Terminal に貼った。文に改行はなかった</span></div>
+                          </div></div>
+                        </div>
+                        <p class="tm">止めてから貼るまで 2.3 秒（文字起こし 0.7 秒、LLM 1.4 秒、そのほか 0.2 秒）</p>
+                        <h4>この回で記録したもの</h4>
+                        <div class="lg">
+                          <div class="lr"><div class="lk">自動で覚えたもの</div><div class="lv">
+                            <div class="pr" data-learn><span>ユーズオース → useAuth<small>2 回・置換ルールの候補</small></span><button class="btn" data-remove>外す</button></div>
+                          </div></div>
+                          <div class="lr"><div class="lk">直らなかった語</div><div class="lv"><div class="pr dim"><span>なし</span></div></div></div>
+                        </div>
+                      </div>
+                    </div></div>
+
+                    <div class="hrow" data-row><time>14:20</time><div>
+                      <div class="head" role="button" tabindex="0" aria-expanded="false"><div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="copied"></i> 貼り先がずれたので、コピーだけした</span><span>VS Code → Edge</span></div></div>
+                      <p>このテストが落ちる理由を調べて、直す前に原因を教えてください</p>
+                      <div class="sum">効いたものなし</div>
+                    </div></div>
+
+                    <div class="hrow" data-row><time>13:58</time><div>
+                      <div class="head" role="button" tabindex="0" aria-expanded="false"><div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="warn"></i> 補正なしで貼った（LLM が時間切れ）</span><span>VS Code</span></div></div>
+                      <p>settings.rs の paste_method を読んで、Shift+Insert のときの分岐を説明してください</p>
+                      <div class="sum">置換 1 件</div>
+                    </div></div>
+
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. ほかの回の開いた形</h2>
+    <p class="note">一覧の中で開いたときの形です。上の段の結果と同じことは、下の欄で繰り返さず、そこにない理由だけを書きます。</p>
+    <div class="cols">
+
+      <div class="panel"><h3 style="margin-top:0">LLM に送らなかった回（貼り先がずれた）</h3>
+        <div class="grp"><div class="hrow sel open"><time>14:20</time><div>
+          <div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="copied"></i> 貼り先がずれたので、コピーだけした</span><span>VS Code → Edge</span></div>
+          <p>このテストが落ちる理由を調べて、直す前に原因を教えてください</p>
+          <div class="log">
+            <h4>この回の流れ</h4>
+            <div class="lg">
+              <div class="lr"><div class="lk">置換ルール</div><div class="lv"><div class="pr dim"><span>なし</span></div></div></div>
+              <div class="lr"><div class="lk">LLM 補正</div><div class="lv"><div class="pr"><span>送らなかった（怪しい語が残らなかった）</span></div></div></div>
+              <div class="lr"><div class="lk">ヒント語</div><div class="lv"><div class="pr"><span>6 語をすべて渡した。文に出た語はなし</span><button class="lnk">渡した語</button></div></div></div>
+              <div class="lr"><div class="lk">貼り方</div><div class="lv"><div class="pr"><span>録音を始めたときは VS Code、貼る前は Edge が前にあった</span></div></div></div>
+            </div>
+            <p class="tm">止めてからコピーするまで 0.8 秒（文字起こし 0.7 秒、そのほか 0.1 秒）</p>
+            <h4>この回で記録したもの</h4>
+            <p class="none">なし（LLM に送らなかった回からは、覚えず、直らなかった語も数えません）</p>
+          </div>
+        </div></div></div>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">LLM が時間切れの回</h3>
+        <div class="grp"><div class="hrow sel open"><time>13:58</time><div>
+          <div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="warn"></i> 補正なしで貼った（LLM が時間切れ）</span><span>VS Code</span></div>
+          <p>settings.rs の paste_method を読んで、Shift+Insert のときの分岐を説明してください</p>
+          <div class="log">
+            <h4>この回の流れ</h4>
+            <div class="lg">
+              <div class="lr"><div class="lk">置換ルール</div><div class="lv"><div class="pr"><span>ペーストメソッド → paste_method<small>自分用・replacements.csv の 12 行目</small></span><button class="lnk">フォルダーを開く</button></div></div></div>
+              <div class="lr"><div class="lk">LLM 補正</div><div class="lv"><div class="pr"><span>送った（怪しい語：シフトインサート）が、5 秒で答えがなかった</span></div></div></div>
+              <div class="lr"><div class="lk">ヒント語</div><div class="lv"><div class="pr"><span>6 語をすべて渡した。文に出た語はなし</span><button class="lnk">渡した語</button></div></div></div>
+              <div class="lr"><div class="lk">貼り方</div><div class="lv"><div class="pr"><span>VS Code に貼った。文に改行はなかった</span></div></div></div>
+            </div>
+            <h4>この回で記録したもの</h4>
+            <p class="none">なし（LLM の答えがなかった回からは、覚えず、直らなかった語も数えません）</p>
+          </div>
+        </div></div></div>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">LLM が直しきれなかった回（貼らなかった組あり）</h3>
+        <div class="grp"><div class="hrow sel open"><time>11:07</time><div>
+          <div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="ok"></i> 貼った</span><span>Windows Terminal</span></div>
+          <p>ヘッダーティーエスエックスの<mark class="ch llm">useEffect</mark>を直してください</p>
+          <div class="log">
+            <h4>この回の流れ</h4>
+            <div class="lg">
+              <div class="lr"><div class="lk">置換ルール</div><div class="lv"><div class="pr dim"><span>なし</span></div></div></div>
+              <div class="lr"><div class="lk">LLM 補正</div><div class="lv">
+                <div class="pr"><span>送った（怪しい語：ヘッダーティーエスエックス、ユースエフェクト）</span></div>
+                <div class="pr"><span>ユースエフェクト → useEffect<small>貼った文に入れた</small></span></div>
+                <div class="pr"><span>直してください → 修正してください<small>用語の直しではないので、入れなかった</small></span></div>
+              </div></div>
+              <div class="lr"><div class="lk">ヒント語</div><div class="lv"><div class="pr"><span>6 語をすべて渡した。文に出た語はなし</span><button class="lnk">渡した語</button></div></div></div>
+              <div class="lr"><div class="lk">貼り方</div><div class="lv"><div class="pr"><span>Windows Terminal に貼った。文に改行はなかった</span></div></div></div>
+            </div>
+            <h4>この回で記録したもの</h4>
+            <div class="lg">
+              <div class="lr"><div class="lk">自動で覚えたもの</div><div class="lv"><div class="pr"><span>ユースエフェクト → useEffect<small>1 回・もう一度直ると候補</small></span><button class="btn">外す</button></div></div></div>
+              <div class="lr"><div class="lk">直らなかった語</div><div class="lv"><div class="pr"><span>ヘッダーティーエスエックス<small>3 回</small></span><button class="btn">直す…</button></div></div></div>
+            </div>
+          </div>
+        </div></div></div>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">ふつうの文で、自分用のルールが誤爆した回</h3>
+        <div class="grp"><div class="hrow sel open"><time>10:42</time><div>
+          <div class="meta"><span class="mchip" data-mode="text"></span><span><i data-mk="ok"></i> 貼った</span><span>Slack</span></div>
+          <p><mark class="ch">user</mark>に確認してから進めます</p>
+          <div class="log">
+            <h4>この回の流れ</h4>
+            <div class="lg">
+              <div class="lr"><div class="lk">置換ルール</div><div class="lv"><div class="pr"><span>ユーザー → user<small>自分用・replacements.csv の 4 行目</small></span><button class="lnk">フォルダーを開く</button></div></div></div>
+              <div class="lr"><div class="lk">LLM 補正</div><div class="lv"><div class="pr"><span>送らなかった（怪しい語が残らなかった）</span></div></div></div>
+              <div class="lr"><div class="lk">ヒント語</div><div class="lv"><div class="pr"><span>6 語をすべて渡した。文に出た語はなし</span><button class="lnk">渡した語</button></div></div></div>
+              <div class="lr"><div class="lk">貼り方</div><div class="lv"><div class="pr"><span>Slack に貼った。文に改行はなかった</span></div></div></div>
+            </div>
+          </div>
+        </div></div></div>
+        <p class="note" style="margin-top:8px">標準のルールなら「標準の一覧」で、その行を切れます。自動で覚えたルールなら「外す」が出ます（有効にしたあと）。</p>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">ヒント語が入りきらなかった回と、「渡した語」</h3>
+        <div class="grp"><div class="hrow sel open"><time>10:15</time><div>
+          <div class="log" style="margin-top:0">
+            <div class="lg">
+              <div class="lr"><div class="lk">ヒント語</div><div class="lv">
+                <div class="pr"><span>44 語のうち 41 語を渡した。文に出たのは useSettings</span></div>
+                <div class="pr"><span><i data-mk="warn"></i> 上限に入りきらなかった 3 語：Zustand、tauri-specta、rusqlite</span></div>
+              </div></div>
+            </div>
+            <div class="hints">
+              <p><b>渡した語（41）</b>手で入れたヒント語・設定の「語彙」</p>
+              <p>useSettings、TypeScript、Tauri、paste_method、settings.rs、…</p>
+            </div>
+          </div>
+        </div></div></div>
+        <p class="note" style="margin-top:8px">「渡した語」を押すと、その下に語を出します。自動で選ぶヒント語を入れたら、手で入れた語と分けて出します。</p>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">記録したものの、ほかの状態</h3>
+        <div class="grp"><div class="hrow sel open"><time></time><div>
+          <div class="log" style="margin-top:0">
+            <div class="lg">
+              <div class="lr"><div class="lk">自動で覚えたもの</div><div class="lv">
+                <div class="pr"><span class="off">ユーズオース → useAuth<small>外しました。この組は、もう覚えません</small></span></div>
+                <div class="pr"><span>テストを → test を<small>2 回・ふつうの外来語なので候補にしない</small></span><button class="btn">外す</button></div>
+                <div class="pr"><span class="off">リアクト → React<small>外してあります（ほかの回か、設定の一覧で外した）</small></span></div>
+                <div class="pr"><span class="off">ビルド → build<small>前に外した組なので、覚えませんでした</small></span></div>
+                <div class="pr"><span class="off">ユーズステート → useState<small>古くなったので、記録から消えました</small></span></div>
+                <div class="pr"><span class="off">ルーター → router<small>記録のファイルが読めないので、覚えませんでした</small></span><button class="lnk">一覧を見る</button></div>
+                <div class="pr"><span>ユースメモ → useMemo<small>外しています…</small></span><button class="btn" disabled>外す</button></div>
+              </div></div>
+            </div>
+          </div>
+        </div></div></div>
+        <p class="note" style="margin-top:8px">外せなかったときは、設定のほかの一覧と同じく、失敗の帯（外せませんでした）を出します。</p>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">LLM 補正のほかの結果（欄の文）</h3>
+        <div class="lg">
+          <div class="lr"><div class="lk">オフ</div><div class="lv"><div class="pr"><span>送らなかった（LLM 補正がオフ）</span></div></div></div>
+          <div class="lr"><div class="lk">キーがない</div><div class="lv"><div class="pr"><span>送らなかった（API キーが入っていない）</span></div></div></div>
+          <div class="lr"><div class="lk">つながらない</div><div class="lv"><div class="pr"><span>送れなかった（つながらなかった）</span></div></div></div>
+          <div class="lr"><div class="lk">キーが違う</div><div class="lv"><div class="pr"><span>送ったが、キーが受け付けられなかった</span></div></div></div>
+          <div class="lr"><div class="lk">読めない答え</div><div class="lv"><div class="pr"><span>送ったが、答えの形が読めなかった</span></div></div></div>
+          <div class="lr"><div class="lk">長すぎる答え</div><div class="lv"><div class="pr"><span>送ったが、答えが元の文より長すぎた</span></div></div></div>
+        </div>
+        <p class="note" style="margin-top:8px">どれも補正なしの文を貼ります。上の段には、今の履歴と同じく「補正なしで貼った（…）」と出します。</p>
+      </div>
+
+      <div class="panel"><h3 style="margin-top:0">記録のない回（この機能より前の履歴）</h3>
+        <div class="grp"><div class="hrow sel open"><time>12/9</time><div>
+          <div class="meta"><span class="mchip" data-mode="text"></span></div>
+          <p>main から settings-rebuild にブランチを切って、差分を見せてください</p>
+          <div class="log"><p class="none">この回の流れは残っていません。適用ログは、この機能を入れたあとの入力にだけ残ります。</p></div>
+        </div></div></div>
+      </div>
+
+    </div>
+  </section>
+
+  <section>
+    <h2>3. 決めたこと・まだのこと</h2>
+    <table class="t">
+      <tr><th>項目</th><th>出すもの</th><th>理由・注意</th></tr>
+      <tr><td>欄の並び</td><td>置換ルール・LLM 補正・ヒント語・貼り方の4つを毎回出し、なければ「なし」</td><td>「出していない」と「なかった」を見分けるため</td></tr>
+      <tr><td>置換ルール</td><td>当たった行の「聞き間違い → 直した語」と、層。自分用はファイルと行の番号と「フォルダーを開く」、標準はジャンルと「標準の一覧」</td><td>誤爆したとき、直す先に行けるように。自分用の CSV は手で直すため（行の番号は、そのときのファイルの行）</td></tr>
+      <tr><td>フィラー</td><td>消した語</td><td>聞き取った文と貼った文の差を説明するため。置換ルールの欄に薄く出す</td></tr>
+      <tr><td>LLM 補正</td><td>送ったか（理由）、怪しい語、貼った組、返したが貼らなかった組とその理由、失敗の種類</td><td>キーや送った文の全体は出さない</td></tr>
+      <tr><td>ヒント語</td><td>渡した語の数、そのうち文に出た語、上限に入りきらなかった語。「渡した語」で語を出す</td><td>ヒント語が「効いた」かは確かめられないので、文に出たかだけを言う</td></tr>
+      <tr><td>貼り方</td><td>貼り先、ずれてコピーだけしたとき（何が前にあったか）、改行を空白にしたとき（何か所）</td><td>コマンドモードはまだないので、モードは今はテキストだけ</td></tr>
+      <tr><td>記録したもの</td><td>自動で覚えたもの（今の状態の文と「外す」）、直らなかった語（今の回数と「直す…」）</td><td>状態の文は設定の一覧と同じ。「外す」は一覧と同じく、確かめずにすぐ外す。「直す…」は「直らなかった語」と同じ入力を開く</td></tr>
+      <tr><td>時間</td><td>止めてから貼るまでと、その内訳（文字起こし・LLM・そのほか）</td><td>どこで待ったかを見るため。1行の文で出す</td></tr>
+      <tr><td>閉じた行</td><td>置換・LLM・記録の数を、この順で、0 のものは出さずに1行で。どれもなければ「効いたものなし」</td><td>どの回で何かが効いたかを、一覧で拾えるように</td></tr>
+      <tr><td>残すもの</td><td>聞き取った文を履歴に足す。そのほかは語の組・層と行の番号・送ったかと理由・時間</td><td>履歴と同じ期間・件数で消える。音声は残さない</td></tr>
+      <tr><td>出さないもの</td><td>音声の再生・ファイルの場所</td><td>音声は標準で残さないため（残す設定のときは、今の履歴の再生がそのまま出る）</td></tr>
+    </table>
+  </section>
+</div>
+
+<script>
+(function(){
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+/* ===== アイコン（SVG、16 の升目、線 1.3） ===== */
+const P=d=>'<path d="'+d+'"/>';
+const IC={
+  home:P('M2.5 7.5 8 2.5l5.5 5v6H10v-4H6v4H2.5z'),
+  history:'<circle cx="8" cy="8" r="5.75"/>'+P('M8 4.8V8l2.3 1.4'),
+  clock:'<circle cx="8" cy="8" r="5.75"/>'+P('M8 4.8V8l2.3 1.4'),
+  keyboard:'<rect x="1.5" y="4" width="13" height="8" rx="1.5"/>'+P('M4 6.6h.01M6.7 6.6h.01M9.3 6.6h.01M12 6.6h.01M4 9.4h.01M12 9.4h.01M6.4 9.4h3.2'),
+  mic:'<rect x="6" y="1.5" width="4" height="7.5" rx="2"/>'+P('M3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5M5.5 14.5h5'),
+  globe:'<circle cx="8" cy="8" r="5.75"/>'+P('M2.3 8h11.4M8 2.3c-2.3 2-2.3 9.4 0 11.4M8 2.3c2.3 2 2.3 9.4 0 11.4'),
+  swap:P('M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13'),
+  send:P('M2 4.5h6.5M2 8h4M2 11.5h6.5M9.5 10.5l4.2-4.2M10.2 6h3.8v3.8'),
+  paste:'<rect x="3" y="3" width="10" height="11" rx="1.5"/>'+P('M6 3V1.8h4V3M5.5 7.5h5M5.5 10.5h3'),
+  gear:'<circle cx="8" cy="8" r="2.2"/>'+P('M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4'),
+  'chev-r':P('M6 3.5 10.5 8 6 12.5'), 'chev-d':P('M3.5 6 8 10.5 12.5 6'), 'chev-u':P('M3.5 10 8 5.5l4.5 4.5'),
+  copy:'<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>'+P('M10.5 3.5v-1h-8v8h1'),
+  star:P('M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4 4.3 13.5l.8-4.2L2 6.4l4.2-.5z'),
+  'star-f':'<path fill="currentColor" d="M8 2l1.8 3.9 4.2.5-3.1 2.9.8 4.2L8 11.4 4.3 13.5l.8-4.2L2 6.4l4.2-.5z"/>',
+  play:P('M5 3.5v9l7.5-4.5z'),
+  redo:P('M13 3v3.5H9.5M13 6.5a5.5 5.5 0 1 0 .4 3'),
+  trash:P('M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9M6.8 7v4M9.2 7v4'),
+  download:P('M8 2.5v8M4.8 7.5 8 10.7l3.2-3.2M3 13.5h10'),
+  open:P('M9 2.5h4.5V7M13.5 2.5l-6 6M11.5 9.5v4h-9v-9h4'),
+  x:P('M4 4l8 8M12 4l-8 8'),
+  folder:P('M1.5 4.5v8h13V6h-6L7 4.5z'),
+  person:'<circle cx="8" cy="5.5" r="2.5"/>'+P('M3 13.5c.5-3 2.5-4 5-4s4.5 1 5 4'),
+  box:P('M2.5 5 8 2.5 13.5 5v6L8 13.5 2.5 11zM2.5 5 8 7.5 13.5 5M8 7.5v6'),
+  info:'<circle cx="8" cy="8" r="5.75"/>'+P('M8 7.4V11M8 5.1h.01'),
+  volume:P('M2.5 6.5v3H5l3 2.5V4L5 6.5zM10.5 6a3 3 0 0 1 0 4M12.3 4.3a5.5 5.5 0 0 1 0 7.4'),
+  mute:P('M2.5 6.5v3H5l3 2.5V4L5 6.5zM10.6 6.2l3.6 3.6M14.2 6.2l-3.6 3.6'),
+  speaker:'<rect x="4" y="1.5" width="8" height="13" rx="1.5"/><circle cx="8" cy="10" r="2"/>'+P('M8 4.6h.01'),
+  eye:P('M1.5 8c2-3.5 4-4.5 6.5-4.5s4.5 1 6.5 4.5c-2 3.5-4 4.5-6.5 4.5S3.5 11.5 1.5 8z')+'<circle cx="8" cy="8" r="2"/>',
+  wrench:P('M10.5 2.5a3 3 0 0 0-3 4l-5 5 2 2 5-5a3 3 0 0 0 4-3l-2 1.5L10 5.5z'),
+  power:P('M8 2v6M4.6 4.2a5 5 0 1 0 6.8 0'),
+  timer:'<circle cx="8" cy="9" r="5"/>'+P('M8 6.3V9M6.5 1.8h3'),
+  terminal:'<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/>'+P('M4.5 6 7 8l-2.5 2M8.5 10.5h3'),
+  key:'<circle cx="5" cy="10.5" r="2.75"/>'+P('M7 8.5l6-6M11 4.5l1.8 1.8M9.5 6l1.2 1.2'),
+  space:P('M2.5 8.5v3h11v-3'),
+  sun:'<circle cx="8" cy="8" r="2.8"/>'+P('M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1'),
+  taskbar:'<rect x="1.5" y="3" width="13" height="10" rx="1.5"/>'+P('M1.5 10.2h13'),
+  file:P('M4 1.5h5l3 3v10H4zM9 1.5v3h3'),
+  list:P('M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01'),
+  level:P('M2.5 6.5v3M5.25 4.5v7M8 2.5v11M10.75 5v6M13.5 7v2'),
+  glyph:P('M3 3.5h10M8 3.5v10M4 13.5h8M4.5 7.5h7'),
+  erase:P('M6 13.5 2.5 10 9 3.5l4.5 4.5-5.5 5.5zM6 6.5l4.5 4.5M8 13.5h5.5'),
+  book:P('M3 2.5h8.5a1.5 1.5 0 0 1 1.5 1.5v9.5H4.5A1.5 1.5 0 0 1 3 12zM3 12a1.5 1.5 0 0 1 1.5-1.5H13M6 5.5h4'),
+  min:P('M4 8h8'), max:'<rect x="4.5" y="4.5" width="7" height="7"/>'
+};
+function ic(n,s){return '<svg class="ic'+(s?' s'+s:'')+'" viewBox="0 0 16 16" aria-hidden="true">'+(IC[n]||'')+'</svg>';}
+function paintIc(root){$$('i[data-i]',root).forEach(e=>{e.outerHTML=ic(e.dataset.i,e.dataset.s);});}
+
+/* ===== モードの印 ===== */
+const MODES={
+  text:{n:'テキスト',g:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6.5c1.3-3.2 2.7-3.2 4 0s2.7 3.2 4 0c.6-1.4 1.2-2 2-2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>'},
+  cmd:{n:'コマンド',g:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 2.5 5 6 1.5 9.5M6.5 10h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>'},
+  sh:{n:'シェル',g:'<span class="bang" aria-hidden="true">!<i></i></span>'}
+};
+function paintModes(root){
+  $$('.mode[data-mode]',root).forEach(e=>{const m=MODES[e.dataset.mode];e.innerHTML=m.g+m.n;});
+  $$('.mchip[data-mode]',root).forEach(e=>{const m=MODES[e.dataset.mode];e.innerHTML=m.g;e.setAttribute('role','img');e.setAttribute('aria-label',m.n+'モード');});
+}
+
+/* ===== 状態の印（形で見分ける） ===== */
+const MK={
+  ok:'<circle cx="12" cy="12" r="10" fill="var(--t1)"/><path d="m7.2 12.4 3.2 3.2 6.4-6.8" fill="none" stroke="var(--bg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  busy:'<circle cx="12" cy="12" r="9" fill="none" stroke="var(--ctl-line)" stroke-width="3"/><path class="spin" d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="var(--t1)" stroke-width="3" stroke-linecap="round"/>',
+  warn:'<path d="M12 2.5 22.5 21h-21z" fill="var(--warn)" stroke="var(--warn-edge)" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9v5.5" stroke="#1B1B1B" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.3" fill="#1B1B1B"/>',
+  fail:'<path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9z" fill="var(--fail)"/><path d="m8.2 8.2 7.6 7.6m0-7.6-7.6 7.6" stroke="var(--on-fail)" stroke-width="2.2" stroke-linecap="round"/>',
+  lock:'<rect x="4.5" y="10.5" width="15" height="11" rx="2" fill="var(--t1)"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="var(--t1)" stroke-width="2.2"/>',
+  no:'<circle cx="12" cy="12" r="9" fill="none" stroke="var(--t1)" stroke-width="2.2"/><path d="m5.8 5.8 12.4 12.4" stroke="var(--t1)" stroke-width="2.2"/>',
+  copied:'<rect x="8" y="8" width="12" height="13" rx="2" fill="none" stroke="var(--t1)" stroke-width="2.2"/><path d="M15.5 4.5h-9a2 2 0 0 0-2 2v10" fill="none" stroke="var(--t1)" stroke-width="2.2" stroke-linecap="round"/>'
+};
+MK.hold='<circle cx="12" cy="12" r="9" fill="none" stroke="var(--t2)" stroke-width="2.2"/><path d="M9.5 8.5v7M14.5 8.5v7" stroke="var(--t2)" stroke-width="2.2" stroke-linecap="round"/>';
+MK.yes='<path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="var(--t1)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>';
+const LABEL={hold:'止まっている',yes:'送る',ok:'使える',busy:'進行中',warn:'警告',fail:'失敗',lock:'変えられない',no:'送らない',copied:'コピーした'};
+function mk(k,lg,cls){return '<svg class="mk'+(lg?' lg':'')+(cls?' '+cls:'')+'" viewBox="0 0 24 24" role="img" aria-label="'+LABEL[k]+'">'+MK[k]+'</svg>';}
+function paintMk(root){$$('i[data-mk]',root).forEach(e=>{const id=e.id;e.outerHTML=mk(e.dataset.mk,false,e.className).replace('<svg','<svg'+(id?' id="'+id+'"':''));});}
+
+
+/* ===== 適用ログの動き ===== */
+paintIc(document);paintModes(document);paintMk(document);
+$$('[data-set-theme]').forEach(b=>b.onclick=()=>document.body.dataset.theme=b.dataset.setTheme);
+$$('[data-row]').forEach(r=>{
+  const head=$('.head',r);
+  const toggle=()=>{const open=!r.classList.contains('open');
+    $$('[data-row]').forEach(x=>{x.classList.remove('open','sel');$('.head',x).setAttribute('aria-expanded','false');});
+    if(open){r.classList.add('open','sel');head.setAttribute('aria-expanded','true');}};
+  head.addEventListener('click',toggle);
+  head.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+});
+$$('[data-show]').forEach(b=>b.onclick=()=>{const row=b.closest('.hrow');
+  $$('[data-show]',row).forEach(x=>x.classList.toggle('on',x===b));
+  $$('.said',row).forEach(p=>p.hidden=p.dataset.view!==b.dataset.show);});
+$$('[data-remove]').forEach(b=>b.onclick=()=>{const pr=b.closest('.pr');
+  pr.innerHTML='<span class="off">ユーズオース → useAuth<small>外しました。この組は、もう覚えません</small></span>';});
+$$('[data-hints]').forEach(b=>{const row=b.closest('.lr');
+  const box=document.createElement('div');box.className='hints';box.hidden=true;
+  box.innerHTML='<p><b>渡した語（6）</b>手で入れたヒント語・設定の「語彙」</p><p>package.json、useSettings、Tauri、paste_method、settings.rs、Zustand</p>';
+  $('.lv',row).appendChild(box);
+  b.setAttribute('aria-expanded','false');
+  b.onclick=()=>{box.hidden=!box.hidden;b.setAttribute('aria-expanded',String(!box.hidden));};});
+
+})();
+</script>
+</body>
+</html>

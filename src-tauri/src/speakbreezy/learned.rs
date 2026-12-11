@@ -547,7 +547,15 @@ pub struct LearnedEntry {
 #[serde(rename_all = "camelCase")]
 pub struct LearnedList {
     pub entries: Vec<LearnedEntry>,
+    /// The pairs the user removed, for the apply log.
+    pub removed: Vec<RemovedPair>,
     pub skipped: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Type)]
+pub struct RemovedPair {
+    pub from: String,
+    pub to: String,
 }
 
 fn list_at(
@@ -568,8 +576,14 @@ fn list_at(
         })
         .collect();
     entries.sort_by(|a, b| b.last.cmp(&a.last));
+    let mut removed: Vec<RemovedPair> = removed
+        .into_iter()
+        .map(|(from, to)| RemovedPair { from, to })
+        .collect();
+    removed.sort();
     Ok(LearnedList {
         entries,
+        removed,
         skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
     })
 }
@@ -974,6 +988,7 @@ mod tests {
         Correction {
             text: text.into(),
             pairs: pairs.to_vec(),
+            rejected: Vec::new(),
         }
     }
 
@@ -1051,7 +1066,15 @@ mod tests {
             Status::Candidate
         );
         remove_at(&files, "ユーズオース", "useAuth", day(1)).unwrap();
-        assert!(list_at(&files, &[], day(1)).unwrap().entries.is_empty());
+        let list = list_at(&files, &[], day(1)).unwrap();
+        assert!(list.entries.is_empty());
+        assert_eq!(
+            list.removed,
+            [RemovedPair {
+                from: "ユーズオース".into(),
+                to: "useAuth".into()
+            }]
+        );
         for n in 2..5 {
             record_at(&files, &[], SAID, &c, day(n)).unwrap();
         }

@@ -2,6 +2,7 @@
 //! focus moved (or can't be told), the text goes to the clipboard instead and
 //! the user is told (docs/speakbreezy/AGENTS.md, "守ること").
 
+use std::cell::RefCell;
 use std::sync::{Mutex, PoisonError};
 
 use log::info;
@@ -88,16 +89,67 @@ pub fn paste_to_target(
     app: AppHandle,
     started: Option<WindowId>,
 ) -> Result<PasteOutcome, String> {
+    REPORT.with(|r| r.borrow_mut().take());
     clipboard::paste(text, app, |settings, text| {
-        plan(
+        let now = foreground_window();
+        let breaks = line_breaks(&text);
+        let planned = plan(
             GUARDED,
             settings.paste_method,
             text,
             started,
-            foreground_window(),
+            now,
             target::process_name,
-        )
+        );
+        let report = match &planned {
+            PastePlan::CopyInstead(_) => PasteReport::CopiedInstead {
+                started: started.and_then(target::process_name),
+                now: now.and_then(target::process_name),
+            },
+            PastePlan::Paste { text, .. } => PasteReport::Pasted {
+                process: now.and_then(target::process_name),
+                joined: breaks.saturating_sub(line_breaks(text)),
+            },
+        };
+        REPORT.with(|r| *r.borrow_mut() = Some(report));
+        planned
     })
+}
+
+/// Where the last paste on this thread went, for the apply log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PasteReport {
+    /// Pasted into `process`; `joined` line breaks became spaces.
+    Pasted {
+        process: Option<String>,
+        joined: usize,
+    },
+    /// The focus moved from `started` to `now`, so it was copied instead.
+    CopiedInstead {
+        started: Option<String>,
+        now: Option<String>,
+    },
+}
+
+thread_local! {
+    static REPORT: RefCell<Option<PasteReport>> = const { RefCell::new(None) };
+}
+
+/// What [`paste_to_target`] last did on this thread, once.
+pub fn take_paste_report() -> Option<PasteReport> {
+    REPORT.with(|r| r.borrow_mut().take())
+}
+
+fn line_breaks(text: &str) -> usize {
+    text.replace("\r\n", "\n")
+        .chars()
+        .filter(|c| {
+            matches!(
+                c,
+                '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            )
+        })
+        .count()
 }
 
 /// Only Windows can tell which window has focus here; elsewhere Handy pastes

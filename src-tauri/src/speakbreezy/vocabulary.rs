@@ -299,6 +299,14 @@ pub fn manual_hints_past_cap(app: &AppHandle, custom_words: &[String]) -> usize 
     past_cap(&manual_hints(&merged, user), WHISPER_TOKEN_CAP).len()
 }
 
+/// The hint words a transcription gets, and those past Whisper's room by the
+/// estimate, for the apply log.
+pub fn hint_report(app: &AppHandle, custom_words: &[String]) -> (Vec<String>, Vec<String>) {
+    let hints = hint_words(app, custom_words);
+    let dropped = past_cap(&hints, WHISPER_TOKEN_CAP).to_vec();
+    (hints, dropped)
+}
+
 /// `settings` with its custom words replaced by the hint words, for one
 /// transcription.
 pub fn with_hint_words(app: &AppHandle, settings: &AppSettings) -> AppSettings {

@@ -25,8 +25,10 @@ pub const TIMEOUT: Duration = Duration::from_secs(3);
 /// What happened to a dictation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Turned off, no key, or nothing to correct.
+    /// Turned off, or nothing to correct.
     Off,
+    /// Turned on, but no API key is set.
+    NoKey,
     /// Nothing suspicious was left: pasted without asking.
     NotSent,
     Corrected(Correction),
@@ -130,6 +132,8 @@ pub async fn send(config: &Config, terms: &Terms, text: &str) -> (String, Outcom
 pub struct Request {
     pub config: Config,
     pub terms: Terms,
+    /// What looked misheard, for the apply log.
+    pub suspects: Vec<String>,
 }
 
 /// The request for a dictation, or why it isn't sent: correction off, no
@@ -139,12 +143,17 @@ pub fn request_for(app: &AppHandle, text: &str) -> Result<Request, Outcome> {
     if !settings.llm_correction {
         return Err(Outcome::Off);
     }
-    let key = api_key(&settings).ok_or(Outcome::Off)?;
+    let key = api_key(&settings).ok_or(Outcome::NoKey)?;
     let terms = terms(app);
     should_send(&terms, text, false)?;
+    let suspects = suspicious::find(text, &terms.known)
+        .into_iter()
+        .map(|s| s.word)
+        .collect();
     Ok(Request {
         config: config(key),
         terms,
+        suspects,
     })
 }
 
@@ -210,10 +219,12 @@ mod tests {
         let c = Correction {
             text: "useAuthを直す".into(),
             pairs: Vec::new(),
+            rejected: Vec::new(),
         };
         assert_eq!(Outcome::Corrected(c.clone()).answered(), Some(&c));
         for outcome in [
             Outcome::Off,
+            Outcome::NoKey,
             Outcome::NotSent,
             Outcome::Failed(Failure::Timeout),
             Outcome::Failed(Failure::Network("offline".into())),
