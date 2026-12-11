@@ -1591,7 +1591,7 @@ export type PasteLog =
  */
 { kind: "copied"; started: string | null; now: string | null } | 
 /**
- * The paste method is "none": left on the clipboard.
+ * The paste method is "none": not pasted.
  */
 { kind: "skipped" } | 
 /**
