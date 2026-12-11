@@ -1505,11 +1505,11 @@
           "blocked": "Not pasted: the window runs as administrator",
           "failed": "Couldn't paste",
           "nothing": "Nothing was left to paste",
-          "pending": "Ended before pasting"
+          "pending": "Stopped before pasting (cancelled, or the app closed)",
+          "skipped": "Only copied: the paste method is set to none",
+          "script": "Handed to your script"
         },
         "unknownApp": "an unknown app",
-        "time": "{{total}} s from stop to paste ({{parts}})",
-        "timeCopied": "{{total}} s from stop to copy ({{parts}})",
         "part": {
           "transcribe": "transcription {{s}} s",
           "llm": "LLM {{s}} s",
@@ -1527,7 +1527,14 @@
         "unfixedMissing": "Not in the list (fixed, or expired)",
         "unfixedUnreadable": "Can't check: the record can't be read",
         "fix": "Fix…",
-        "loading": "Loading…"
+        "loading": "Loading…",
+        "hintsPassedNote": "Words passed (your hint words from Vocabulary, then standard and automatic ones)",
+        "openList": "Show list",
+        "timeTo": {
+          "paste": "{{total}} s from stop to paste ({{parts}})",
+          "copy": "{{total}} s from stop to copy ({{parts}})",
+          "end": "{{total}} s from stop to the end ({{parts}})"
+        }
       }
     }
   }

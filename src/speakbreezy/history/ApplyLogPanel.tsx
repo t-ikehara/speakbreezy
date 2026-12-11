@@ -17,6 +17,7 @@ import {
 } from "@/bindings";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Mark } from "../settings/marks";
 import { Band, TextButton } from "../settings/parts";
 import { describeRegistered, type Said } from "../settings/UnfixedList";
 import {
@@ -261,7 +262,7 @@ const HintsRow: React.FC<{ log: ApplyLog }> = ({ log }) => {
     <LogRow label={t(`${KEY}.rows.hints`)}>
       <Line
         action={
-          <TextButton onClick={() => setShown((s) => !s)}>
+          <TextButton onClick={() => setShown((s) => !s)} expanded={shown}>
             {shown ? t(`${KEY}.hintsHide`) : t(`${KEY}.hintsShow`)}
           </TextButton>
         }
@@ -269,14 +270,18 @@ const HintsRow: React.FC<{ log: ApplyLog }> = ({ log }) => {
         {head}
         {tail}
       </Line>
+      {dropped.length > 0 && (
+        <div className="flex items-start gap-1.5">
+          <span className="mt-0.5">
+            <Mark kind="warn" />
+          </span>
+          <span className="text-sb-caption">
+            {t(`${KEY}.hintsDropped`, { words: join(dropped) })}
+          </span>
+        </div>
+      )}
       {shown && (
-        <Line
-          dim
-          note={
-            dropped.length > 0 &&
-            t(`${KEY}.hintsDropped`, { words: join(dropped) })
-          }
-        >
+        <Line dim note={t(`${KEY}.hintsPassedNote`)}>
           {join(passed)}
         </Line>
       )}
@@ -311,6 +316,13 @@ function pasteLine(
   }
 }
 
+/** What the time runs to: the paste, the copy, or the end. */
+function timeTo(paste: PasteLog): "paste" | "copy" | "end" {
+  if (paste.kind === "pasted") return "paste";
+  if (paste.kind === "copied" || paste.kind === "skipped") return "copy";
+  return "end";
+}
+
 const TimeLine: React.FC<{ log: ApplyLog }> = ({ log }) => {
   const { t } = useTranslation();
   const time = times(log);
@@ -325,7 +337,7 @@ const TimeLine: React.FC<{ log: ApplyLog }> = ({ log }) => {
   const text =
     time.total === null
       ? joined
-      : t(log.paste.kind === "copied" ? `${KEY}.timeCopied` : `${KEY}.time`, {
+      : t(`${KEY}.timeTo.${timeTo(log.paste)}`, {
           total: seconds(time.total),
           parts: joined,
         });
@@ -344,7 +356,11 @@ type Records = {
     | { kind: "failed" };
 };
 
-function useRecords() {
+/**
+ * Reads the record when the log changes (the learned pairs are written
+ * while the text is pasted) and when the window comes back to the front.
+ */
+function useRecords(stamp: string) {
   const [records, setRecords] = useState<Records>({
     learned: { kind: "loading" },
     unfixed: { kind: "loading" },
@@ -367,6 +383,11 @@ function useRecords() {
   }, []);
   useEffect(() => {
     void load();
+  }, [load, stamp]);
+  useEffect(() => {
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [load]);
   return { records, reload: load };
 }
@@ -381,6 +402,7 @@ const LearnedLine: React.FC<{
   onRemove: () => void;
 }> = ({ from, to, learned, removedNow, busy, removing, onRemove }) => {
   const { t } = useTranslation();
+  const goToRules = useContext(GoToRules);
   const pair = t(`${KEY}.pair`, { from, to });
   if (learned.kind !== "ok") {
     return (
@@ -389,6 +411,12 @@ const LearnedLine: React.FC<{
           learned.kind === "loading"
             ? t(`${KEY}.loading`)
             : t(`${KEY}.learnedUnreadable`)
+        }
+        action={
+          learned.kind === "failed" &&
+          goToRules && (
+            <TextButton onClick={goToRules}>{t(`${KEY}.openList`)}</TextButton>
+          )
         }
       >
         {pair}
@@ -559,7 +587,9 @@ const UnfixedLine: React.FC<{
 
 const RecordedRows: React.FC<{ log: ApplyLog }> = ({ log }) => {
   const { t } = useTranslation();
-  const { records, reload } = useRecords();
+  const { records, reload } = useRecords(
+    `${log.paste.kind}:${log.timings.totalMs ?? ""}`,
+  );
   const [removing, setRemoving] = useState<string | null>(null);
   const [removedNow, setRemovedNow] = useState<string[]>([]);
   const [removeFailed, setRemoveFailed] = useState<string | null>(null);
@@ -574,7 +604,7 @@ const RecordedRows: React.FC<{ log: ApplyLog }> = ({ log }) => {
       </p>
     );
   }
-  const applied = llm.result.applied;
+  const learned = log.learned;
 
   const remove = async (from: string, to: string) => {
     const id = `${from}\u0000${to}`;
@@ -605,8 +635,8 @@ const RecordedRows: React.FC<{ log: ApplyLog }> = ({ log }) => {
             <p className="mt-0.5 text-sb-caption">{removeFailed}</p>
           </Band>
         )}
-        {applied.length === 0 && <Line dim>{t(`${KEY}.none`)}</Line>}
-        {applied.map((p) => {
+        {learned.length === 0 && <Line dim>{t(`${KEY}.none`)}</Line>}
+        {learned.map((p) => {
           const id = `${p.from}\u0000${p.to}`;
           return (
             <LearnedLine

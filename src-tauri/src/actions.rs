@@ -959,6 +959,14 @@ impl ShortcutAction for TranscribeAction {
                                         &ah,
                                         &get_settings(&ah).custom_words,
                                     ),
+                                    learned: to_learn
+                                        .as_ref()
+                                        .map(|(sent, c)| {
+                                            crate::speakbreezy::learned::learnable(
+                                                sent, &c.text, &c.pairs,
+                                            )
+                                        })
+                                        .unwrap_or_default(),
                                     unfixed: left_unfixed,
                                     transcribe: transcribe_elapsed,
                                     llm: llm_elapsed,
@@ -968,6 +976,7 @@ impl ShortcutAction for TranscribeAction {
                             // Save to history if WAV was saved, or if it isn't
                             // kept and there is text
                             let mut history_id = None;
+                            let saved_text = transcription.clone();
                             if crate::speakbreezy::recordings::should_save_history(
                                 keep_audio,
                                 wav_saved,
@@ -985,15 +994,23 @@ impl ShortcutAction for TranscribeAction {
                                     Err(err) => error!("Failed to save history entry: {}", err),
                                 }
                             }
-                            // SpeakBreezy: the apply log is written once the
+                            // SpeakBreezy: the apply log, written now as not
+                            // pasted (a cancel stops here) and again once the
                             // paste is done.
+                            if let Some(id) = history_id {
+                                if let Err(e) = hm.set_apply_log(id, &saved_text, &apply_log) {
+                                    warn!("Apply log not written: {e}");
+                                }
+                            }
                             let hm_for_log = Arc::clone(&hm);
-                            let mut finish_log = move |paste| {
+                            let mut finish_log = move |paste, done: Instant| {
                                 let Some(id) = history_id else { return };
                                 apply_log.paste = paste;
                                 apply_log.timings.total_ms =
-                                    u32::try_from(stop_time.elapsed().as_millis()).ok();
-                                if let Err(e) = hm_for_log.set_apply_log(id, &apply_log) {
+                                    u32::try_from((done - stop_time).as_millis()).ok();
+                                if let Err(e) =
+                                    hm_for_log.set_apply_log(id, &saved_text, &apply_log)
+                                {
                                     debug!("Apply log not updated: {e}");
                                 }
                             };
@@ -1025,7 +1042,10 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             if final_text.is_empty() {
-                                finish_log(crate::speakbreezy::apply_log::PasteLog::Nothing);
+                                finish_log(
+                                    crate::speakbreezy::apply_log::PasteLog::Nothing,
+                                    Instant::now(),
+                                );
                                 finish_without_text(&ah, input_silent, sample_count, stop_time);
                             } else {
                                 let ah_clone = ah.clone();
@@ -1061,10 +1081,11 @@ impl ShortcutAction for TranscribeAction {
                                             ah_clone.clone(),
                                             paste_target,
                                         );
-                                        finish_log(crate::speakbreezy::apply_log::paste_log(
+                                        let pasted_at = Instant::now();
+                                        let paste_log = crate::speakbreezy::apply_log::paste_log(
                                             &pasted,
                                             crate::speakbreezy::focus::take_paste_report(),
-                                        ));
+                                        );
                                         let (outcome, notice) = match pasted {
                                             Ok(utils::PasteOutcome::Pasted) => {
                                                 debug!(
@@ -1134,6 +1155,9 @@ impl ShortcutAction for TranscribeAction {
                                             sample_count,
                                             stop_time,
                                         );
+                                        // After the UI is settled: it opens the
+                                        // database.
+                                        finish_log(paste_log, pasted_at);
                                     })
                                     .map(|_| ())
                                     .unwrap_or_else(|e| {

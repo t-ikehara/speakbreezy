@@ -1273,6 +1273,10 @@ heard: string; rules: RuleHit[];
  */
 fillers: string[]; llm: LlmLog; hints: HintLog; 
 /**
+ * The LLM's pairs that go to the learned record (unless removed).
+ */
+learned: LoggedPair[]; 
+/**
  * The suspicious words the LLM left as they were (counted as unfixed).
  */
 unfixed: string[]; paste: PasteLog; timings: Timings }
@@ -1575,7 +1579,7 @@ export type OverlayStyle = "none" | "minimal" | "live"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
 export type PasteLog = 
 /**
- * Not pasted yet, or the app closed before it was.
+ * Not pasted yet: the log is written once the paste is done.
  */
 { kind: "pending" } | 
 /**
@@ -1586,6 +1590,14 @@ export type PasteLog =
  * The focus moved since recording started, so it was copied instead.
  */
 { kind: "copied"; started: string | null; now: string | null } | 
+/**
+ * The paste method is "none": left on the clipboard.
+ */
+{ kind: "skipped" } | 
+/**
+ * Handed to the user's script.
+ */
+{ kind: "script" } | 
 /**
  * The window runs as administrator and drops the keys.
  */

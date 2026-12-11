@@ -27,6 +27,8 @@ pub struct ApplyLog {
     pub fillers: Vec<String>,
     pub llm: LlmLog,
     pub hints: HintLog,
+    /// The LLM's pairs that go to the learned record (unless removed).
+    pub learned: Vec<LoggedPair>,
     /// The suspicious words the LLM left as they were (counted as unfixed).
     pub unfixed: Vec<String>,
     pub paste: PasteLog,
@@ -142,6 +144,10 @@ pub enum PasteLog {
         started: Option<String>,
         now: Option<String>,
     },
+    /// The paste method is "none": left on the clipboard.
+    Skipped,
+    /// Handed to the user's script.
+    Script,
     /// The window runs as administrator and drops the keys.
     Blocked,
     Failed,
@@ -166,6 +172,7 @@ pub struct Steps<'a> {
     pub outcome: &'a Outcome,
     pub suspects: Vec<String>,
     pub hints: (Vec<String>, Vec<String>),
+    pub learned: Vec<(String, String)>,
     pub unfixed: Vec<String>,
     pub transcribe: Duration,
     pub llm: Option<Duration>,
@@ -266,6 +273,11 @@ pub fn build(steps: Steps) -> ApplyLog {
             dropped,
             in_text,
         },
+        learned: steps
+            .learned
+            .into_iter()
+            .map(|(from, to)| LoggedPair { from, to })
+            .collect(),
         unfixed: steps.unfixed,
         paste: PasteLog::Pending,
         timings: Timings {
@@ -284,6 +296,8 @@ pub fn paste_log(result: &Result<PasteOutcome, String>, report: Option<PasteRepo
         (Ok(_), Some(PasteReport::CopiedInstead { started, now })) => {
             PasteLog::Copied { started, now }
         }
+        (Ok(_), Some(PasteReport::NotPasted { script: false })) => PasteLog::Skipped,
+        (Ok(_), Some(PasteReport::NotPasted { script: true })) => PasteLog::Script,
         (Ok(PasteOutcome::CopiedInstead), _) => PasteLog::Copied {
             started: None,
             now: None,
@@ -346,6 +360,7 @@ mod tests {
                 vec!["Package.json".into(), "useAuth".into()],
                 vec!["Zustand".into()],
             ),
+            learned: vec![("ユーズオース".into(), "useAuth".into())],
             unfixed: Vec::new(),
             transcribe: Duration::from_millis(700),
             llm: Some(Duration::from_millis(1400)),
@@ -471,6 +486,16 @@ mod tests {
         assert_eq!(
             paste_log(&Ok(PasteOutcome::Blocked), None),
             PasteLog::Blocked
+        );
+        let script = Some(PasteReport::NotPasted { script: true });
+        assert_eq!(
+            paste_log(&Ok(PasteOutcome::Pasted), script),
+            PasteLog::Script
+        );
+        let none = Some(PasteReport::NotPasted { script: false });
+        assert_eq!(
+            paste_log(&Ok(PasteOutcome::Pasted), none),
+            PasteLog::Skipped
         );
         assert_eq!(paste_log(&Err("no".into()), None), PasteLog::Failed);
     }

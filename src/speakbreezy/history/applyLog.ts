@@ -95,7 +95,8 @@ export function heardMarks(log: ApplyLog): Mark[] {
   ];
 }
 
-/** The closed summary: rules' changes, LLM fixes, and what was recorded. */
+/** The closed summary: rules' changes, LLM fixes, and what was recorded
+ * (the pairs the record takes and the words left uncorrected). */
 export function summary(log: ApplyLog): {
   rules: number;
   llm: number;
@@ -105,7 +106,7 @@ export function summary(log: ApplyLog): {
   return {
     rules: changes(log).length,
     llm: fixed,
-    recorded: fixed + log.unfixed.length,
+    recorded: log.learned.length + log.unfixed.length,
   };
 }
 

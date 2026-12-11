@@ -43,6 +43,7 @@ const log: ApplyLog = {
     },
   },
   hints: { words: [], dropped: [], inText: [] },
+  learned: [{ from: "ユーズオース", to: "useAuth" }],
   unfixed: ["ズスタンド"],
   paste: { kind: "pasted", process: "WindowsTerminal.exe", joined: 0 },
   timings: { transcribeMs: 700, llmMs: 1400, totalMs: 2300 },
@@ -54,9 +55,16 @@ const quiet: ApplyLog = {
   ...log,
   rules: [],
   llm: { kind: "notSent" },
+  learned: [],
   unfixed: [],
 };
 assert.deepEqual(summary(quiet), { rules: 0, llm: 0, recorded: 0 });
+// A pair the record turns away (too long, say) isn't counted as recorded.
+assert.deepEqual(summary({ ...log, learned: [], unfixed: [] }), {
+  rules: 3,
+  llm: 1,
+  recorded: 0,
+});
 
 // The pasted text marks what the rules and the LLM wrote.
 assert.deepEqual(segments("Claude CodeでuseAuthを見て", pastedMarks(log)), [

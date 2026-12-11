@@ -93,21 +93,26 @@ pub fn paste_to_target(
     clipboard::paste(text, app, |settings, text| {
         let now = foreground_window();
         let breaks = line_breaks(&text);
+        // The name plan looks up, kept for the report: nothing more runs
+        // between the focus check and the paste.
+        let looked_up = RefCell::new(None);
         let planned = plan(
             GUARDED,
             settings.paste_method,
             text,
             started,
             now,
-            target::process_name,
+            |window| {
+                let name = target::process_name(window);
+                looked_up.borrow_mut().clone_from(&name);
+                name
+            },
         );
         let report = match &planned {
-            PastePlan::CopyInstead(_) => PasteReport::CopiedInstead {
-                started: started.and_then(target::process_name),
-                now: now.and_then(target::process_name),
-            },
-            PastePlan::Paste { text, .. } => PasteReport::Pasted {
-                process: now.and_then(target::process_name),
+            PastePlan::CopyInstead(_) => Raw::CopiedInstead { started, now },
+            PastePlan::Paste { text, paste_method } => Raw::Pasted {
+                process: looked_up.into_inner(),
+                method: *paste_method,
                 joined: breaks.saturating_sub(line_breaks(text)),
             },
         };
@@ -124,6 +129,9 @@ pub enum PasteReport {
         process: Option<String>,
         joined: usize,
     },
+    /// The paste method doesn't paste (none), or hands the text to the
+    /// user's script.
+    NotPasted { script: bool },
     /// The focus moved from `started` to `now`, so it was copied instead.
     CopiedInstead {
         started: Option<String>,
@@ -131,13 +139,43 @@ pub enum PasteReport {
     },
 }
 
+/// The report as taken during the paste; window names are looked up after.
+enum Raw {
+    Pasted {
+        process: Option<String>,
+        method: PasteMethod,
+        joined: usize,
+    },
+    CopiedInstead {
+        started: Option<WindowId>,
+        now: Option<WindowId>,
+    },
+}
+
 thread_local! {
-    static REPORT: RefCell<Option<PasteReport>> = const { RefCell::new(None) };
+    static REPORT: RefCell<Option<Raw>> = const { RefCell::new(None) };
 }
 
 /// What [`paste_to_target`] last did on this thread, once.
 pub fn take_paste_report() -> Option<PasteReport> {
-    REPORT.with(|r| r.borrow_mut().take())
+    let raw = REPORT.with(|r| r.borrow_mut().take())?;
+    Some(match raw {
+        Raw::Pasted {
+            method: PasteMethod::None,
+            ..
+        } => PasteReport::NotPasted { script: false },
+        Raw::Pasted {
+            method: PasteMethod::ExternalScript,
+            ..
+        } => PasteReport::NotPasted { script: true },
+        Raw::Pasted {
+            process, joined, ..
+        } => PasteReport::Pasted { process, joined },
+        Raw::CopiedInstead { started, now } => PasteReport::CopiedInstead {
+            started: started.and_then(target::process_name),
+            now: now.and_then(target::process_name),
+        },
+    })
 }
 
 fn line_breaks(text: &str) -> usize {
