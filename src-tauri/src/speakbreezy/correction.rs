@@ -73,6 +73,20 @@ pub struct Correction {
     pub text: String,
     /// The term pairs that made `text` from what was said.
     pub pairs: Vec<Pair>,
+    /// The pairs the reply listed that weren't applied, and why.
+    pub rejected: Vec<(Pair, Rejection)>,
+}
+
+/// Why a pair the LLM listed wasn't applied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rejection {
+    /// It changes more than a term: too long, a sentence mark, kana put in,
+    /// or a word lost with the term (U-22).
+    NotATerm,
+    /// Its `to` isn't in the reply's own text.
+    NotInReply,
+    /// No place in the dictation had the neighbours the reply shows.
+    NoPlace,
 }
 
 /// Why the dictation is pasted uncorrected.
@@ -426,17 +440,27 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
     // the reply changed, reported or not, never reaches the paste (U-22).
     // A pair whose `to` isn't in the reply's own text wasn't what it did.
     let replied_squashed = squash(replied);
-    let pairs: Vec<Pair> = reply
-        .pairs
-        .into_iter()
-        .filter(|p| term_pair(p) && replied_squashed.contains(&squash(&p.to)))
-        .collect();
+    let mut rejected = Vec::new();
+    let mut pairs = Vec::new();
+    for pair in reply.pairs {
+        if !term_pair(&pair) {
+            rejected.push((pair, Rejection::NotATerm));
+        } else if !replied_squashed.contains(&squash(&pair.to)) {
+            rejected.push((pair, Rejection::NotInReply));
+        } else {
+            pairs.push(pair);
+        }
+    }
     let (text, used) = apply(original, &pairs, replied);
-    let pairs: Vec<Pair> = pairs
-        .into_iter()
-        .zip(used)
-        .filter_map(|(p, used)| used.then_some(p))
-        .collect();
+    let mut applied = Vec::new();
+    for (pair, used) in pairs.into_iter().zip(used) {
+        if used {
+            applied.push(pair);
+        } else {
+            rejected.push((pair, Rejection::NoPlace));
+        }
+    }
+    let pairs = applied;
     if squash(&text) != replied_squashed {
         info!("LLM correction: the reply changed more than its term pairs; only the pairs were applied");
     }
@@ -444,7 +468,11 @@ pub fn read_reply(body: &str, original: &str) -> Result<Correction, Failure> {
     if added_unsafe_char(&text, original) {
         return Err(Failure::Malformed("added a control character"));
     }
-    Ok(Correction { text, pairs })
+    Ok(Correction {
+        text,
+        pairs,
+        rejected,
+    })
 }
 
 static CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
@@ -652,9 +680,15 @@ pub(crate) mod tests {
             "text": "useAuthのテストを直す",
             "pairs": [pair, { "from": "テスト、直す", "to": "テストを直す", "context_free": false }]
         }));
+        let correction = read_reply(&body, original).unwrap();
+        assert_eq!(correction.text, "useAuthのテスト、直す");
+        // The apply log shows it and why it was left out.
         assert_eq!(
-            read_reply(&body, original).unwrap().text,
-            "useAuthのテスト、直す"
+            correction.rejected,
+            [(
+                super::tests::pair("テスト、直す", "テストを直す"),
+                Rejection::NotATerm
+            )]
         );
         // A short dictation answered rather than corrected.
         let body = message(&json!({
@@ -845,6 +879,7 @@ pub(crate) mod tests {
         let correction = read_reply(&body, "ユーズオースを直す").unwrap();
         assert_eq!(correction.text, "ユーズオースを直す");
         assert!(correction.pairs.is_empty());
+        assert_eq!(correction.rejected[0].1, Rejection::NotInReply);
     }
 
     #[test]

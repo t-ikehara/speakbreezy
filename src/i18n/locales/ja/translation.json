@@ -1422,6 +1422,120 @@
       "genreLabel": "{{name}} を使う",
       "loadFailedTitle": "標準のルールと語を読めませんでした",
       "saveFailedTitle": "切り替えられませんでした"
+    },
+    "history": {
+      "log": {
+        "open": "この回の流れ",
+        "summary": {
+          "rules": "置換 {{count}} 件",
+          "llm": "LLM {{count}} 語",
+          "recorded": "記録 {{count}} 件",
+          "none": "効いたものなし",
+          "separator": "　"
+        },
+        "noLog": "この回の流れは残っていません。この機能を入れる前の入力と、文字起こしし直した入力には残りません。",
+        "views": "出す文",
+        "pasted": "貼った文",
+        "heard": "聞き取った文",
+        "legend": {
+          "rule": "置換ルール",
+          "llm": "LLM 補正",
+          "gone": "消した語",
+          "goneSample": "えー"
+        },
+        "flow": "この回の流れ",
+        "recorded": "この回で記録したもの",
+        "rows": {
+          "rules": "置換ルール",
+          "llm": "LLM 補正",
+          "hints": "ヒント語",
+          "paste": "貼り方",
+          "learned": "自動で覚えたもの",
+          "unfixed": "直らなかった語"
+        },
+        "none": "なし",
+        "pair": "{{from}} → {{to}}",
+        "places": "（{{count}} か所）",
+        "layerUser": "自分用・{{file}} の {{line}} 行目",
+        "layerStandard": "標準・{{genre}}",
+        "layerOther": "{{file}} の {{line}} 行目",
+        "openFolder": "フォルダーを開く",
+        "standardList": "標準の一覧",
+        "quoted": "「{{word}}」",
+        "fillers": "フィラー{{words}}を消した",
+        "llm": {
+          "off": "送らなかった（LLM 補正がオフ）",
+          "noKey": "送らなかった（API キーが入っていない）",
+          "postProcess": "送らなかった（後処理のキーで処理した）",
+          "notSent": "送らなかった（怪しい語が残らなかった）"
+        },
+        "llmSent": "送った（怪しい語：{{words}}）",
+        "llmSentNoSuspects": "送った",
+        "nothingFixed": "直した語はなかった",
+        "applied": "貼った文に入れた",
+        "rejected": {
+          "notATerm": "用語の直しではないので、入れなかった",
+          "notInReply": "答えの文になかったので、入れなかった",
+          "noPlace": "文に当てはまる場所がなかったので、入れなかった"
+        },
+        "failed": {
+          "timeout": "送った（怪しい語：{{words}}）が、時間内に答えがなかった",
+          "network": "送れなかった（つながらなかった）",
+          "request": "送れなかった（送る内容を作れなかった）",
+          "status": "送ったが、エラーが返った（{{status}}）",
+          "key": "送ったが、キーが受け付けられなかった",
+          "refused": "送ったが、断られた",
+          "truncated": "送ったが、答えが途中で切れた",
+          "malformed": "送ったが、答えの形が読めなかった"
+        },
+        "hintsNone": "なし（ヒント語がない）",
+        "hintsAll": "{{count}} 語をすべて渡した。",
+        "hintsSome": "{{count}} 語のうち {{passed}} 語を渡した。",
+        "hintsInText": "文に出たのは {{words}}",
+        "hintsNotInText": "文に出た語はなし",
+        "hintsShow": "渡した語",
+        "hintsHide": "閉じる",
+        "hintsDropped": "上限に入りきらなかったとみられる語：{{words}}",
+        "paste": {
+          "pasted": "{{app}} に貼った",
+          "pastedSomewhere": "貼った",
+          "joined": "。改行 {{count}} か所を空白にした",
+          "copied": "録音を始めたときは {{started}}、貼る前は {{now}} が前にあったので、コピーだけした",
+          "copiedMoved": "貼り先がずれたので、コピーだけした",
+          "blocked": "管理者として動いているウィンドウなので、貼れなかった",
+          "failed": "貼れなかった",
+          "nothing": "貼る文が残らなかった",
+          "pending": "貼る前に止まった（取り消したか、アプリを閉じたか、貼っている途中）",
+          "skipped": "貼り方の設定が「貼り付けない」なので、貼らなかった",
+          "script": "設定したスクリプトに渡した"
+        },
+        "unknownApp": "不明なアプリ",
+        "part": {
+          "transcribe": "文字起こし {{s}} 秒",
+          "llm": "LLM {{s}} 秒",
+          "other": "そのほか {{s}} 秒"
+        },
+        "listSeparator": "、",
+        "recordedNotSent": "なし（LLM に送らなかった回からは、覚えず、直らなかった語も数えません）",
+        "recordedNoAnswer": "なし（LLM の答えがなかった回からは、覚えず、直らなかった語も数えません）",
+        "seen": "{{count}} 回・{{status}}",
+        "learnedRemoved": "外してあります。この組は、もう覚えません",
+        "learnedRemovedNow": "外しました。この組は、もう覚えません",
+        "learnedMissing": "記録にありません（古くなって消えたか、覚えない組）",
+        "learnedUnreadable": "記録のファイルが読めないので、確かめられません",
+        "unfixedCount": "{{count}} 回",
+        "unfixedMissing": "一覧にありません（直したか、古くなって消えた）",
+        "unfixedUnreadable": "記録のファイルが読めないので、確かめられません",
+        "fix": "直す…",
+        "loading": "読み込んでいます…",
+        "hintsPassedNote": "渡した語（手で入れたヒント語・設定の「語彙」と、標準・自動で選んだ語）",
+        "openList": "一覧を見る",
+        "timeTo": {
+          "paste": "止めてから貼るまで {{total}} 秒（{{parts}}）",
+          "copy": "止めてからコピーするまで {{total}} 秒（{{parts}}）",
+          "end": "止めてから終わるまで {{total}} 秒（{{parts}}）"
+        }
+      }
     }
   }
 }

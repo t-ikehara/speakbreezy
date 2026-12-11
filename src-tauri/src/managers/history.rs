@@ -11,6 +11,7 @@ use tauri::AppHandle;
 use tauri_specta::Event;
 
 use crate::language_detection::{LanguageDecision, LanguageSource};
+use crate::speakbreezy::apply_log::{self, ApplyLog};
 
 /// Database migrations for transcription history.
 /// Each migration is applied in order. The library tracks which migrations
@@ -37,12 +38,27 @@ static MIGRATIONS: &[M] = &[
 
 /// Nullable columns added outside [`MIGRATIONS`]; see
 /// [`HistoryManager::apply_migrations`].
-const ADDED_COLUMNS: &[&str] = &["source_name", "language", "language_source"];
+const ADDED_COLUMNS: &[&str] = &[
+    "source_name",
+    "language",
+    "language_source",
+    "speakbreezy_apply_log",
+];
+
+/// A transcription done again; the apply log was the earlier one's.
+const UPDATE_TRANSCRIPTION: &str = "UPDATE transcription_history
+    SET transcription_text = ?1,
+        post_processed_text = ?2,
+        post_process_prompt = ?3,
+        language = ?4,
+        language_source = ?5,
+        speakbreezy_apply_log = NULL
+    WHERE id = ?6";
 
 /// Every column a [`HistoryEntry`] is read from.
 const ENTRY_COLUMNS: &str = "id, file_name, timestamp, saved, title, transcription_text, \
     post_processed_text, post_process_prompt, post_process_requested, source_name, language, \
-    language_source";
+    language_source, speakbreezy_apply_log";
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
 pub struct PaginatedHistory {
@@ -81,6 +97,9 @@ pub struct HistoryEntry {
     pub language: Option<String>,
     /// How that language was chosen; `None` before it was recorded.
     pub language_source: Option<LanguageSource>,
+    /// SpeakBreezy: what each step of the dictation did; `None` for a file,
+    /// an entry from before the log, or one transcribed again.
+    pub apply_log: Option<ApplyLog>,
 }
 
 pub struct HistoryManager {
@@ -272,6 +291,10 @@ impl HistoryManager {
                 .get::<_, Option<String>>("language_source")?
                 .as_deref()
                 .and_then(LanguageSource::parse),
+            apply_log: row
+                .get::<_, Option<String>>("speakbreezy_apply_log")?
+                .as_deref()
+                .and_then(apply_log::from_json),
         })
     }
 
@@ -304,6 +327,7 @@ impl HistoryManager {
             source_name: None,
             language,
             language_source,
+            apply_log: None,
         })?;
 
         self.cleanup_old_entries()?;
@@ -328,6 +352,7 @@ impl HistoryManager {
             source_name: Some(source_name),
             language: None,
             language_source: None,
+            apply_log: None,
         })
     }
 
@@ -348,8 +373,9 @@ impl HistoryManager {
                 post_process_requested,
                 source_name,
                 language,
-                language_source
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                language_source,
+                speakbreezy_apply_log
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 &entry.file_name,
                 entry.timestamp,
@@ -362,6 +388,7 @@ impl HistoryManager {
                 &entry.source_name,
                 &entry.language,
                 entry.language_source.map(LanguageSource::as_str),
+                entry.apply_log.as_ref().and_then(apply_log::to_json),
             ],
         )?;
         entry.id = conn.last_insert_rowid();
@@ -392,13 +419,7 @@ impl HistoryManager {
         let (language, language_source) = split_language(language);
         let conn = self.get_connection()?;
         let updated = conn.execute(
-            "UPDATE transcription_history
-             SET transcription_text = ?1,
-                 post_processed_text = ?2,
-                 post_process_prompt = ?3,
-                 language = ?4,
-                 language_source = ?5
-             WHERE id = ?6",
+            UPDATE_TRANSCRIPTION,
             params![
                 transcription_text,
                 post_processed_text,
@@ -430,6 +451,41 @@ impl HistoryManager {
         }
 
         Ok(entry)
+    }
+
+    /// SpeakBreezy: writes an entry's apply log, if the entry still holds
+    /// `text` (it may have been deleted or transcribed again meanwhile). A
+    /// `rewrite` needs the earlier log still there: transcribing again
+    /// clears it, even when the text comes out the same.
+    pub fn set_apply_log(&self, id: i64, text: &str, log: &ApplyLog, rewrite: bool) -> Result<()> {
+        let entry = Self::set_apply_log_with_conn(&self.get_connection()?, id, text, log, rewrite)?;
+        if let Err(e) = (HistoryUpdatePayload::Updated { entry }).emit(&self.app_handle) {
+            error!("Failed to emit history-updated event: {}", e);
+        }
+        Ok(())
+    }
+
+    fn set_apply_log_with_conn(
+        conn: &Connection,
+        id: i64,
+        text: &str,
+        log: &ApplyLog,
+        rewrite: bool,
+    ) -> Result<HistoryEntry> {
+        let updated = conn.execute(
+            "UPDATE transcription_history SET speakbreezy_apply_log = ?1
+             WHERE id = ?2 AND transcription_text = ?3
+               AND (?4 = 0 OR speakbreezy_apply_log IS NOT NULL)",
+            params![apply_log::to_json(log), id, text, rewrite],
+        )?;
+        if updated == 0 {
+            return Err(anyhow!("History entry {} is gone or changed", id));
+        }
+        Ok(conn.query_row(
+            &format!("SELECT {ENTRY_COLUMNS} FROM transcription_history WHERE id = ?1"),
+            params![id],
+            Self::map_history_entry,
+        )?)
     }
 
     pub fn cleanup_old_entries(&self) -> Result<()> {
@@ -750,7 +806,8 @@ mod tests {
                 post_process_requested BOOLEAN NOT NULL DEFAULT 0,
                 source_name TEXT,
                 language TEXT,
-                language_source TEXT
+                language_source TEXT,
+                speakbreezy_apply_log TEXT
             );",
         )
         .expect("create transcription_history table");
@@ -840,6 +897,98 @@ mod tests {
         assert_eq!(entry.language.as_deref(), Some("de"));
         assert_eq!(entry.language_source, Some(LanguageSource::Detected));
         assert_eq!(latest("from_the_future").language_source, None);
+    }
+
+    #[test]
+    fn reads_the_apply_log_and_leaves_out_one_it_cannot_read() {
+        let conn = setup_conn();
+        let latest = |log: Option<String>| {
+            conn.execute(
+                "INSERT INTO transcription_history (file_name, timestamp, title, transcription_text, speakbreezy_apply_log)
+                 VALUES ('', (SELECT COUNT(*) FROM transcription_history), 'a', 'x', ?1)",
+                [log],
+            )
+            .expect("insert entry");
+            HistoryManager::get_latest_entry_with_conn(&conn)
+                .unwrap()
+                .unwrap()
+        };
+        let log = ApplyLog {
+            version: 1,
+            heard: "ユーズオース".into(),
+            ..ApplyLog::default()
+        };
+        assert_eq!(latest(apply_log::to_json(&log)).apply_log, Some(log));
+        assert_eq!(latest(Some("{".into())).apply_log, None);
+        assert_eq!(latest(None).apply_log, None);
+    }
+
+    #[test]
+    fn the_apply_log_goes_only_to_its_entry_and_not_after_it_changed() {
+        let conn = setup_conn();
+        insert_entry(&conn, 100, "first", None);
+        insert_entry(&conn, 200, "second", None);
+        let log = ApplyLog {
+            version: 1,
+            heard: "せかんど".into(),
+            ..ApplyLog::default()
+        };
+        let entry =
+            HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, false).unwrap();
+        assert_eq!(entry.apply_log, Some(log.clone()));
+        // Rewritten once the paste is done, while the first log is there.
+        let pasted = ApplyLog {
+            paste: apply_log::PasteLog::Nothing,
+            ..log.clone()
+        };
+        let entry =
+            HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &pasted, true).unwrap();
+        assert_eq!(entry.apply_log, Some(pasted));
+        let logs: Vec<Option<String>> = conn
+            .prepare("SELECT speakbreezy_apply_log FROM transcription_history ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert!(logs[0].is_none() && logs[1].is_some());
+
+        // Transcribed again: the log was the earlier transcription's.
+        conn.execute(
+            UPDATE_TRANSCRIPTION,
+            params![
+                "again",
+                Option::<String>::None,
+                Option::<String>::None,
+                Option::<String>::None,
+                Option::<String>::None,
+                2
+            ],
+        )
+        .unwrap();
+        let entry = HistoryManager::get_latest_entry_with_conn(&conn)
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.apply_log, None);
+        // A paste finishing after that doesn't write the old log back.
+        assert!(HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, true).is_err());
+        // Even when the text came out the same.
+        conn.execute(
+            "UPDATE transcription_history SET transcription_text = 'second' WHERE id = 2",
+            [],
+        )
+        .unwrap();
+        assert!(HistoryManager::set_apply_log_with_conn(&conn, 2, "second", &log, true).is_err());
+        // Nor to an entry deleted meanwhile; the log goes with its row.
+        conn.execute("DELETE FROM transcription_history WHERE id = 1", [])
+            .unwrap();
+        assert!(HistoryManager::set_apply_log_with_conn(&conn, 1, "first", &log, false).is_err());
+        let rows: i64 = conn
+            .query_row("SELECT COUNT(*) FROM transcription_history", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 1);
     }
 
     #[test]

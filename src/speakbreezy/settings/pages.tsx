@@ -63,6 +63,7 @@ import { KeepRecordings } from "@/speakbreezy/KeepRecordings";
 import { UPSTREAM_NAME } from "@/speakbreezy/brand";
 import { BulkAdd } from "./BulkAdd";
 import { LearnedList } from "./LearnedList";
+import { GoToRules } from "../history/ApplyLogPanel";
 import { StandardList } from "./StandardList";
 import { UnfixedList } from "./UnfixedList";
 import { LlmCorrection } from "./LlmCorrection";
@@ -254,11 +255,13 @@ export const HomePage: React.FC<GoTo> = ({ onPage }) => {
   );
 };
 
-export const HistoryPage: React.FC = () => {
+export const HistoryPage: React.FC<GoTo> = ({ onPage }) => {
   const { t } = useTranslation();
   return (
     <Page>
-      <HistorySettings />
+      <GoToRules.Provider value={() => onPage("rules")}>
+        <HistorySettings />
+      </GoToRules.Provider>
       <div className="mt-5">
         <Section title={t("speakbreezy.settings.history.keep")}>
           <RecordingRetentionPeriodSelector {...row} />

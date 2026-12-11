@@ -2,6 +2,7 @@
 //! focus moved (or can't be told), the text goes to the clipboard instead and
 //! the user is told (docs/speakbreezy/AGENTS.md, "守ること").
 
+use std::cell::RefCell;
 use std::sync::{Mutex, PoisonError};
 
 use log::info;
@@ -88,16 +89,105 @@ pub fn paste_to_target(
     app: AppHandle,
     started: Option<WindowId>,
 ) -> Result<PasteOutcome, String> {
+    REPORT.with(|r| r.borrow_mut().take());
     clipboard::paste(text, app, |settings, text| {
-        plan(
+        let now = foreground_window();
+        let breaks = line_breaks(&text);
+        // The name plan looks up, kept for the report: nothing more runs
+        // between the focus check and the paste.
+        let looked_up = RefCell::new(None);
+        let planned = plan(
             GUARDED,
             settings.paste_method,
             text,
             started,
-            foreground_window(),
-            target::process_name,
-        )
+            now,
+            |window| {
+                let name = target::process_name(window);
+                looked_up.borrow_mut().clone_from(&name);
+                name
+            },
+        );
+        let report = match &planned {
+            PastePlan::CopyInstead(_) => Raw::CopiedInstead { started, now },
+            PastePlan::Paste { text, paste_method } => Raw::Pasted {
+                process: looked_up.into_inner(),
+                method: *paste_method,
+                joined: breaks.saturating_sub(line_breaks(text)),
+            },
+        };
+        REPORT.with(|r| *r.borrow_mut() = Some(report));
+        planned
     })
+}
+
+/// Where the last paste on this thread went, for the apply log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PasteReport {
+    /// Pasted into `process`; `joined` line breaks became spaces.
+    Pasted {
+        process: Option<String>,
+        joined: usize,
+    },
+    /// The paste method doesn't paste (none), or hands the text to the
+    /// user's script.
+    NotPasted { script: bool },
+    /// The focus moved from `started` to `now`, so it was copied instead.
+    CopiedInstead {
+        started: Option<String>,
+        now: Option<String>,
+    },
+}
+
+/// The report as taken during the paste; window names are looked up after.
+enum Raw {
+    Pasted {
+        process: Option<String>,
+        method: PasteMethod,
+        joined: usize,
+    },
+    CopiedInstead {
+        started: Option<WindowId>,
+        now: Option<WindowId>,
+    },
+}
+
+thread_local! {
+    static REPORT: RefCell<Option<Raw>> = const { RefCell::new(None) };
+}
+
+/// What [`paste_to_target`] last did on this thread, once.
+pub fn take_paste_report() -> Option<PasteReport> {
+    let raw = REPORT.with(|r| r.borrow_mut().take())?;
+    Some(match raw {
+        Raw::Pasted {
+            method: PasteMethod::None,
+            ..
+        } => PasteReport::NotPasted { script: false },
+        Raw::Pasted {
+            method: PasteMethod::ExternalScript,
+            ..
+        } => PasteReport::NotPasted { script: true },
+        Raw::Pasted {
+            process, joined, ..
+        } => PasteReport::Pasted { process, joined },
+        Raw::CopiedInstead { started, now } => PasteReport::CopiedInstead {
+            started: started.and_then(target::process_name),
+            now: now.and_then(target::process_name),
+        },
+    })
+}
+
+fn line_breaks(text: &str) -> usize {
+    text.replace("\r\n", "\n")
+        .chars()
+        .filter(|c| {
+            matches!(
+                c,
+                '\n' | '\r' | '\u{0B}' | '\u{0C}' | '\u{85}' | '\u{2028}' | '\u{2029}'
+            )
+        })
+        .count()
 }
 
 /// Only Windows can tell which window has focus here; elsewhere Handy pastes

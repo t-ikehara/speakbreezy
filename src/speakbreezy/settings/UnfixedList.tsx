@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   commands,
   type Registered,
@@ -20,7 +21,49 @@ type Loaded =
   | { kind: "failed"; message: string };
 
 /** What the last registration said, shown above the list. */
-type Said = { mark: "ok" | "warn" | "fail"; title: string; detail?: string };
+export type Said = {
+  mark: "ok" | "warn" | "fail";
+  title: string;
+  detail?: string;
+};
+
+/** What registering `word` did, in words. */
+export function describeRegistered(
+  t: TFunction,
+  word: string,
+  done: Registered,
+): Said {
+  const { result, listed } = done;
+  const [rejected] = result.rejected;
+  if (rejected) {
+    return {
+      mark: "fail",
+      title: t(`${KEY}.rejected`, { word }),
+      detail: t(`${BULK}.reasons.${rejected.reason}`),
+    };
+  }
+  if (result.keptRules.length > 0) {
+    return {
+      mark: "warn",
+      title: t(`${KEY}.kept`, { word }),
+      detail:
+        result.addedTerms > 0
+          ? t(`${KEY}.keptTermAdded`, { terms: result.addedTerms })
+          : undefined,
+    };
+  }
+  const title =
+    result.addedRules + result.addedTerms > 0
+      ? t(`${KEY}.registered`, {
+          word,
+          rules: result.addedRules,
+          terms: result.addedTerms,
+        })
+      : t(`${KEY}.already`, { word });
+  return listed
+    ? { mark: "warn", title, detail: t(`${KEY}.stillListed`) }
+    : { mark: "ok", title };
+}
 
 /**
  * Settings › Replacement rules: the words the LLM left as they were, most
@@ -60,39 +103,6 @@ export const UnfixedList: React.FC = () => {
     void load();
   };
 
-  const describe = (word: string, done: Registered): Said => {
-    const { result, listed } = done;
-    const [rejected] = result.rejected;
-    if (rejected) {
-      return {
-        mark: "fail",
-        title: t(`${KEY}.rejected`, { word }),
-        detail: t(`${BULK}.reasons.${rejected.reason}`),
-      };
-    }
-    if (result.keptRules.length > 0) {
-      return {
-        mark: "warn",
-        title: t(`${KEY}.kept`, { word }),
-        detail:
-          result.addedTerms > 0
-            ? t(`${KEY}.keptTermAdded`, { terms: result.addedTerms })
-            : undefined,
-      };
-    }
-    const title =
-      result.addedRules + result.addedTerms > 0
-        ? t(`${KEY}.registered`, {
-            word,
-            rules: result.addedRules,
-            terms: result.addedTerms,
-          })
-        : t(`${KEY}.already`, { word });
-    return listed
-      ? { mark: "warn", title, detail: t(`${KEY}.stillListed`) }
-      : { mark: "ok", title };
-  };
-
   const register = async (word: string) => {
     const spelling = (spellings[word] ?? "").trim();
     if (spelling === "" || busy !== null) return;
@@ -101,7 +111,7 @@ export const UnfixedList: React.FC = () => {
     try {
       const result = await commands.registerUnfixedWord(word, spelling);
       if (result.status === "ok") {
-        setSaid(describe(word, result.data));
+        setSaid(describeRegistered(t, word, result.data));
         if (!result.data.listed) {
           setSpellings(({ [word]: _, ...rest }) => rest);
         }

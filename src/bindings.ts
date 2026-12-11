@@ -1263,6 +1263,23 @@ language_detection_window_secs?: number;
  * `overlay_position` (position `none` → style `None`).
  */
 overlay_style?: OverlayStyle }
+export type ApplyLog = { version: number; 
+/**
+ * What the model heard, before the rules and the LLM.
+ */
+heard: string; rules: RuleHit[]; 
+/**
+ * The fillers removed, as they were said.
+ */
+fillers: string[]; llm: LlmLog; hints: HintLog; 
+/**
+ * The LLM's pairs that go to the learned record (unless removed).
+ */
+learned: LoggedPair[]; 
+/**
+ * The suspicious words the LLM left as they were (counted as unfixed).
+ */
+unfixed: string[]; paste: PasteLog; timings: Timings }
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AutoUnavailableReason = 
@@ -1329,7 +1346,20 @@ export type ChineseScript =
 "traditional_hk"
 export type ClipboardHandling = "dont_modify" | "copy_to_clipboard"
 export type CustomSounds = { start: boolean; stop: boolean }
+export type FailureKind = "timeout" | "network" | "request" | "status" | "refused" | "truncated" | "malformed"
 export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
+/**
+ * The hint words the transcription got.
+ */
+export type HintLog = { words: string[]; 
+/**
+ * Past Whisper's room by the estimate, so likely cut off.
+ */
+dropped: string[]; 
+/**
+ * Those of `words` the model wrote in what it heard.
+ */
+inText: string[] }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean; 
 /**
  * The name of the file this entry was transcribed from; `None` for a
@@ -1343,7 +1373,12 @@ language: string | null;
 /**
  * How that language was chosen; `None` before it was recorded.
  */
-language_source: LanguageSource | null }
+language_source: LanguageSource | null; 
+/**
+ * SpeakBreezy: what each step of the dictation did; `None` for a file,
+ * an entry from before the log, or one transcribed again.
+ */
+apply_log: ApplyLog | null }
 export type HistoryUpdatePayload = { action: "added"; entry: HistoryEntry } | { action: "updated"; entry: HistoryEntry } | { action: "deleted"; id: number } | { action: "toggled"; id: number }
 /**
  * Result of changing keyboard implementation
@@ -1444,8 +1479,31 @@ export type LearnedError = { kind: "notUtf8"; file: string } |
 /**
  * The settings list, most recent first, and how many rows couldn't be read.
  */
-export type LearnedList = { entries: LearnedEntry[]; skipped: number }
+export type LearnedList = { entries: LearnedEntry[]; 
+/**
+ * The pairs the user removed, for the apply log.
+ */
+removed: RemovedPair[]; skipped: number }
+/**
+ * Whether the dictation went to the LLM, and what came of it.
+ */
+export type LlmLog = 
+/**
+ * LLM correction is off, or there was nothing to send.
+ */
+{ kind: "off" } | { kind: "noKey" } | 
+/**
+ * Upstream's post-processing key was used instead.
+ */
+{ kind: "postProcess" } | 
+/**
+ * Nothing suspicious was left.
+ */
+{ kind: "notSent" } | { kind: "sent"; suspects: string[]; result: LlmResult }
+export type LlmResult = { kind: "corrected"; applied: LoggedPair[]; rejected: RejectedPair[] } | { kind: "failed"; reason: FailureKind; status: number | null }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
+export type LoggedChange = { before: string; after: string }
+export type LoggedPair = { from: string; to: string }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; source: ModelSource; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; accuracy_score: number; speed_score: number; supports_translation: boolean; is_recommended: boolean; supported_languages: string[]; supports_language_selection: boolean; is_custom: boolean; supports_streaming: boolean; supports_language_detection: boolean }
 export type ModelLoadStatus = { is_loaded: boolean; current_model: string | null }
 /**
@@ -1519,6 +1577,35 @@ export type OverlayPosition = "top" | "bottom"
  */
 export type OverlayStyle = "none" | "minimal" | "live"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
+export type PasteLog = 
+/**
+ * Not pasted yet: the log is written once the paste is done.
+ */
+{ kind: "pending" } | 
+/**
+ * `joined` line breaks became spaces.
+ */
+{ kind: "pasted"; process: string | null; joined: number } | 
+/**
+ * The focus moved since recording started, so it was copied instead.
+ */
+{ kind: "copied"; started: string | null; now: string | null } | 
+/**
+ * The paste method is "none": not pasted.
+ */
+{ kind: "skipped" } | 
+/**
+ * Handed to the user's script.
+ */
+{ kind: "script" } | 
+/**
+ * The window runs as administrator and drops the keys.
+ */
+{ kind: "blocked" } | { kind: "failed" } | 
+/**
+ * Nothing was left to paste.
+ */
+{ kind: "nothing" }
 export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_shift_v" | "external_script"
 export type PermissionAccess = "allowed" | "denied" | "unknown"
 /**
@@ -1571,6 +1658,7 @@ listed: boolean }
  * A rejected line, for the settings page.
  */
 export type RejectedLine = { line: number; reason: Rejection }
+export type RejectedPair = { from: string; to: string; reason: RejectionKind }
 /**
  * Why a line wasn't added.
  */
@@ -1579,10 +1667,20 @@ export type Rejection = "tooLong" | "controlCharacter" | "secret" | "code" | "se
  * An empty side, more than one arrow, or the same text on both sides.
  */
 "malformed"
+export type RejectionKind = "notATerm" | "notInReply" | "noPlace"
+export type RemovedPair = { from: string; to: string }
 /**
  * A retired ONNX model found on disk.
  */
 export type RetiredModel = { id: string; name: string; size_mb: number; replacement_repo: string }
+/**
+ * A rule that matched: where it is and what each match changed.
+ */
+export type RuleHit = { 
+/**
+ * The layer file, as its notice names it (`user/replacements.csv`).
+ */
+file: string; line: number; from: string; to: string; changes: LoggedChange[] }
 export type SecretMap = Partial<{ [key in string]: string }>
 export type SecureInputStatus = { 
 /**
@@ -1732,6 +1830,11 @@ export type StreamWorkKind = "transcribing" | "polishing"
  * and `Dark` force one of the two palettes Handy already ships.
  */
 export type Theme = "system" | "light" | "dark"
+export type Timings = { transcribeMs: number; llmMs: number | null; 
+/**
+ * From the end of the recording to the paste.
+ */
+totalMs: number | null }
 export type TranscribeAcceleratorSetting = "auto" | "cpu" | "gpu"
 /**
  * Emitted when a dictation finishes (not on cancel); onboarding uses it to measure speed.

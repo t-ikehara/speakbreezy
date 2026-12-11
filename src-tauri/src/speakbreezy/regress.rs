@@ -291,7 +291,7 @@ pub fn run(app: &AppHandle, expected: &Path, args: &CliArgs) -> i32 {
                                     waited,
                                     misfires: 0,
                                 },
-                                Outcome::Off | Outcome::NotSent => LlmRow {
+                                Outcome::Off | Outcome::NoKey | Outcome::NotSent => LlmRow {
                                     status: "not sent".into(),
                                     waited: None,
                                     misfires: 0,

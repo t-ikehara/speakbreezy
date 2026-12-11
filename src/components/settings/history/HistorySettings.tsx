@@ -36,6 +36,12 @@ import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
 import { copyToClipboard } from "./clipboard";
 import {
+  ApplyLogPanel,
+  EntryText,
+  shownText,
+  useApplyLogView,
+} from "@/speakbreezy/history/ApplyLogPanel";
+import {
   pickAndTranscribeFiles,
   useFileReadsStore,
   type FileRead,
@@ -331,7 +337,7 @@ export const HistorySettings: React.FC = () => {
                 entry={entry}
                 job={jobs[entry.id]}
                 onToggleSaved={() => toggleSaved(entry.id)}
-                onCopyText={() => copyToClipboard(entry.transcription_text)}
+                onCopyText={copyToClipboard}
                 getAudioUrl={getAudioUrl}
                 deleteAudio={deleteAudioEntry}
                 retryTranscription={commands.retryHistoryEntryTranscription}
@@ -380,7 +386,7 @@ interface HistoryEntryProps {
   entry: HistoryEntry;
   job?: ActiveJobStatus;
   onToggleSaved: () => void;
-  onCopyText: () => Promise<boolean>;
+  onCopyText: (text: string) => Promise<boolean>;
   getAudioUrl: (fileName: string) => Promise<string | null>;
   deleteAudio: (id: number) => Promise<void>;
   retryTranscription: (id: number) => Promise<void>;
@@ -403,6 +409,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [cancelling, setCancelling] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  // SpeakBreezy: the apply log, and the text it shows (pasted or heard).
+  const logView = useApplyLogView();
   const textRef = useRef<HTMLParagraphElement>(null);
 
   // Queued or being transcribed in the background.
@@ -411,7 +419,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     if (!retrying) setCancelling(false);
   }, [retrying]);
   const hasTranscription = entry.transcription_text.trim().length > 0;
-  const folded = hasTranscription && !retrying && !expanded;
+  const folded = hasTranscription && !retrying && !expanded && !logView.open;
 
   // Offer "Show more" only when the folded text is actually cut off.
   useLayoutEffect(() => {
@@ -434,7 +442,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
       return;
     }
 
-    const copied = await onCopyText();
+    const copied = await onCopyText(shownText(entry, logView.view));
     if (!copied) {
       notify({ title: t("settings.history.copyError") });
       return;
@@ -561,27 +569,46 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           }
         >
           {retrying && <TranscribePulseKeyframes />}
-          {retrying
-            ? progressText
-            : hasTranscription
-              ? entry.transcription_text
-              : entry.source_name
-                ? // Cancelled, interrupted by a quit, or failed.
-                  t("settings.history.notTranscribed")
-                : t("settings.history.transcriptionFailed")}
+          {retrying ? (
+            progressText
+          ) : hasTranscription ? (
+            <EntryText
+              entry={entry}
+              view={logView.view}
+              marked={logView.open}
+            />
+          ) : entry.source_name ? (
+            // Cancelled, interrupted by a quit, or failed.
+            t("settings.history.notTranscribed")
+          ) : (
+            t("settings.history.transcriptionFailed")
+          )}
         </p>
-        {hasTranscription && !retrying && (expanded || overflows) && (
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            className="text-xs font-medium text-ink-3 hover:text-logo-primary cursor-pointer"
-          >
-            {expanded
-              ? t("settings.history.showLess")
-              : t("settings.history.showMore")}
-          </button>
-        )}
+        {hasTranscription &&
+          !retrying &&
+          !logView.open &&
+          (expanded || overflows) && (
+            <button
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              className="text-xs font-medium text-ink-3 hover:text-logo-primary cursor-pointer"
+            >
+              {expanded
+                ? t("settings.history.showLess")
+                : t("settings.history.showMore")}
+            </button>
+          )}
       </div>
+
+      {hasTranscription && !retrying && (
+        <ApplyLogPanel
+          entry={entry}
+          open={logView.open}
+          onOpen={logView.setOpen}
+          view={logView.view}
+          onView={logView.setView}
+        />
+      )}
 
       {entry.file_name && (
         <AudioPlayer onLoadRequest={handleLoadAudio} className="w-full" />

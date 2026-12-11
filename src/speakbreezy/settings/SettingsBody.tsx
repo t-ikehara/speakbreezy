@@ -30,7 +30,7 @@ export const SettingsBody: React.FC<{
     case "home":
       return <HomePage onPage={onPage} />;
     case "history":
-      return <HistoryPage />;
+      return <HistoryPage onPage={onPage} />;
     case "keys":
       return <KeysPage />;
     case "mic":

@@ -4,6 +4,7 @@
 //! read at runtime with `app.package_info().name`, or with `brand::name()`
 //! where there is no `AppHandle`.
 
+pub mod apply_log;
 pub mod brand;
 pub mod bulk_add;
 pub mod correction;

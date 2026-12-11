@@ -57,6 +57,8 @@ pub struct Rule {
     mode: Mode,
     /// A match inside one of these words is left alone.
     except: Vec<String>,
+    /// The 1-based line of the file the rule was read from.
+    line: usize,
 }
 
 impl Rule {
@@ -116,7 +118,7 @@ pub fn parse(content: &str) -> Parsed {
     };
     for (line, fields) in records {
         match fields.and_then(|f| columns.rule(&f)) {
-            Some(rule) => parsed.rules.push(rule),
+            Some(rule) => parsed.rules.push(Rule { line, ..rule }),
             None => parsed.skipped.push(line),
         }
     }
@@ -175,6 +177,7 @@ impl Columns {
             literal,
             mode,
             except,
+            line: 0,
         })
     }
 }
@@ -245,12 +248,65 @@ pub(crate) fn csv_records(content: &str) -> Vec<(usize, Option<Vec<String>>)> {
     records
 }
 
-/// Applies, in order, the rules for `mode`.
+/// Applies, in order, the rules for `mode`. Dictations go through
+/// [`apply_traced`]; command mode will use this (Phase 3).
+#[cfg(test)]
 pub fn apply<'a>(rules: impl IntoIterator<Item = &'a Rule>, text: &str, mode: Mode) -> String {
     rules
         .into_iter()
         .filter(|rule| rule.mode.covers(mode))
-        .fold(text.to_string(), |text, rule| apply_rule(rule, &text))
+        .fold(text.to_string(), |text, rule| apply_rule(rule, &text).0)
+}
+
+/// What one match of a rule changed: the text it matched and what it wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub before: String,
+    pub after: String,
+}
+
+/// A rule that matched in a dictation, for the apply log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    /// The layer file, as its notice names it (`user/replacements.csv`).
+    pub file: &'static str,
+    pub line: usize,
+    pub from: String,
+    pub to: String,
+    pub changes: Vec<Change>,
+}
+
+/// What the rules and filler removal did to a dictation.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Trace {
+    pub hits: Vec<Hit>,
+    /// The fillers removed, as they were said.
+    pub fillers: Vec<String>,
+}
+
+/// [`apply`] for text mode over labelled layers, noting each rule that
+/// matched.
+pub fn apply_traced(layers: &[(&'static str, &[Rule])], text: &str) -> (String, Vec<Hit>) {
+    let slices: Vec<&[Rule]> = layers.iter().map(|(_, rules)| *rules).collect();
+    let mut hits = Vec::new();
+    let mut text = text.to_string();
+    for (layer, rule) in merge_indexed(&slices) {
+        if !rule.mode.covers(Mode::Text) {
+            continue;
+        }
+        let (next, changes) = apply_rule(&rule, &text);
+        if !changes.is_empty() {
+            hits.push(Hit {
+                file: layers[layer].0,
+                line: rule.line,
+                from: rule.key.clone(),
+                to: rule.to.clone(),
+                changes,
+            });
+        }
+        text = next;
+    }
+    (text, hits)
 }
 
 /// The rules of every layer, highest first (project, user, standard), in the
@@ -259,11 +315,19 @@ pub fn apply<'a>(rules: impl IntoIterator<Item = &'a Rule>, text: &str, mode: Mo
 /// covers: a lower `both` rule under a higher `command` one is left for
 /// text mode only.
 pub fn merge_layers(layers: &[&[Rule]]) -> Vec<Rule> {
-    let mut merged: Vec<Rule> = Vec::new();
-    for layer in layers {
+    merge_indexed(layers)
+        .into_iter()
+        .map(|(_, rule)| rule)
+        .collect()
+}
+
+/// [`merge_layers`], each rule with the index of its layer.
+fn merge_indexed(layers: &[&[Rule]]) -> Vec<(usize, Rule)> {
+    let mut merged: Vec<(usize, Rule)> = Vec::new();
+    for (index, layer) in layers.iter().enumerate() {
         let higher: Vec<(String, Mode)> = merged
             .iter()
-            .map(|rule| (rule.key.clone(), rule.mode))
+            .map(|(_, rule)| (rule.key.clone(), rule.mode))
             .collect();
         for rule in layer.iter() {
             let left = higher
@@ -271,17 +335,21 @@ pub fn merge_layers(layers: &[&[Rule]]) -> Vec<Rule> {
                 .filter(|(key, _)| *key == rule.key)
                 .try_fold(rule.mode, |mode, (_, taken)| mode.without(*taken));
             if let Some(mode) = left {
-                merged.push(Rule {
-                    mode,
-                    ..rule.clone()
-                });
+                merged.push((
+                    index,
+                    Rule {
+                        mode,
+                        ..rule.clone()
+                    },
+                ));
             }
         }
     }
     merged
 }
 
-fn apply_rule(rule: &Rule, text: &str) -> String {
+/// The text with every match of `rule` replaced, and what each changed.
+fn apply_rule(rule: &Rule, text: &str) -> (String, Vec<Change>) {
     let protected: Vec<Range<usize>> = rule
         .except
         .iter()
@@ -289,6 +357,7 @@ fn apply_rule(rule: &Rule, text: &str) -> String {
         .map(|(start, word)| start..start + word.len())
         .collect();
     let mut out = String::with_capacity(text.len());
+    let mut changes = Vec::new();
     let mut last = 0;
     for caps in rule.pattern.captures_iter(text) {
         let Some(m) = caps.get(0) else { continue };
@@ -301,11 +370,16 @@ fn apply_rule(rule: &Rule, text: &str) -> String {
             continue;
         }
         out.push_str(&text[last..m.start()]);
+        let at = out.len();
         insert_replacement(rule, &caps, &mut out);
+        changes.push(Change {
+            before: m.as_str().to_string(),
+            after: out[at..].to_string(),
+        });
         last = m.end();
     }
     out.push_str(&text[last..]);
-    out
+    (out, changes)
 }
 
 fn insert_replacement(rule: &Rule, caps: &Captures, out: &mut String) {
@@ -330,8 +404,8 @@ static JAPANESE_FILLER: Lazy<Regex> = Lazy::new(|| {
 });
 
 /// Removes Japanese fillers (「えーと」「あのー」…), which Handy's own filler
-/// removal doesn't know (spike HD-021, HD-026).
-pub fn remove_japanese_fillers(text: &str) -> String {
+/// removal doesn't know (spike HD-021, HD-026), adding each to `removed`.
+fn remove_fillers_noted(text: &str, removed: &mut Vec<String>) -> String {
     let mut text = text.to_string();
     // Fillers in a row share the punctuation between them, so a pass takes
     // every other one.
@@ -344,6 +418,7 @@ pub fn remove_japanese_fillers(text: &str) -> String {
                 if filler == "あの" && !after.starts_with(COMMAS) {
                     return c[0].to_string();
                 }
+                removed.push(filler.to_string());
                 let before_ends = before.starts_with(SENTENCE_ENDS);
                 if after.starts_with(SENTENCE_ENDS) {
                     // At the start or after a sentence, 「えー。」 goes with its
@@ -372,21 +447,31 @@ pub fn remove_japanese_fillers(text: &str) -> String {
 /// What a text-mode dictation pastes: the rules of every layer, then filler
 /// removal when the Remove Filler Words setting is on.
 pub fn apply_to_dictation(app: &AppHandle, text: &str) -> String {
+    apply_to_dictation_traced(app, text).0
+}
+
+/// [`apply_to_dictation`], and what each rule and filler removal did.
+pub fn apply_to_dictation_traced(app: &AppHandle, text: &str) -> (String, Trace) {
     if text.is_empty() {
-        return String::new();
+        return (String::new(), Trace::default());
     }
     let layers = layer_rules(app);
-    let slices: Vec<&[Rule]> = layers.iter().map(|rules| rules.as_slice()).collect();
-    let replaced = apply(&merge_layers(&slices), text, Mode::Text);
+    let labelled: Vec<(&'static str, &[Rule])> = layers
+        .iter()
+        .map(|(label, rules)| (*label, rules.as_slice()))
+        .collect();
+    let (replaced, hits) = apply_traced(&labelled, text);
     let filler_removal = get_settings(app).filler_word_removal_enabled;
-    finish(replaced, filler_removal)
+    let mut fillers = Vec::new();
+    let text = finish(replaced, filler_removal, &mut fillers);
+    (text, Trace { hits, fillers })
 }
 
 /// What the text-mode rules of every layer write: words the user wants
 /// written that way. A regex rule's `to` may hold `$1`, so it is left out.
 pub fn text_rule_targets(app: &AppHandle) -> Vec<String> {
     let layers = layer_rules(app);
-    let slices: Vec<&[Rule]> = layers.iter().map(|rules| rules.as_slice()).collect();
+    let slices: Vec<&[Rule]> = layers.iter().map(|(_, rules)| rules.as_slice()).collect();
     merge_layers(&slices)
         .into_iter()
         .filter(|rule| rule.literal && rule.covers(Mode::Text) && !rule.to.trim().is_empty())
@@ -396,11 +481,11 @@ pub fn text_rule_targets(app: &AppHandle) -> Vec<String> {
 
 /// Filler removal, then nothing at all if removing fillers left only
 /// punctuation and spaces. A rule's own output (`/`, `→`) is kept.
-fn finish(text: String, filler_removal: bool) -> String {
+fn finish(text: String, filler_removal: bool, fillers: &mut Vec<String>) -> String {
     if !filler_removal {
         return text;
     }
-    let removed = remove_japanese_fillers(&text);
+    let removed = remove_fillers_noted(&text, fillers);
     let only_punctuation = removed
         .chars()
         .all(|c| SENTENCE_ENDS.contains(&c) || COMMAS.contains(&c) || c.is_whitespace());
@@ -421,9 +506,9 @@ fn parse_rules(content: &str) -> (Vec<Rule>, Vec<usize>) {
     (parsed.rules, parsed.skipped)
 }
 
-/// Each layer's rules, highest first. Reading the files reports skipped
-/// lines, or clears that report once none are left.
-fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
+/// Each layer's rules with its label, highest first. Reading the files
+/// reports skipped lines, or clears that report once none are left.
+fn layer_rules(app: &AppHandle) -> Vec<(&'static str, Arc<Vec<Rule>>)> {
     let settings = get_settings(app);
     let files = layer_files(
         app,
@@ -437,7 +522,7 @@ fn layer_rules(app: &AppHandle) -> Vec<Arc<Vec<Rule>>> {
         .map(|file| {
             let (rules, problem) = read_cached(&CACHE, file, parse_rules);
             results.push((file.label, problem));
-            standard::rules_on(file, rules, &settings)
+            (file.label, standard::rules_on(file, rules, &settings))
         })
         .collect();
     let off = standard::off_labels(&settings, |g| g.rules);
@@ -476,6 +561,59 @@ mod tests {
 
     fn text_mode(rows: &str, text: &str) -> String {
         apply(&rules(rows), text, Mode::Text)
+    }
+
+    fn remove_japanese_fillers(text: &str) -> String {
+        remove_fillers_noted(text, &mut Vec::new())
+    }
+
+    #[test]
+    fn the_trace_names_each_rule_that_matched_by_file_and_line() {
+        let user = rules("ユーザー,user,,,,\nクロード,Claude U,,,,\n");
+        let standard = rules("クロード,Claude S,,,,\nギットハブ,GitHub,,,,\nパイソン,Python,,,,\n");
+        let (text, hits) = apply_traced(
+            &[
+                ("user/replacements.csv", &user),
+                ("standard/ai/replacements.csv", &standard),
+            ],
+            "クロードでギットハブとギットハブを開く",
+        );
+        assert_eq!(text, "Claude UでGitHubとGitHubを開く");
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_eq!(
+            (hits[0].file, hits[0].line, hits[0].to.as_str()),
+            ("user/replacements.csv", 3, "Claude U")
+        );
+        // The standard クロード lost to the user's, so only its GitHub row shows.
+        assert_eq!(
+            (hits[1].file, hits[1].line, hits[1].changes.len()),
+            ("standard/ai/replacements.csv", 3, 2)
+        );
+        assert_eq!(hits[1].changes[0].before, "ギットハブ");
+        assert_eq!(hits[1].changes[0].after, "GitHub");
+    }
+
+    #[test]
+    fn a_command_mode_rule_is_not_traced_in_a_dictation() {
+        let user = rules("ギット,git,false,command,,\n");
+        let (text, hits) = apply_traced(&[("user/replacements.csv", &user)], "ギットで");
+        assert_eq!(text, "ギットで");
+        assert!(hits.is_empty());
+    }
+
+    #[test]
+    fn the_fillers_removed_are_noted() {
+        let mut removed = Vec::new();
+        let text = finish(
+            "えーと、それで、あのー、直す".to_string(),
+            true,
+            &mut removed,
+        );
+        assert_eq!(text, "それで、直す");
+        assert_eq!(removed, ["えーと", "あのー"]);
+        let mut none = Vec::new();
+        finish("えーと、直す".to_string(), false, &mut none);
+        assert!(none.is_empty());
     }
 
     #[test]
@@ -776,15 +914,24 @@ mod tests {
 
     #[test]
     fn only_punctuation_left_pastes_nothing() {
-        assert_eq!(finish("えー。".to_string(), true), "");
-        assert_eq!(finish("えー。".to_string(), false), "えー。");
-        assert_eq!(finish("えーと、OK".to_string(), true), "OK");
+        assert_eq!(finish("えー。".to_string(), true, &mut Vec::new()), "");
+        assert_eq!(
+            finish("えー。".to_string(), false, &mut Vec::new()),
+            "えー。"
+        );
+        assert_eq!(
+            finish("えーと、OK".to_string(), true, &mut Vec::new()),
+            "OK"
+        );
         // A rule's own output without letters is pasted.
-        assert_eq!(finish("/".to_string(), true), "/");
-        assert_eq!(finish("→".to_string(), false), "→");
+        assert_eq!(finish("/".to_string(), true, &mut Vec::new()), "/");
+        assert_eq!(finish("→".to_string(), false, &mut Vec::new()), "→");
         // Even beside a filler.
-        assert_eq!(finish("えーと、/".to_string(), true), "/");
-        assert_eq!(finish("→、えー".to_string(), true), "→");
-        assert_eq!(finish("えー。 えーと、".to_string(), true), "");
+        assert_eq!(finish("えーと、/".to_string(), true, &mut Vec::new()), "/");
+        assert_eq!(finish("→、えー".to_string(), true, &mut Vec::new()), "→");
+        assert_eq!(
+            finish("えー。 えーと、".to_string(), true, &mut Vec::new()),
+            ""
+        );
     }
 }

@@ -1422,6 +1422,120 @@
       "genreLabel": "Use {{name}}",
       "loadFailedTitle": "Couldn't read the standard rules and words",
       "saveFailedTitle": "Couldn't change it"
+    },
+    "history": {
+      "log": {
+        "open": "What happened",
+        "summary": {
+          "rules": "Rules: {{count}}",
+          "llm": "LLM: {{count}}",
+          "recorded": "Recorded: {{count}}",
+          "none": "Nothing applied",
+          "separator": " · "
+        },
+        "noLog": "No record of this dictation. Dictations from before this feature, and ones transcribed again, have none.",
+        "views": "Text shown",
+        "pasted": "Pasted",
+        "heard": "Heard",
+        "legend": {
+          "rule": "Replacement rule",
+          "llm": "LLM correction",
+          "gone": "Removed",
+          "goneSample": "um"
+        },
+        "flow": "What happened",
+        "recorded": "Recorded from this dictation",
+        "rows": {
+          "rules": "Replacement rules",
+          "llm": "LLM correction",
+          "hints": "Hint words",
+          "paste": "Paste",
+          "learned": "Learned",
+          "unfixed": "Left uncorrected"
+        },
+        "none": "None",
+        "pair": "{{from}} → {{to}}",
+        "places": " ({{count}} places)",
+        "layerUser": "Yours · {{file}}, line {{line}}",
+        "layerStandard": "Standard · {{genre}}",
+        "layerOther": "{{file}}, line {{line}}",
+        "openFolder": "Open folder",
+        "standardList": "Standard list",
+        "quoted": "“{{word}}”",
+        "fillers": "Removed the fillers {{words}}",
+        "llm": {
+          "off": "Not sent (LLM correction is off)",
+          "noKey": "Not sent (no API key)",
+          "postProcess": "Not sent (post-processed instead)",
+          "notSent": "Not sent (nothing suspicious was left)"
+        },
+        "llmSent": "Sent (suspicious: {{words}})",
+        "llmSentNoSuspects": "Sent",
+        "nothingFixed": "Nothing was corrected",
+        "applied": "Put in the pasted text",
+        "rejected": {
+          "notATerm": "Left out: not a term's correction",
+          "notInReply": "Left out: not in the reply's text",
+          "noPlace": "Left out: no place in the text fit"
+        },
+        "failed": {
+          "timeout": "Sent (suspicious: {{words}}), but no reply in time",
+          "network": "Couldn't send (no connection)",
+          "request": "Couldn't send (the request couldn't be made)",
+          "status": "Sent, but an error came back ({{status}})",
+          "key": "Sent, but the key wasn't accepted",
+          "refused": "Sent, but it was refused",
+          "truncated": "Sent, but the reply was cut off",
+          "malformed": "Sent, but the reply couldn't be read"
+        },
+        "hintsNone": "None (no hint words)",
+        "hintsAll": "Passed all {{count}} words. ",
+        "hintsSome": "Passed {{passed}} of {{count}} words. ",
+        "hintsInText": "In the text: {{words}}",
+        "hintsNotInText": "None of them in the text",
+        "hintsShow": "Words passed",
+        "hintsHide": "Hide",
+        "hintsDropped": "Likely past the limit: {{words}}",
+        "paste": {
+          "pasted": "Pasted into {{app}}",
+          "pastedSomewhere": "Pasted",
+          "joined": "; {{count}} line breaks became spaces",
+          "copied": "{{started}} was in front when recording started and {{now}} before pasting, so it was only copied",
+          "copiedMoved": "The window changed, so it was only copied",
+          "blocked": "Not pasted: the window runs as administrator",
+          "failed": "Couldn't paste",
+          "nothing": "Nothing was left to paste",
+          "pending": "Stopped before pasting (cancelled, the app closed, or still pasting)",
+          "skipped": "Not pasted: the paste method is set to none",
+          "script": "Handed to your script"
+        },
+        "unknownApp": "an unknown app",
+        "part": {
+          "transcribe": "transcription {{s}} s",
+          "llm": "LLM {{s}} s",
+          "other": "other {{s}} s"
+        },
+        "listSeparator": ", ",
+        "recordedNotSent": "None (nothing is learned or counted from a dictation not sent to the LLM)",
+        "recordedNoAnswer": "None (nothing is learned or counted from a dictation the LLM didn't answer)",
+        "seen": "Seen {{count}}× · {{status}}",
+        "learnedRemoved": "Removed. This pair won't be learned again",
+        "learnedRemovedNow": "Removed. This pair won't be learned again",
+        "learnedMissing": "Not in the record (expired, or not a pair to learn)",
+        "learnedUnreadable": "Can't check: the record can't be read",
+        "unfixedCount": "{{count}}×",
+        "unfixedMissing": "Not in the list (fixed, or expired)",
+        "unfixedUnreadable": "Can't check: the record can't be read",
+        "fix": "Fix…",
+        "loading": "Loading…",
+        "hintsPassedNote": "Words passed (your hint words from Vocabulary, then standard and automatic ones)",
+        "openList": "Show list",
+        "timeTo": {
+          "paste": "{{total}} s from stop to paste ({{parts}})",
+          "copy": "{{total}} s from stop to copy ({{parts}})",
+          "end": "{{total}} s from stop to the end ({{parts}})"
+        }
+      }
     }
   }
 }

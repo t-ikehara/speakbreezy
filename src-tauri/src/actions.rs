@@ -799,6 +799,7 @@ impl ShortcutAction for TranscribeAction {
                     // as an error, so it never starts a batch run.
                     let transcription_time = Instant::now();
                     let transcription_result = tm.transcribe_recording(samples);
+                    let transcribe_elapsed = transcription_time.elapsed();
 
                     // Await WAV save and verify
                     let wav_saved = match wav_handle {
@@ -836,18 +837,17 @@ impl ShortcutAction for TranscribeAction {
 
                     match transcription_result {
                         Ok(Transcription {
-                            text: transcription,
+                            text: heard,
                             language,
                         }) => {
                             debug!(
                                 "Transcription completed in {:?}: '{}'",
-                                transcription_time.elapsed(),
-                                utils::redact_text(&transcription)
+                                transcribe_elapsed,
+                                utils::redact_text(&heard)
                             );
-                            let transcription =
-                                crate::speakbreezy::replacements::apply_to_dictation(
-                                    &ah,
-                                    &transcription,
+                            let (transcription, rule_trace) =
+                                crate::speakbreezy::replacements::apply_to_dictation_traced(
+                                    &ah, &heard,
                                 );
 
                             // SpeakBreezy: the text mode key asks the LLM to fix
@@ -865,9 +865,14 @@ impl ShortcutAction for TranscribeAction {
                                     show_processing_overlay(&ah);
                                 }
                             }
+                            // SpeakBreezy: for the apply log.
+                            let mut suspects = Vec::new();
+                            let mut left_unfixed = Vec::new();
+                            let mut llm_elapsed = None;
                             let (corrected, llm_outcome) = match llm_request {
                                 Err(outcome) => (transcription.clone(), outcome),
                                 Ok(request) => {
+                                    let llm_started = Instant::now();
                                     let Some(result) = complete_unless_cancelled(
                                         crate::speakbreezy::llm::send(
                                             &request.config,
@@ -883,6 +888,15 @@ impl ShortcutAction for TranscribeAction {
                                         set_tray_state(&ah, TrayIconState::Idle);
                                         return;
                                     };
+                                    llm_elapsed = Some(llm_started.elapsed());
+                                    if let Some(c) = result.1.answered() {
+                                        left_unfixed = crate::speakbreezy::unfixed::left_words(
+                                            &transcription,
+                                            &c.text,
+                                            &request.terms.known,
+                                        );
+                                    }
+                                    suspects = request.suspects;
                                     result
                                 }
                             };
@@ -934,14 +948,41 @@ impl ShortcutAction for TranscribeAction {
                                 .answered()
                                 .map(|correction| (transcription.clone(), correction.clone()));
 
+                            let mut apply_log = crate::speakbreezy::apply_log::build(
+                                crate::speakbreezy::apply_log::Steps {
+                                    heard: &heard,
+                                    trace: rule_trace,
+                                    post_process,
+                                    outcome: &llm_outcome,
+                                    suspects,
+                                    hints: crate::speakbreezy::vocabulary::hint_report(
+                                        &ah,
+                                        &get_settings(&ah).custom_words,
+                                    ),
+                                    learned: to_learn
+                                        .as_ref()
+                                        .map(|(sent, c)| {
+                                            crate::speakbreezy::learned::learnable(
+                                                sent, &c.text, &c.pairs,
+                                            )
+                                        })
+                                        .unwrap_or_default(),
+                                    unfixed: left_unfixed,
+                                    transcribe: transcribe_elapsed,
+                                    llm: llm_elapsed,
+                                },
+                            );
+
                             // Save to history if WAV was saved, or if it isn't
                             // kept and there is text
+                            let mut history_id = None;
+                            let saved_text = transcription.clone();
                             if crate::speakbreezy::recordings::should_save_history(
                                 keep_audio,
                                 wav_saved,
                                 !is_blank_transcription(&transcription),
                             ) {
-                                if let Err(err) = hm.save_entry(
+                                match hm.save_entry(
                                     file_name.unwrap_or_default(),
                                     transcription,
                                     post_process || llm_corrected,
@@ -949,9 +990,34 @@ impl ShortcutAction for TranscribeAction {
                                     processed.post_process_prompt.clone(),
                                     language,
                                 ) {
-                                    error!("Failed to save history entry: {}", err);
+                                    Ok(entry) => history_id = Some(entry.id),
+                                    Err(err) => error!("Failed to save history entry: {}", err),
                                 }
                             }
+                            // SpeakBreezy: the apply log, written now as not
+                            // pasted (a cancel stops here) and again once the
+                            // paste is done. Nothing is recorded yet: that
+                            // waits for the hook.
+                            if let Some(id) = history_id {
+                                let before_paste = apply_log.before_recording();
+                                if let Err(e) =
+                                    hm.set_apply_log(id, &saved_text, &before_paste, false)
+                                {
+                                    warn!("Apply log not written: {e}");
+                                }
+                            }
+                            let hm_for_log = Arc::clone(&hm);
+                            let mut finish_log = move |paste, done: Instant| {
+                                let Some(id) = history_id else { return };
+                                apply_log.paste = paste;
+                                apply_log.timings.total_ms =
+                                    u32::try_from((done - stop_time).as_millis()).ok();
+                                if let Err(e) =
+                                    hm_for_log.set_apply_log(id, &saved_text, &apply_log, true)
+                                {
+                                    debug!("Apply log not updated: {e}");
+                                }
+                            };
 
                             // The user's hook only changes what gets pasted;
                             // history above keeps the text as produced.
@@ -980,6 +1046,10 @@ impl ShortcutAction for TranscribeAction {
                             }
 
                             if final_text.is_empty() {
+                                finish_log(
+                                    crate::speakbreezy::apply_log::PasteLog::Nothing,
+                                    Instant::now(),
+                                );
                                 finish_without_text(&ah, input_silent, sample_count, stop_time);
                             } else {
                                 let ah_clone = ah.clone();
@@ -1001,6 +1071,11 @@ impl ShortcutAction for TranscribeAction {
                                             debug!(
                                                 "Transcription operation cancelled before paste"
                                             );
+                                            // What was recorded goes in the log.
+                                            finish_log(
+                                                crate::speakbreezy::apply_log::PasteLog::Pending,
+                                                Instant::now(),
+                                            );
                                             utils::hide_recording_overlay(&ah_clone);
                                             set_tray_state(&ah_clone, TrayIconState::Idle);
                                             return;
@@ -1010,59 +1085,64 @@ impl ShortcutAction for TranscribeAction {
                                         // UI while this paste ran.
                                         let owns_ui =
                                             || RECORDING_SESSION.load(Ordering::SeqCst) == session;
-                                        let (outcome, notice) =
-                                            match crate::speakbreezy::focus::paste_to_target(
-                                                final_text,
-                                                ah_clone.clone(),
-                                                paste_target,
-                                            ) {
-                                                Ok(utils::PasteOutcome::Pasted) => {
-                                                    debug!(
-                                                        "Text pasted successfully in {:?}",
-                                                        paste_time.elapsed()
+                                        let pasted = crate::speakbreezy::focus::paste_to_target(
+                                            final_text,
+                                            ah_clone.clone(),
+                                            paste_target,
+                                        );
+                                        let pasted_at = Instant::now();
+                                        let paste_log = crate::speakbreezy::apply_log::paste_log(
+                                            &pasted,
+                                            crate::speakbreezy::focus::take_paste_report(),
+                                        );
+                                        let (outcome, notice) = match pasted {
+                                            Ok(utils::PasteOutcome::Pasted) => {
+                                                debug!(
+                                                    "Text pasted successfully in {:?}",
+                                                    paste_time.elapsed()
+                                                );
+                                                // Leave a newer session's notice alone.
+                                                if owns_ui() {
+                                                    notices::clear(
+                                                        &ah_clone,
+                                                        NoticeSource::Dictation,
                                                     );
-                                                    // Leave a newer session's notice alone.
-                                                    if owns_ui() {
-                                                        notices::clear(
-                                                            &ah_clone,
-                                                            NoticeSource::Dictation,
-                                                        );
-                                                    }
-                                                    let notice = llm_notice.or_else(|| {
-                                                        post_process_failed.then(|| {
-                                                            Notice::new(
-                                                                NoticeCode::PostProcessFailed,
-                                                                NoticeSource::Dictation,
-                                                            )
-                                                        })
-                                                    });
-                                                    (TranscriptionOutcome::Typed, notice)
                                                 }
-                                                Ok(utils::PasteOutcome::CopiedInstead) => (
+                                                let notice = llm_notice.or_else(|| {
+                                                    post_process_failed.then(|| {
+                                                        Notice::new(
+                                                            NoticeCode::PostProcessFailed,
+                                                            NoticeSource::Dictation,
+                                                        )
+                                                    })
+                                                });
+                                                (TranscriptionOutcome::Typed, notice)
+                                            }
+                                            Ok(utils::PasteOutcome::CopiedInstead) => (
+                                                TranscriptionOutcome::Failed,
+                                                Some(Notice::new(
+                                                    NoticeCode::PasteTargetChanged,
+                                                    NoticeSource::Dictation,
+                                                )),
+                                            ),
+                                            Ok(utils::PasteOutcome::Blocked) => (
+                                                TranscriptionOutcome::Failed,
+                                                Some(Notice::new(
+                                                    NoticeCode::PasteBlockedElevated,
+                                                    NoticeSource::Dictation,
+                                                )),
+                                            ),
+                                            Err(e) => {
+                                                error!("Failed to paste transcription: {}", e);
+                                                (
                                                     TranscriptionOutcome::Failed,
                                                     Some(Notice::new(
-                                                        NoticeCode::PasteTargetChanged,
+                                                        NoticeCode::PasteFailed,
                                                         NoticeSource::Dictation,
                                                     )),
-                                                ),
-                                                Ok(utils::PasteOutcome::Blocked) => (
-                                                    TranscriptionOutcome::Failed,
-                                                    Some(Notice::new(
-                                                        NoticeCode::PasteBlockedElevated,
-                                                        NoticeSource::Dictation,
-                                                    )),
-                                                ),
-                                                Err(e) => {
-                                                    error!("Failed to paste transcription: {}", e);
-                                                    (
-                                                        TranscriptionOutcome::Failed,
-                                                        Some(Notice::new(
-                                                            NoticeCode::PasteFailed,
-                                                            NoticeSource::Dictation,
-                                                        )),
-                                                    )
-                                                }
-                                            };
+                                                )
+                                            }
+                                        };
                                         match (owns_ui(), notice) {
                                             (true, Some(notice)) => {
                                                 notices::raise(&ah_clone, notice)
@@ -1084,6 +1164,9 @@ impl ShortcutAction for TranscribeAction {
                                             sample_count,
                                             stop_time,
                                         );
+                                        // After the UI is settled: it opens the
+                                        // database.
+                                        finish_log(paste_log, pasted_at);
                                     })
                                     .map(|_| ())
                                     .unwrap_or_else(|e| {

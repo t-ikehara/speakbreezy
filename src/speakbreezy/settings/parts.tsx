@@ -191,10 +191,13 @@ export const Soon: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 export const TextButton: React.FC<{
   onClick: () => void;
   children: React.ReactNode;
-}> = ({ onClick, children }) => (
+  /** For a button that shows and hides something. */
+  expanded?: boolean;
+}> = ({ onClick, children, expanded }) => (
   <button
     type="button"
     onClick={onClick}
+    aria-expanded={expanded}
     className="cursor-pointer rounded-sm text-accent underline underline-offset-2 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
   >
     {children}

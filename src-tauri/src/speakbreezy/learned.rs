@@ -92,6 +92,24 @@ fn recordable_pair(from: &str, to: &str) -> bool {
     recordable(from) && recordable(to) && from != to
 }
 
+/// Whether a pair, trimmed, can go in the record from this dictation.
+fn fits(sent: &str, corrected: &str, from: &str, to: &str) -> bool {
+    recordable_pair(from, to) && sent.contains(from) && corrected.contains(to)
+}
+
+/// The pairs, trimmed and each once, that [`learn`] takes from this
+/// dictation unless the user removed them: for the apply log.
+pub fn learnable(sent: &str, corrected: &str, pairs: &[Pair]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for p in pairs {
+        let (from, to) = (p.from.trim(), p.to.trim());
+        if fits(sent, corrected, from, to) && !out.iter().any(|(f, t)| f == from && t == to) {
+            out.push((from.to_string(), to.to_string()));
+        }
+    }
+    out
+}
+
 /// Whether `from` is still in `corrected` outside the terms the LLM put in.
 fn left_unfixed(from: &str, corrected: &str, pairs: &[Pair]) -> bool {
     let mut tos: Vec<&str> = pairs
@@ -129,8 +147,7 @@ pub fn learn(
     let mut turned_away = 0;
     for p in pairs {
         let (from, to) = (p.from.trim(), p.to.trim());
-        let fits = recordable_pair(from, to) && sent.contains(from) && corrected.contains(to);
-        if !fits {
+        if !fits(sent, corrected, from, to) {
             turned_away += 1;
             continue;
         }
@@ -547,7 +564,15 @@ pub struct LearnedEntry {
 #[serde(rename_all = "camelCase")]
 pub struct LearnedList {
     pub entries: Vec<LearnedEntry>,
+    /// The pairs the user removed, for the apply log.
+    pub removed: Vec<RemovedPair>,
     pub skipped: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Type)]
+pub struct RemovedPair {
+    pub from: String,
+    pub to: String,
 }
 
 fn list_at(
@@ -568,8 +593,14 @@ fn list_at(
         })
         .collect();
     entries.sort_by(|a, b| b.last.cmp(&a.last));
+    let mut removed: Vec<RemovedPair> = removed
+        .into_iter()
+        .map(|(from, to)| RemovedPair { from, to })
+        .collect();
+    removed.sort();
     Ok(LearnedList {
         entries,
+        removed,
         skipped: u32::try_from(skipped).unwrap_or(u32::MAX),
     })
 }
@@ -961,6 +992,13 @@ mod tests {
             2
         );
         assert!(rows.is_empty());
+        // The apply log names the same pairs as the record takes.
+        assert!(learnable("ギットを使う", "gitを使う", &pairs).is_empty());
+        let spaced = [pair(" ギット ", "Git", true), pair("ギット", "Git", true)];
+        assert_eq!(
+            learnable("ギットを使う", "Gitを使う", &spaced),
+            [("ギット".to_string(), "Git".to_string())]
+        );
     }
 
     fn files(dir: &tempfile::TempDir) -> Files {
@@ -974,6 +1012,7 @@ mod tests {
         Correction {
             text: text.into(),
             pairs: pairs.to_vec(),
+            rejected: Vec::new(),
         }
     }
 
@@ -1051,7 +1090,15 @@ mod tests {
             Status::Candidate
         );
         remove_at(&files, "ユーズオース", "useAuth", day(1)).unwrap();
-        assert!(list_at(&files, &[], day(1)).unwrap().entries.is_empty());
+        let list = list_at(&files, &[], day(1)).unwrap();
+        assert!(list.entries.is_empty());
+        assert_eq!(
+            list.removed,
+            [RemovedPair {
+                from: "ユーズオース".into(),
+                to: "useAuth".into()
+            }]
+        );
         for n in 2..5 {
             record_at(&files, &[], SAID, &c, day(n)).unwrap();
         }
