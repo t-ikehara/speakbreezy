@@ -277,6 +277,7 @@ export const KeysPage: React.FC = () => {
   const { t } = useTranslation();
   const experimental = useExperimental();
   const isLinux = type() === "linux";
+  const isWindows = type() === "windows";
   return (
     <Page title={t("speakbreezy.settings.nav.keys")}>
       <Section
@@ -314,6 +315,19 @@ export const KeysPage: React.FC = () => {
         {/* Cancel shortcut stays hidden on Linux (upstream: dynamic shortcut instability). */}
         {!isLinux && <ShortcutInput shortcutId="cancel" {...row} />}
       </Section>
+      {/* The keys erase and paste only where the focused window can be told. */}
+      {isWindows && (
+        <>
+          <Section
+            title={t("speakbreezy.settings.keys.redo")}
+            aside={t("speakbreezy.settings.keys.redoAside")}
+          >
+            <ShortcutInput shortcutId="speakbreezy_undo_and_record" {...row} />
+            <ShortcutInput shortcutId="speakbreezy_paste_again" {...row} />
+          </Section>
+          <Note>{t("speakbreezy.settings.keys.redoNote")}</Note>
+        </>
+      )}
       <Section title={t("speakbreezy.settings.keys.overlay")}>
         <ShowOverlay {...row} />
       </Section>

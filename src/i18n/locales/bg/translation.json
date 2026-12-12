@@ -348,6 +348,14 @@
           "transcribe_with_post_process": {
             "name": "Бърз клавиш за постобработка",
             "description": "По избор: отделна комбинация, която винаги прилага ИИ постобработка върху транскрипцията."
+          },
+          "speakbreezy_undo_and_record": {
+            "name": "Undo and Record Again",
+            "description": "Erases what was just pasted and starts recording again."
+          },
+          "speakbreezy_paste_again": {
+            "name": "Paste Again",
+            "description": "Pastes the latest result into the window in front."
           }
         },
         "errors": {
@@ -1118,7 +1126,11 @@
         "commandNoMatch": "Without a match, it shows “No match” and pastes nothing",
         "commandEnter": "Enter is never pressed",
         "commandShell": "Shell (PowerShell 7 / Git Bash)",
-        "trouble": "When it doesn't work"
+        "trouble": "When it doesn't work",
+        "redo": "Redo",
+        "redoAside": "Not assigned at first",
+        "unassigned": "Not assigned",
+        "redoNote": "Undo erases the pasted text with Backspace, but only for a short single line, in the same window, within 60 seconds, with no key, click or scroll since, and not for text an editor may turn into formatting (starting with \"- \" or holding ` * _ and the like). Otherwise it only starts recording. If the window didn’t take the paste, it may erase text that was already there. To remove a key, press the reset button next to it."
       },
       "mic": {
         "mic": "Microphone",

@@ -1023,6 +1023,7 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: "escape".to_string(),
         },
     );
+    crate::speakbreezy::redo::add_default_bindings(&mut bindings);
 
     AppSettings {
         settings_schema_version: default_settings_schema_version(),

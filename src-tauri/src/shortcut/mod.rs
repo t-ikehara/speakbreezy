@@ -172,7 +172,11 @@ pub fn change_binding(
     binding: String,
 ) -> Result<BindingResponse, String> {
     // Reject empty bindings — every shortcut should have a value
+    // (SpeakBreezy: except the ones that may be left without a key)
     if binding.trim().is_empty() {
+        if crate::speakbreezy::redo::may_unassign(&id) {
+            return Ok(unassign_binding(&app, &id));
+        }
         return Err("Binding cannot be empty".to_string());
     }
 
@@ -264,6 +268,35 @@ pub fn change_binding(
         binding: Some(updated_binding),
         error: None,
     })
+}
+
+/// SpeakBreezy: takes the key off a binding that may be left without one.
+fn unassign_binding(app: &AppHandle, id: &str) -> BindingResponse {
+    let mut settings = settings::get_settings(app);
+    let Some(mut binding) = settings
+        .bindings
+        .get(id)
+        .cloned()
+        .or_else(|| settings::get_default_settings().bindings.get(id).cloned())
+    else {
+        return BindingResponse {
+            success: false,
+            binding: None,
+            error: Some(format!("Binding with id '{id}' not found in defaults")),
+        };
+    };
+    if let Err(e) = unregister_shortcut(app, binding.clone()) {
+        error!("unassign_binding: failed to unregister shortcut: {e}");
+    }
+    binding.current_binding = String::new();
+    settings.bindings.insert(id.to_string(), binding.clone());
+    settings::write_settings(app, settings);
+    crate::secure_input::reconcile_fallback(app);
+    BindingResponse {
+        success: true,
+        binding: Some(binding),
+        error: None,
+    }
 }
 
 /// Best-effort re-register of the previous binding after a failed change,
@@ -516,6 +549,11 @@ fn register_all_shortcuts_for_implementation(
             .get(id)
             .cloned()
             .unwrap_or_else(|| default_binding.clone());
+
+        // SpeakBreezy: a binding left without a key has nothing to check.
+        if binding.current_binding.is_empty() {
+            continue;
+        }
 
         // Validate the shortcut for the target implementation
         if let Err(e) =

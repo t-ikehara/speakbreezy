@@ -517,6 +517,8 @@ impl ShortcutAction for TranscribeAction {
     fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
+        // SpeakBreezy: what this recording pastes is the next one to take back.
+        crate::speakbreezy::redo::forget();
 
         // Load model in the background
         let tm = app.state::<Arc<TranscriptionManager>>();
@@ -1295,6 +1297,14 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         "cancel".to_string(),
         Arc::new(CancelAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        crate::speakbreezy::redo::UNDO_AND_RECORD.to_string(),
+        Arc::new(crate::speakbreezy::redo::UndoAndRecordAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        crate::speakbreezy::redo::PASTE_AGAIN.to_string(),
+        Arc::new(crate::speakbreezy::redo::PasteAgainAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
         "test".to_string(),

@@ -20,7 +20,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MsgWaitForMultipleObjects, PeekMessageW, RegisterClassW, SetWindowsHookExW, TranslateMessage,
     UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, MSG, MSLLHOOKSTRUCT, PM_REMOVE,
     QS_ALLINPUT, WH_KEYBOARD_LL, WH_MOUSE_LL, WINDOW_EX_STYLE, WINDOW_STYLE, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_POWERBROADCAST, WM_QUIT,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEWHEEL,
+    WM_POWERBROADCAST, WM_QUIT,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_XBUTTONDOWN, WM_XBUTTONUP, WNDCLASSW,
 };
 
@@ -28,6 +29,7 @@ use crate::error::Result;
 use crate::platform::state::{
     release_events, stale_modifiers, swallow_modifier_event, BlockingHotkeys, RECONCILABLE,
 };
+use crate::input_count;
 use crate::types::{Key, KeyEvent, Modifiers};
 
 use super::keycode::{is_altgr_phantom_ctrl, map_key, vk_to_modifier};
@@ -262,6 +264,7 @@ fn reconcile_modifiers(ctx: &mut HookContext) {
     if !ctx.current_modifiers.intersects(MENU_MODIFIERS) {
         ctx.menu_mask_sent = false;
     }
+    input_count::keep_only_modifiers(ctx.current_modifiers.bits());
 }
 
 /// Reconcile modifier state from the hook thread's message loop (used on
@@ -455,6 +458,8 @@ pub(crate) fn spawn(blocking_hotkeys: Option<BlockingHotkeys>) -> Result<Windows
             }
         };
 
+        input_count::hooks_started();
+
         // Watch for session changes (Win+L lock/unlock, RDP connect) and
         // suspend/resume: the secure desktop swallows key-up events, so
         // modifier state must be reconciled when the session comes back, and
@@ -514,6 +519,7 @@ pub(crate) fn spawn(blocking_hotkeys: Option<BlockingHotkeys>) -> Result<Windows
             let _ = UnhookWindowsHookEx(kb_hook);
             let _ = UnhookWindowsHookEx(mouse_hook);
         }
+        input_count::hooks_stopped();
 
         // Clear thread-local state
         HOOK_CONTEXT.with(|ctx| {
@@ -574,6 +580,8 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
             // Check if this is a modifier key
             if let Some(modifier) = vk_to_modifier(vk_code) {
                 let prev_modifiers = ctx.current_modifiers;
+
+                input_count::note_modifier(modifier.bits(), is_key_down);
 
                 // Update modifier state
                 if is_key_down {
@@ -655,6 +663,10 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                         changed_modifier: None,
                     });
                 }
+
+                if input_count::counts_key(is_key_down, should_block, kb_struct.dwExtraInfo) {
+                    input_count::note();
+                }
             }
         }
     });
@@ -680,6 +692,15 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
 unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     // If code < 0, we must pass to next hook without processing
     if code < 0 {
+        return CallNextHookEx(None, code, wparam, lparam);
+    }
+
+    // SpeakBreezy: the wheel only counts as the user's input (no state).
+    if matches!(wparam.0 as u32, WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+        let mouse_struct = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+        if input_count::counts_mouse(true, false, mouse_struct.dwExtraInfo) {
+            input_count::note();
+        }
         return CallNextHookEx(None, code, wparam, lparam);
     }
 
@@ -711,6 +732,11 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
             // Stale modifiers must not gate button reporting (or decorate the
             // event), so reconcile before reading them.
             reconcile_modifiers(ctx);
+
+            let button_down = matches!(
+                wparam.0 as u32,
+                WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
+            );
 
             // Only report left/right clicks when modifiers are held (to avoid noise)
             let has_modifiers = !ctx.current_modifiers.is_empty();
@@ -766,6 +792,10 @@ unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: WPARAM, lparam: LPA
                     is_key_down: is_down,
                     changed_modifier: None,
                 });
+            }
+
+            if input_count::counts_mouse(button_down, should_block, mouse_struct.dwExtraInfo) {
+                input_count::note();
             }
         }
     });
