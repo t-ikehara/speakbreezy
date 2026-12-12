@@ -7,7 +7,7 @@
 //! modifiers (a hotkey's Ctrl reaches the app), releases, moves, and input
 //! that enigo sent (it marks its events with [`ENIGO_MARKER`]).
 
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 /// The `dwExtraInfo` enigo stamps on the input it sends (enigo's
 /// `EVENT_MARKER`).
@@ -15,7 +15,7 @@ pub const ENIGO_MARKER: usize = 100;
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
 static HOOKS: AtomicUsize = AtomicUsize::new(0);
-static MODIFIERS_HELD: AtomicBool = AtomicBool::new(false);
+static MODIFIERS: AtomicU32 = AtomicU32::new(0);
 
 /// How many times the user pressed a key or a mouse button, or `None` while
 /// nothing is watching (no hook running, or not Windows).
@@ -23,16 +23,30 @@ pub fn user_input_count() -> Option<u64> {
     (HOOKS.load(Ordering::SeqCst) > 0).then(|| COUNT.load(Ordering::SeqCst))
 }
 
-/// Whether the hook last saw a modifier (Shift, Ctrl, Alt, Win) held, or
-/// `None` while nothing is watching. Read from the hook's own events, as the
-/// system's async key state can still report a released Shift as down.
+/// Whether a modifier (Shift, Ctrl, Alt, Win) is held, by the presses and
+/// releases the hook saw, or `None` while nothing is watching. Not from the
+/// system's async key state, which can report a released key as down for
+/// seconds after a hotkey swallowed a key.
 pub fn modifiers_held() -> Option<bool> {
-    (HOOKS.load(Ordering::SeqCst) > 0).then(|| MODIFIERS_HELD.load(Ordering::SeqCst))
+    (HOOKS.load(Ordering::SeqCst) > 0).then(|| MODIFIERS.load(Ordering::SeqCst) != 0)
 }
 
+/// A modifier's press or release (its `Modifiers` bits).
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-pub(crate) fn set_modifiers_held(held: bool) {
-    MODIFIERS_HELD.store(held, Ordering::SeqCst);
+pub(crate) fn note_modifier(bits: u32, is_key_down: bool) {
+    if is_key_down {
+        MODIFIERS.fetch_or(bits, Ordering::SeqCst);
+    } else {
+        MODIFIERS.fetch_and(!bits, Ordering::SeqCst);
+    }
+}
+
+/// Drops the modifiers the listener found released after missing their
+/// release (a secure desktop). Never adds one: the async key state can
+/// claim a released key is down.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn keep_only_modifiers(bits: u32) {
+    MODIFIERS.fetch_and(bits, Ordering::SeqCst);
 }
 
 /// Whether a key event is the user pressing a key: a press that no hotkey
@@ -56,6 +70,7 @@ pub(crate) fn note() {
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn hooks_started() {
+    MODIFIERS.store(0, Ordering::SeqCst);
     HOOKS.fetch_add(1, Ordering::SeqCst);
 }
 
@@ -67,6 +82,18 @@ pub(crate) fn hooks_stopped() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modifiers_follow_presses_and_releases_only() {
+        note_modifier(0b10, true);
+        note_modifier(0b100, true);
+        note_modifier(0b10, false);
+        assert_eq!(MODIFIERS.load(Ordering::SeqCst), 0b100);
+        keep_only_modifiers(0b110);
+        assert_eq!(MODIFIERS.load(Ordering::SeqCst), 0b100, "never adds");
+        keep_only_modifiers(0);
+        assert_eq!(MODIFIERS.load(Ordering::SeqCst), 0, "a missed release");
+    }
 
     #[test]
     fn only_the_users_unswallowed_presses_count() {

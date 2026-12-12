@@ -264,7 +264,7 @@ fn reconcile_modifiers(ctx: &mut HookContext) {
     if !ctx.current_modifiers.intersects(MENU_MODIFIERS) {
         ctx.menu_mask_sent = false;
     }
-    input_count::set_modifiers_held(!ctx.current_modifiers.is_empty());
+    input_count::keep_only_modifiers(ctx.current_modifiers.bits());
 }
 
 /// Reconcile modifier state from the hook thread's message loop (used on
@@ -581,6 +581,8 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
             if let Some(modifier) = vk_to_modifier(vk_code) {
                 let prev_modifiers = ctx.current_modifiers;
 
+                input_count::note_modifier(modifier.bits(), is_key_down);
+
                 // Update modifier state
                 if is_key_down {
                     ctx.current_modifiers |= modifier;
@@ -666,7 +668,6 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                     input_count::note();
                 }
             }
-            input_count::set_modifiers_held(!ctx.current_modifiers.is_empty());
         }
     });
 

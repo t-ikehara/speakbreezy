@@ -8,7 +8,7 @@
 //! after, and a short one-line text whose every character one Backspace
 //! removes. Otherwise nothing is erased and the recording starts anyway.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use log::{info, warn};
@@ -85,6 +85,16 @@ pub struct LastPaste {
 static LAST: Mutex<Option<LastPaste>> = Mutex::new(None);
 /// One key's work at a time.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+/// Takes the one-at-a-time lock, or `None` while a press is still being
+/// handled: a press made meanwhile is dropped, not queued to run later.
+fn one_at_a_time() -> Option<MutexGuard<'static, ()>> {
+    match ONE_AT_A_TIME.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
+}
 
 /// Where things stand right before the paste keys go out: the user's input
 /// after this is theirs, typed after the paste.
@@ -248,7 +258,10 @@ impl ShortcutAction for UndoAndRecordAction {
 }
 
 fn undo_and_record(app: &AppHandle) {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(_one) = one_at_a_time() else {
+        info!("Undo and record: the last press is still being handled; dropping this one");
+        return;
+    };
     if crate::tray::dictation_in_progress(app) {
         info!("Undo and record: a dictation is in progress; doing nothing");
         return;
@@ -292,7 +305,10 @@ impl ShortcutAction for PasteAgainAction {
 }
 
 fn paste_again(app: &AppHandle, window: Option<WindowId>) {
-    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(_one) = one_at_a_time() else {
+        info!("Paste again: the last press is still being handled; dropping this one");
+        return;
+    };
     if crate::tray::dictation_in_progress(app) {
         info!("Paste again: a dictation is in progress; doing nothing");
         return;
