@@ -19,6 +19,13 @@ use tauri_plugin_autostart::ManagerExt;
 /// startup. This mirrors the pre-existing behavior of ignoring
 /// enable()/disable() results.
 pub fn apply_autostart(app: &AppHandle, enabled: bool) {
+    // SpeakBreezy: the dev build shares the installed build's settings and
+    // login item, and would point the login item at itself on every start.
+    if cfg!(debug_assertions) {
+        log::info!("Debug build: leaving the login item as it is (enabled={enabled})");
+        return;
+    }
+
     #[cfg(target_os = "macos")]
     if macos::login_item_api_available() {
         macos::remove_plugin_launch_agent(app);

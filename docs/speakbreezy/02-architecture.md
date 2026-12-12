@@ -69,6 +69,14 @@ v0.10.2 のソースで調べた流れ（spike HD-061）に対し、どこを変
 
 使わないもの：Transcription hook（`transcription_hook.rs`）。Windows では動かないと考えられ（spike HD-044）、外部のプロセスを毎回起こすので遅い。
 
+### インストールした版と開発版
+
+- インストーラーは `bun run tauri build` で作る（`src-tauri/target/release/bundle/nsis/SpeakBreezy_<版>_x64-setup.exe`。msi も出る）。署名はしないので、入れるときに SmartScreen の警告が出る（「詳細情報」→「実行」）
+- 入れた版のプログラムは `speakbreezy.exe`、開発版は `handy.exe`。識別子（`com.speakbreezy.desktop`）は同じなので、設定・履歴・モデル・置換ルールを共有し、同時には1つしか動かない（あとから起動したほうは、先に動いているほうに引数を渡して終わる）
+- 開発版を動かすときは、先に入れた版をトレイの「終了」で止める。終わったら、入れた版をスタートメニューから起動し直す
+- ログイン時の起動の登録は、入れた版が起動のたびに自分の場所に書き直す。開発版（debug ビルド）は登録に触らない（`autostart.rs`）。開発版が登録を自分に向けると、ログイン時に開発版が起動するため
+- 本家の更新は確かめに行かない（`tauri.conf.json` の updater の `endpoints` が空）
+
 ## 4. データ（型・保存の形）
 
 ### CSV の共通の決まり
