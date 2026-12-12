@@ -357,18 +357,28 @@ fn paste_again(app: &AppHandle, window: Option<WindowId>) {
 /// Waits until Shift, Ctrl, Alt and Win are all up, for at most `wait`.
 #[cfg(target_os = "windows")]
 fn modifiers_released(wait: Duration) -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    };
+
     let start = Instant::now();
     loop {
         // The hook's view: the system's async key state can keep a released
-        // Shift down after a hotkey with it.
-        match handy_keys::modifiers_held() {
-            None => return false,
-            Some(false) => {
+        // Shift down after a hotkey with it. Without the hook (the Tauri
+        // keyboard implementation), the async key state is all there is.
+        let held = handy_keys::modifiers_held().unwrap_or_else(|| {
+            [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
+                .iter()
+                // SAFETY: GetAsyncKeyState only reads the key's state.
+                .any(|vk| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0)
+        });
+        match held {
+            false => {
                 log::debug!("Modifiers released after {:?}", start.elapsed());
                 return true;
             }
-            Some(true) if start.elapsed() >= wait => return false,
-            Some(true) => std::thread::sleep(Duration::from_millis(10)),
+            true if start.elapsed() >= wait => return false,
+            true => std::thread::sleep(Duration::from_millis(10)),
         }
     }
 }
@@ -609,6 +619,14 @@ mod tests {
         assert_eq!(last.inputs, Some(3), "counted from before the paste keys");
         assert_eq!(last.at, before.1);
         assert!(take().is_none(), "taken once");
+    }
+
+    #[test]
+    fn a_press_while_one_is_handled_is_dropped() {
+        let held = one_at_a_time().expect("free");
+        assert!(one_at_a_time().is_none(), "dropped, not queued");
+        drop(held);
+        assert!(one_at_a_time().is_some());
     }
 
     #[test]

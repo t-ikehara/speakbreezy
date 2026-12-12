@@ -34,10 +34,14 @@ pub fn modifiers_held() -> Option<bool> {
 /// A modifier's press or release (its `Modifiers` bits).
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn note_modifier(bits: u32, is_key_down: bool) {
+    note_modifier_in(&MODIFIERS, bits, is_key_down);
+}
+
+fn note_modifier_in(modifiers: &AtomicU32, bits: u32, is_key_down: bool) {
     if is_key_down {
-        MODIFIERS.fetch_or(bits, Ordering::SeqCst);
+        modifiers.fetch_or(bits, Ordering::SeqCst);
     } else {
-        MODIFIERS.fetch_and(!bits, Ordering::SeqCst);
+        modifiers.fetch_and(!bits, Ordering::SeqCst);
     }
 }
 
@@ -46,7 +50,11 @@ pub(crate) fn note_modifier(bits: u32, is_key_down: bool) {
 /// claim a released key is down.
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn keep_only_modifiers(bits: u32) {
-    MODIFIERS.fetch_and(bits, Ordering::SeqCst);
+    keep_only_modifiers_in(&MODIFIERS, bits);
+}
+
+fn keep_only_modifiers_in(modifiers: &AtomicU32, bits: u32) {
+    modifiers.fetch_and(bits, Ordering::SeqCst);
 }
 
 /// Whether a key event is the user pressing a key: a press that no hotkey
@@ -70,7 +78,11 @@ pub(crate) fn note() {
 
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) fn hooks_started() {
-    MODIFIERS.store(0, Ordering::SeqCst);
+    // Only the first hook starts from nothing; a second listener (recording
+    // a new shortcut) must not drop what the running one saw held.
+    if HOOKS.load(Ordering::SeqCst) == 0 {
+        MODIFIERS.store(0, Ordering::SeqCst);
+    }
     HOOKS.fetch_add(1, Ordering::SeqCst);
 }
 
@@ -85,14 +97,15 @@ mod tests {
 
     #[test]
     fn modifiers_follow_presses_and_releases_only() {
-        note_modifier(0b10, true);
-        note_modifier(0b100, true);
-        note_modifier(0b10, false);
-        assert_eq!(MODIFIERS.load(Ordering::SeqCst), 0b100);
-        keep_only_modifiers(0b110);
-        assert_eq!(MODIFIERS.load(Ordering::SeqCst), 0b100, "never adds");
-        keep_only_modifiers(0);
-        assert_eq!(MODIFIERS.load(Ordering::SeqCst), 0, "a missed release");
+        let modifiers = AtomicU32::new(0);
+        note_modifier_in(&modifiers, 0b10, true);
+        note_modifier_in(&modifiers, 0b100, true);
+        note_modifier_in(&modifiers, 0b10, false);
+        assert_eq!(modifiers.load(Ordering::SeqCst), 0b100);
+        keep_only_modifiers_in(&modifiers, 0b110);
+        assert_eq!(modifiers.load(Ordering::SeqCst), 0b100, "never adds");
+        keep_only_modifiers_in(&modifiers, 0);
+        assert_eq!(modifiers.load(Ordering::SeqCst), 0, "a missed release");
     }
 
     #[test]
