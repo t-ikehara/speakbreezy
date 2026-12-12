@@ -264,6 +264,7 @@ fn reconcile_modifiers(ctx: &mut HookContext) {
     if !ctx.current_modifiers.intersects(MENU_MODIFIERS) {
         ctx.menu_mask_sent = false;
     }
+    input_count::set_modifiers_held(!ctx.current_modifiers.is_empty());
 }
 
 /// Reconcile modifier state from the hook thread's message loop (used on
@@ -665,6 +666,7 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: WPARAM, lparam: 
                     input_count::note();
                 }
             }
+            input_count::set_modifiers_held(!ctx.current_modifiers.is_empty());
         }
     });
 

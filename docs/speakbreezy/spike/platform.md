@@ -13,7 +13,7 @@
 - Claude Code のフックで、セッションの開始・終了時にアプリへ通知できる。どのウィンドウのセッションかまではわからない〔PF-006 公式・仮〕
 - 800文字より多いか、3行より多い貼り付けは、入力欄で `[Pasted text #1 +120 lines]` のような1つのまとまりになる。1行でも800文字を超えればなる。まとまりごと消えると書いてあるのは単語や行を消すキー（Ctrl+W など）で、ふつうの Backspace 1回で消えるかは書いていない（[terminal-config](https://code.claude.com/docs/en/terminal-config) の「Paste large content」）。取り消しのキーで消すのは200文字までにした〔PF-031 公式・仮〕
 - Windows では、`^H` で届いた Backspace を Ctrl+Backspace（単語を消す）として読む。`TERM_PROGRAM=mintty` か `TERM=cygwin` のときは除く（[terminal-config](https://code.claude.com/docs/en/terminal-config)）。Windows Terminal の Backspace が `^H` と DEL のどちらで届くかは試していない〔PF-032 公式・仮〕
-- 一度に届いた多くの Backspace を、入力欄が1つずつ処理するか（取り消しのキーで、まとめて送る）〔PF-033 実験・未確認〕
+- 一度に届いた多くの Backspace を、入力欄が1つずつ処理するか（取り消しのキーで、まとめて送る）〔PF-033 実験・未確認〕。メモ帳では、6〜7個をまとめて送り、貼った文だけが消えた（2026-12-12）
 
 ## ターミナル・Windows
 
@@ -28,6 +28,7 @@
 - 1回の Backspace で消える単位は、貼り先で違う。Windows Terminal＋PSReadLine では、サロゲートペアの絵文字が半分ずつ消える報告がある（[PSReadLine #1329](https://github.com/PowerShell/PSReadLine/issues/1329)、[terminal #16856](https://github.com/microsoft/terminal/issues/16856)）。Chromium の入力欄は、ZWJ や異体字セレクタの並びをまとめて消す作り（[BackspaceStateMachine](https://chromium.googlesource.com/chromium/src/+/HEAD/third_party/blink/renderer/core/editing/state_machines/backspace_state_machine.h)）。日本語（BMP の文字）は、どこでも1回で1文字の見込み。取り消しのキーは、ASCII・日本語・よく使う記号だけの文を消す〔PF-035 公式・仮〕
 - `SendInput` は、渡した配列の入力を続けて入れ、利用者の入力やほかの `SendInput` と混ざらない。UIPI で止められても、戻り値や `GetLastError` では分からない（[SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)）〔PF-036 公式・仮〕
 - 貼ったあとに利用者が操作したかは、`GetLastInputInfo` では分からない（最新の時刻が1つだけで、押した取り消しのキーも入力になる。[GetLastInputInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getlastinputinfo)）。handy-keys の低レベルのフック（キーボードとマウス）で、修飾キー以外のキーとマウスのボタンを押した回数を数える。enigo が送った入力は `dwExtraInfo = 100` で見分ける（enigo 0.6.1 の `EVENT_MARKER`）〔PF-037 コード・確認済み〕
+- 取り消しのキー（Shift+無変換）を押して1秒たっても、`GetAsyncKeyState(VK_SHIFT)` が押されたままと返った回があった。原因は確かめていない。修飾キーを離したかは、handy-keys のフックが見た押す・離すで判断する（`handy_keys::modifiers_held`）。フックで見ると、離すまで0.1〜0.8秒だった〔PF-038 実験・確認済み〕
 
 ## PowerShell
 

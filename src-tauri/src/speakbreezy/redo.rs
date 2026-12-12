@@ -64,8 +64,9 @@ const MAX_AGE: Duration = Duration::from_secs(60);
 /// one "[Pasted text]" item (spike PF-031).
 const MAX_CHARS: usize = 200;
 /// How long to wait for the shortcut's modifiers to be let go: held, they
-/// would turn Backspace into Ctrl+Backspace (a whole word).
-const MODIFIER_WAIT: Duration = Duration::from_secs(1);
+/// would turn Backspace into Ctrl+Backspace (a whole word). Letting go took
+/// up to 0.8s in use.
+const MODIFIER_WAIT: Duration = Duration::from_secs(3);
 
 /// The last paste the user could still take back.
 #[derive(Debug, Clone)]
@@ -340,23 +341,19 @@ fn paste_again(app: &AppHandle, window: Option<WindowId>) {
 /// Waits until Shift, Ctrl, Alt and Win are all up, for at most `wait`.
 #[cfg(target_os = "windows")]
 fn modifiers_released(wait: Duration) -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
-    };
-
-    let deadline = Instant::now() + wait;
+    let start = Instant::now();
     loop {
-        // SAFETY: GetAsyncKeyState only reads the key's state.
-        let held = [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN]
-            .iter()
-            .any(|vk| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0);
-        if !held {
-            return true;
+        // The hook's view: the system's async key state can keep a released
+        // Shift down after a hotkey with it.
+        match handy_keys::modifiers_held() {
+            None => return false,
+            Some(false) => {
+                log::debug!("Modifiers released after {:?}", start.elapsed());
+                return true;
+            }
+            Some(true) if start.elapsed() >= wait => return false,
+            Some(true) => std::thread::sleep(Duration::from_millis(10)),
         }
-        if Instant::now() >= deadline {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
