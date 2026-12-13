@@ -8,6 +8,7 @@ pub mod apply_log;
 pub mod brand;
 pub mod bulk_add;
 pub mod correction;
+pub mod custom_modes;
 pub mod deadline;
 pub mod focus;
 pub mod latency;

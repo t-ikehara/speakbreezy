@@ -367,6 +367,13 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                 log::info!("Language switched to {} via tray.", language);
                 tray::rebuild_tray_menu(app);
             }
+            id if id.starts_with(speakbreezy::custom_modes::TRAY_ID_PREFIX) => {
+                let prompt_id = id[speakbreezy::custom_modes::TRAY_ID_PREFIX.len()..].to_string();
+                if let Err(e) = shortcut::set_post_process_selected_prompt(app.clone(), prompt_id) {
+                    log::error!("Failed to switch the custom mode via tray: {}", e);
+                }
+                tray::rebuild_tray_menu(app);
+            }
             _ => {}
         })
         .build(app_handle)
@@ -743,6 +750,7 @@ pub fn run(cli_args: CliArgs) {
             shortcut::change_append_trailing_space_setting,
             speakbreezy::recordings::change_keep_recordings_setting,
             speakbreezy::llm::change_llm_correction_setting,
+            speakbreezy::custom_modes::restore_custom_mode,
             speakbreezy::bulk_add::bulk_add_vocabulary,
             speakbreezy::learned::learned_corrections,
             speakbreezy::learned::remove_learned_correction,

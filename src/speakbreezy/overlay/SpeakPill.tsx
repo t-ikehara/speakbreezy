@@ -10,12 +10,9 @@ import {
   type PillState,
   type SessionState,
 } from "./state";
+import { MODE_COLOR, MODE_EVENT, modeOf, type Mode } from "./mode";
 import { VoiceWave, WAVE_HEIGHT, WAVE_WIDTH } from "./wave";
 import "./SpeakPill.css";
-
-// Mode colors as "r, g, b". Only text mode exists until the command mode (Phase 3).
-const MODE_COLOR = { text: "94, 200, 242" } as const;
-type Mode = keyof typeof MODE_COLOR;
 
 // Badge margins, badge, gap, wave and the right padding.
 const BODY_WIDTH = 7 + 22 + 6 + WAVE_WIDTH + 11;
@@ -103,7 +100,7 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
   direction,
   onDismiss,
 }) => {
-  const mode: Mode = "text";
+  const [mode, setMode] = useState<Mode>("text");
   // While hiding, keep the face that was shown, so it fades out unchanged.
   const shownRef = useRef<PillState>("prep");
   if (visible) shownRef.current = pillStateOf(state, captureReady, notice);
@@ -152,6 +149,15 @@ export const SpeakPill: React.FC<SpeakPillProps> = ({
     };
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    const unlisten = listen(MODE_EVENT, (event) =>
+      setMode(modeOf(event.payload)),
+    );
+    return () => {
+      unlisten.then((stop) => stop());
+    };
   }, []);
 
   // Levels go straight to the wave, never through React state.

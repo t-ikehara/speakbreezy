@@ -17,6 +17,7 @@ const MAIN: [SettingsPage, IconName][] = [
   ["home", "home"],
   ["history", "history"],
   ["keys", "keyboard"],
+  ["custom", "modes"],
   ["mic", "mic"],
   ["model", "globe"],
   ["rules", "swap"],

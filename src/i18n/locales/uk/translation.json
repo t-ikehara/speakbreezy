@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ Комбінації клавіш заблоковано Secure Input",
     "language": "Мова",
     "autoLanguage": "Авто",
-    "otherLanguages": "Інші мови"
+    "otherLanguages": "Інші мови",
+    "customMode": "Custom Mode"
   },
   "sidebar": {
     "general": "Загальні",
@@ -1031,7 +1032,8 @@
         "rules": "Replacement rules",
         "llm": "LLM correction",
         "paste": "Pasting",
-        "app": "App"
+        "app": "App",
+        "custom": "Custom modes"
       },
       "mode": {
         "text": "Text",
@@ -1097,6 +1099,12 @@
           "short": "Some rules can't be read",
           "body": "What couldn't be read isn't used. Check the Replacement rules page.",
           "action": "See the rules"
+        },
+        "customFailed": {
+          "title": "Ready. The last custom mode failed",
+          "short": "Custom mode failed",
+          "body": "The last text was pasted without rewriting.",
+          "action": "See custom modes"
         }
       },
       "home": {
@@ -1295,7 +1303,6 @@
         "noKey": "No key yet, so nothing is sent even while it's on. Make one at console.anthropic.com and paste it here.",
         "keyPlaceholder": "sk-ant-…",
         "sendsTerms": "Your vocabulary words",
-        "upstreamTitle": "Upstream post-processing (experimental)",
         "keySaved": "Saved.",
         "keyNotSaved": "Couldn't save it. Enter it again."
       },
@@ -1324,6 +1331,51 @@
       "app": {
         "start": "Startup",
         "dev": "Development"
+      },
+      "custom": {
+        "lead": "Text spoken with this key is rewritten by an LLM, following the selected mode's instructions, then pasted.",
+        "leadBold": "All of the text goes to the LLM, and what comes back is pasted as is.",
+        "noKeyTitle": "No API key yet",
+        "noKeyBody": "Custom modes use the same Anthropic API key as LLM correction. Until there is one, spoken text is pasted as is.",
+        "openLlm": "Open LLM correction",
+        "keyOn": "Custom mode key",
+        "keyOnDetail": "When off, the key is released and goes to other apps",
+        "llm": "LLM",
+        "llmDetail": "The same API key as LLM correction",
+        "modes": "Modes",
+        "count": "{{n}}",
+        "add": "Add mode",
+        "selected": "Selected mode",
+        "current": "Selected",
+        "rowNoSlot": "This prompt has no place for the transcript, so the spoken text isn't sent. Edit it to fix this",
+        "edit": "Edit",
+        "remove": "Remove {{name}}",
+        "lastOne": "The last mode can't be removed",
+        "removed": "Removed \"{{name}}\".",
+        "removedSwitched": "Removed \"{{name}}\". The selected mode is now \"{{next}}\".",
+        "undo": "Undo",
+        "offNote": "While the key is off, modes can still be edited and selected.",
+        "trayNote": "You can also pick a mode from \"Custom Mode\" in the tray menu.",
+        "name": "Name",
+        "prompt": "Instructions for the LLM",
+        "slotHelp": "is replaced by the spoken text",
+        "noSlot": "No place for the spoken text:",
+        "addSlot": "Add it at the end",
+        "noName": "Enter a name",
+        "notSaved": "Couldn't save",
+        "cancel": "Cancel",
+        "save": "Save",
+        "sends": "What goes to the LLM",
+        "sendsYes": "Sent",
+        "sendsNo": "Not sent",
+        "sendsText": "All of the spoken text (after replacements)",
+        "sendsPrompt": "The selected mode's instructions",
+        "keepsAudio": "Audio",
+        "keepsFiles": "Files or what's in the target app",
+        "keepsTerms": "Vocabulary and learned corrections",
+        "enter": "Enter is never pressed",
+        "enterDetail": "Check the text before running or sending it. In a terminal, line breaks are pasted as spaces on one line (as in text mode)",
+        "failNote": "If the LLM can't be reached, the spoken text is pasted as is and you're told it wasn't rewritten."
       }
     },
     "setup": {

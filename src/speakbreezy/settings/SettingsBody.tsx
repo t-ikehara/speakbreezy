@@ -4,6 +4,7 @@ import { DebugSettings } from "@/components/settings";
 import type { OnboardingStep } from "@/components/onboarding/onboardingStore";
 import {
   AppPage,
+  CustomModesPage,
   HistoryPage,
   HomePage,
   KeysPage,
@@ -33,6 +34,8 @@ export const SettingsBody: React.FC<{
       return <HistoryPage onPage={onPage} />;
     case "keys":
       return <KeysPage />;
+    case "custom":
+      return <CustomModesPage onPage={onPage} />;
     case "mic":
       return <MicPage />;
     case "model":
