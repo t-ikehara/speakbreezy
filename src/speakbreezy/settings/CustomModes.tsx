@@ -172,6 +172,7 @@ export const CustomModes: React.FC<{ onOpenLlm: () => void }> = ({
   const [editing, setEditing] = useState<Editing>(null);
   const [removed, setRemoved] = useState<Removed | null>(null);
   const radios = useRef<(HTMLSpanElement | null)[]>([]);
+  const undoing = useRef(false);
 
   const pick = (id: string) => {
     if (id !== selected) updateSetting("post_process_selected_prompt_id", id);
@@ -208,13 +209,15 @@ export const CustomModes: React.FC<{ onOpenLlm: () => void }> = ({
   };
 
   const undo = async () => {
-    if (!removed) return;
+    if (!removed || undoing.current) return;
+    undoing.current = true;
     const result = await commands.restoreCustomMode(
       removed.index,
       removed.mode,
       removed.selected,
     );
     await refreshSettings();
+    undoing.current = false;
     if (result.status !== "ok") {
       notify({ title: t(`${KEY}.notRestored`) });
       return;
