@@ -10,6 +10,7 @@ import { Radio } from "@/components/ui/Radio";
 import { Textarea } from "@/components/ui/Textarea";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { useSettings } from "@/hooks/useSettings";
+import { notify } from "@/stores/noticeStore";
 import {
   MODEL,
   NEW_PROMPT,
@@ -208,12 +209,16 @@ export const CustomModes: React.FC<{ onOpenLlm: () => void }> = ({
 
   const undo = async () => {
     if (!removed) return;
-    await commands.restoreCustomMode(
+    const result = await commands.restoreCustomMode(
       removed.index,
       removed.mode,
       removed.selected,
     );
     await refreshSettings();
+    if (result.status !== "ok") {
+      notify({ title: t(`${KEY}.notRestored`) });
+      return;
+    }
     setRemoved(null);
   };
 

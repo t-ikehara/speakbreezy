@@ -1375,7 +1375,8 @@
         "keepsTerms": "Vocabulary and learned corrections",
         "enter": "Enter is never pressed",
         "enterDetail": "Check the text before running or sending it. In a terminal, line breaks are pasted as spaces on one line (as in text mode)",
-        "failNote": "If the LLM can't be reached, the spoken text is pasted as is and you're told it wasn't rewritten."
+        "failNote": "If the LLM can't be reached, the spoken text is pasted as is and you're told it wasn't rewritten.",
+        "notRestored": "Couldn't put the mode back"
       }
     },
     "setup": {

@@ -191,7 +191,7 @@ fn restore(
     {
         return Err(format!("Prompt with id '{}' already exists", mode.id));
     }
-    check_prompt(&mode.name, &mode.prompt)?;
+    // No `check_prompt`: a mode saved before the check existed has to come back too.
     let index = index.min(settings.post_process_prompts.len());
     if select {
         settings.post_process_selected_prompt_id = Some(mode.id.clone());
@@ -209,6 +209,19 @@ pub fn check_prompt(name: &str, prompt: &str) -> Result<(), String> {
         return Err(format!("A custom mode's prompt needs {SLOT}"));
     }
     Ok(())
+}
+
+/// Why a custom mode is not sent, or `None` to send it. Without a key the
+/// request could only fail, and without the slot only the prompt would go,
+/// so the LLM's reply would be pasted with nothing of what was said in it.
+pub fn send_problem(api_key: &str, prompt: &str) -> Option<&'static str> {
+    if api_key.trim().is_empty() {
+        Some("no API key")
+    } else if !prompt.contains(SLOT) {
+        Some("the prompt has no ${output}")
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -314,6 +327,26 @@ mod tests {
             Some("speakbreezy_tidy")
         );
         assert!(restore(&mut s, 0, tidy, false).is_err());
+    }
+
+    #[test]
+    fn an_old_mode_without_the_slot_goes_back_too() {
+        let mut s = fresh();
+        let old = LLMPrompt {
+            id: "prompt_3".into(),
+            name: "old".into(),
+            prompt: "要約して".into(),
+        };
+        restore(&mut s, 9, old, false).unwrap();
+        assert_eq!(s.post_process_prompts.last().unwrap().id, "prompt_3");
+    }
+
+    #[test]
+    fn nothing_is_sent_without_a_key_or_the_slot() {
+        assert!(send_problem("", "文：${output}").is_some());
+        assert!(send_problem(" ", "文：${output}").is_some());
+        assert!(send_problem("k", "要約して").is_some());
+        assert_eq!(send_problem("k", "文：${output}"), None);
     }
 
     #[test]
