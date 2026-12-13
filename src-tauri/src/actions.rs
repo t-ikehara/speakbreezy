@@ -288,6 +288,12 @@ async fn post_process_transcription(
         .cloned()
         .unwrap_or_default();
 
+    // SpeakBreezy: send nothing that could only fail or leave out the transcript.
+    if let Some(why) = crate::speakbreezy::custom_modes::send_problem(&api_key, &prompt) {
+        debug!("Custom mode not sent: {why}");
+        return PostProcessOutcome::Failed;
+    }
+
     // Ask these providers to skip reasoning/thinking — post-processing rarely
     // benefits from it and it adds seconds of latency. llm_client picks the
     // field the endpoint understands and retries without it if rejected.
@@ -603,6 +609,7 @@ impl ShortcutAction for TranscribeAction {
         // doesn't stream (or whose capability is not known yet) gets the compact
         // pill instead of an oversized transparent live window.
         let overlay_started = Instant::now();
+        crate::speakbreezy::overlay::tell_mode(app, self.post_process);
         match settings.overlay_style {
             OverlayStyle::Live if model_supports_streaming => utils::show_streaming_overlay(app),
             OverlayStyle::Live | OverlayStyle::Minimal => show_recording_overlay(app),
@@ -1341,6 +1348,9 @@ mod tests {
         provider.supports_structured_output = false;
         let provider_id = provider.id.clone();
         settings
+            .post_process_api_keys
+            .insert(provider_id.clone(), "test-key".to_string());
+        settings
             .post_process_models
             .insert(provider_id, "model".to_string());
         settings.post_process_selected_prompt_id =
@@ -1392,6 +1402,17 @@ mod tests {
         assert_eq!(
             run_post_process(&post_process_settings(&url), "hello"),
             PostProcessOutcome::Done("polished".to_string())
+        );
+    }
+
+    #[test]
+    fn a_custom_mode_is_not_sent_without_a_key() {
+        let url = serve_once(r#"{"choices":[{"message":{"content":"polished"}}]}"#);
+        let mut settings = post_process_settings(&url);
+        settings.post_process_api_keys.clear();
+        assert_eq!(
+            run_post_process(&settings, "hello"),
+            PostProcessOutcome::Failed
         );
     }
 

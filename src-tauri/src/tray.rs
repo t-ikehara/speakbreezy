@@ -72,6 +72,8 @@ struct MenuInputs {
     update_checks_enabled: bool,
     /// The language submenu, when the selected model has languages to pick.
     language: Option<LanguageMenu>,
+    /// SpeakBreezy: the custom mode submenu, when its key is on.
+    custom_modes: Option<crate::speakbreezy::custom_modes::TrayModes>,
 }
 
 /// What the language submenu shows: `(code, name)` entries, with codes as
@@ -381,6 +383,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             })
     };
 
+    let custom_modes = crate::speakbreezy::custom_modes::tray_modes(&settings);
     TrayDesired {
         icon_path: get_icon_path(theme, icon_state, badge),
         menu: MenuInputs {
@@ -394,6 +397,7 @@ fn compute_desired(app: &AppHandle, icon_state: TrayIconState) -> TrayDesired {
             locale: settings.app_language,
             update_checks_enabled: settings.update_checks_enabled,
             language,
+            custom_modes,
         },
     }
 }
@@ -753,8 +757,15 @@ fn build_menu(app: &AppHandle, inputs: &MenuInputs) -> tauri::Result<(Menu<tauri
             ],
         )?;
         // Right below the model submenu: version, separator, copy, separator, model.
+        let mut below_model = 5;
         if let Some(language) = &inputs.language {
-            menu.insert(&language_submenu(app, &strings, language)?, 5)?;
+            menu.insert(&language_submenu(app, &strings, language)?, below_model)?;
+            below_model += 1;
+        }
+        if let Some(modes) = &inputs.custom_modes {
+            let submenu =
+                crate::speakbreezy::custom_modes::tray_submenu(app, &strings.custom_mode, modes)?;
+            menu.insert(&submenu, below_model)?;
         }
         menu
     };
@@ -991,6 +1002,7 @@ mod tests {
             locale: "en".to_string(),
             update_checks_enabled: true,
             language: None,
+            custom_modes: None,
         }
     }
 

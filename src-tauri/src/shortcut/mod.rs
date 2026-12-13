@@ -1174,6 +1174,7 @@ pub fn change_post_process_enabled_setting(app: AppHandle, enabled: bool) -> Res
     }
 
     crate::secure_input::reconcile_fallback(&app);
+    tray::update_tray_menu(&app);
     Ok(())
 }
 
@@ -1299,6 +1300,7 @@ pub fn add_post_process_prompt(
     name: String,
     prompt: String,
 ) -> Result<LLMPrompt, String> {
+    crate::speakbreezy::custom_modes::check_prompt(&name, &prompt)?;
     let mut settings = settings::get_settings(&app);
 
     // Generate unique ID using timestamp and random component
@@ -1312,6 +1314,7 @@ pub fn add_post_process_prompt(
 
     settings.post_process_prompts.push(new_prompt.clone());
     settings::write_settings(&app, settings);
+    tray::update_tray_menu(&app);
 
     Ok(new_prompt)
 }
@@ -1324,6 +1327,7 @@ pub fn update_post_process_prompt(
     name: String,
     prompt: String,
 ) -> Result<(), String> {
+    crate::speakbreezy::custom_modes::check_prompt(&name, &prompt)?;
     let mut settings = settings::get_settings(&app);
 
     if let Some(existing_prompt) = settings
@@ -1334,6 +1338,7 @@ pub fn update_post_process_prompt(
         existing_prompt.name = name;
         existing_prompt.prompt = prompt;
         settings::write_settings(&app, settings);
+        tray::update_tray_menu(&app);
         Ok(())
     } else {
         Err(format!("Prompt with id '{}' not found", id))
@@ -1365,6 +1370,7 @@ pub fn delete_post_process_prompt(app: AppHandle, id: String) -> Result<(), Stri
     }
 
     settings::write_settings(&app, settings);
+    tray::update_tray_menu(&app);
     Ok(())
 }
 
@@ -1423,8 +1429,18 @@ pub fn set_post_process_selected_prompt(app: AppHandle, id: String) -> Result<()
         return Err(format!("Prompt with id '{}' not found", id));
     }
 
-    settings.post_process_selected_prompt_id = Some(id);
+    settings.post_process_selected_prompt_id = Some(id.clone());
     settings::write_settings(&app, settings);
+    tray::update_tray_menu(&app);
+
+    // The tray can change it too; keep the settings window in sync.
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({
+            "setting": "post_process_selected_prompt_id",
+            "value": id
+        }),
+    );
     Ok(())
 }
 

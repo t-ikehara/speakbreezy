@@ -400,6 +400,18 @@ async changeLlmCorrectionSetting(enabled: boolean) : Promise<Result<null, string
 }
 },
 /**
+ * Puts a mode removed by mistake back where it was, under its old id, and
+ * selects it again if it was selected.
+ */
+async restoreCustomMode(index: number, mode: LLMPrompt, select: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("restore_custom_mode", { index, mode, select }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Adds each line of `text` to the user's vocabulary and, for a line joined
  * by an arrow, the user's replacement rules (text mode only). With
  * `as_hints`, the terms on lines of their own become `hint=true`.
@@ -1218,7 +1230,11 @@ llm_correction?: boolean;
  * SpeakBreezy: the genres and items of the standard list turned off
  * (`speakbreezy::standard`).
  */
-standard_list?: StandardListSettings; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
+standard_list?: StandardListSettings; paste_method?: PasteMethod; clipboard_handling?: ClipboardHandling; auto_submit?: boolean; auto_submit_key?: AutoSubmitKey; post_process_enabled?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; 
+/**
+ * SpeakBreezy: the trial custom modes were added (`speakbreezy::custom_modes`).
+ */
+custom_modes_seeded?: boolean; mute_while_recording?: boolean; append_trailing_space?: boolean; app_language?: string; theme?: Theme; experimental_enabled?: boolean; lazy_stream_close?: boolean; 
 /**
  * Experimental, macOS only: move a Bluetooth headset (AirPods) to this
  * Mac while recording, so its microphone does not return silence while

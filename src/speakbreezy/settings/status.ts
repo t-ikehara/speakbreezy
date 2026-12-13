@@ -20,6 +20,7 @@ export type StatusKind =
   | "noMic"
   | "micDenied"
   | "llmFailed"
+  | "customFailed"
   | "rulesSkipped";
 
 export interface Status {
@@ -41,7 +42,7 @@ const NOTICE_STATUS: [NoticeCode, StatusKind][] = [
   ["NoMicrophone", "noMic"],
   ["MicPermissionDenied", "micDenied"],
   ["LlmCorrectionFailed", "llmFailed"],
-  ["PostProcessFailed", "llmFailed"],
+  ["PostProcessFailed", "customFailed"],
   ["ReplacementsSkipped", "rulesSkipped"],
 ];
 
@@ -55,6 +56,7 @@ const MARK: Record<StatusKind, MarkKind> = {
   noMic: "fail",
   micDenied: "fail",
   llmFailed: "warn",
+  customFailed: "warn",
   rulesSkipped: "warn",
 };
 
@@ -65,6 +67,7 @@ const PAGE: Partial<Record<StatusKind, SettingsPage>> = {
   noMic: "mic",
   micDenied: "mic",
   llmFailed: "llm",
+  customFailed: "custom",
   rulesSkipped: "rules",
 };
 

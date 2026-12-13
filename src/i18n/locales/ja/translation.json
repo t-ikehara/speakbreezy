@@ -10,7 +10,8 @@
     "secureInputWarning": "⚠ Secure Input でショートカットがブロック中",
     "language": "言語",
     "autoLanguage": "自動",
-    "otherLanguages": "その他の言語"
+    "otherLanguages": "その他の言語",
+    "customMode": "カスタムモード"
   },
   "sidebar": {
     "general": "一般",
@@ -964,8 +965,8 @@
     "pasteFailed": "アクティブなアプリにテキストを貼り付けられませんでした。",
     "pasteBlockedElevatedTitle": "管理者アプリに貼り付けできません",
     "pasteBlockedElevated": "アクティブなアプリが管理者として実行されているため、Handy は貼り付けできません。文字起こしは履歴からコピーできます。",
-    "postProcessFailedTitle": "後処理なしで貼り付けました",
-    "postProcessFailed": "後処理が完了しなかったため、文字起こしをそのまま貼り付けました。",
+    "postProcessFailedTitle": "書き直せませんでした",
+    "postProcessFailed": "カスタムモードで書き直せなかったため、話した文をそのまま貼りました。Anthropic の API キーと、モードの指示に ${output} があるかを確かめてください。",
     "filePostProcessFailedTitle": "後処理なしで文字起こししました",
     "filePostProcessFailed": "後処理が完了しなかったため、文字起こしをそのまま保存しました。",
     "replacementsSkippedTitle": "読めない行を飛ばしました",
@@ -1031,7 +1032,8 @@
         "rules": "置換ルール",
         "llm": "LLM 補正",
         "paste": "貼り方",
-        "app": "アプリ"
+        "app": "アプリ",
+        "custom": "カスタムモード"
       },
       "mode": {
         "text": "テキスト",
@@ -1097,6 +1099,12 @@
           "short": "読めないルールがあります",
           "body": "読めなかったものは使わずに貼っています。置換ルールのページで確かめてください。",
           "action": "置換ルールを見る"
+        },
+        "customFailed": {
+          "title": "使えます。直前のカスタムモードが失敗しました",
+          "short": "カスタムモードが失敗",
+          "body": "直前の文は、書き直さずに貼りました。",
+          "action": "カスタムモードを見る"
         }
       },
       "home": {
@@ -1295,7 +1303,6 @@
         "noKey": "キーが入っていないので、オンでも送っていません。console.anthropic.com で作って、ここに貼ってください。",
         "keyPlaceholder": "sk-ant-…",
         "sendsTerms": "語彙の語の一覧",
-        "upstreamTitle": "本家の後処理（試験中）",
         "keySaved": "保存しました。",
         "keyNotSaved": "保存できませんでした。もう一度入れてください。"
       },
@@ -1324,6 +1331,52 @@
       "app": {
         "start": "起動",
         "dev": "開発"
+      },
+      "custom": {
+        "lead": "このキーで話した文を、選んでいるモードの指示どおりに LLM で書き直して貼ります。",
+        "leadBold": "文の全部が LLM に送られ、返ってきた文がそのまま貼られます。",
+        "noKeyTitle": "API キーが入っていません",
+        "noKeyBody": "カスタムモードは、LLM 補正と同じ Anthropic の API キーを使います。キーが入るまで、話した文をそのまま貼ります。",
+        "openLlm": "LLM 補正のページを開く",
+        "keyOn": "カスタムモードのキー",
+        "keyOnDetail": "オフのときはキーを外し、ほかのアプリに渡します",
+        "llm": "使う LLM",
+        "llmDetail": "LLM 補正と同じ API キー",
+        "modes": "モード",
+        "count": "{{n}} 件",
+        "add": "モードを足す",
+        "selected": "選んでいるモード",
+        "current": "選択中",
+        "rowNoSlot": "話した文の場所がない指示です。このままでは話した文が送られません。編集で直してください",
+        "edit": "編集",
+        "remove": "{{name}} を消す",
+        "lastOne": "最後の1つは消せません",
+        "removed": "「{{name}}」を消しました。",
+        "removedSwitched": "「{{name}}」を消しました。選択中のモードは「{{next}}」になりました。",
+        "undo": "元に戻す",
+        "offNote": "キーがオフの間も、モードの編集と選択はできます。",
+        "trayNote": "トレイのメニューの「カスタムモード」からも選べます。",
+        "name": "名前",
+        "prompt": "LLM への指示",
+        "slotHelp": "に話した文が入ります",
+        "noSlot": "話した文の場所がありません：",
+        "addSlot": "最後に入れる",
+        "noName": "名前を入れてください",
+        "notSaved": "保存できませんでした",
+        "cancel": "やめる",
+        "save": "保存",
+        "sends": "LLM に送るもの",
+        "sendsYes": "送る",
+        "sendsNo": "送らない",
+        "sendsText": "話した文の全部（置換のあと）",
+        "sendsPrompt": "選んでいるモードの指示",
+        "keepsAudio": "音声",
+        "keepsFiles": "ファイルや貼り先の中身",
+        "keepsTerms": "語彙・自動で覚えたもの",
+        "enter": "Enter は押しません",
+        "enterDetail": "貼ったあと、実行や送信の前に目で確かめてください。ターミナルには改行を空白にして1行で貼ります（テキストモードと同じ）",
+        "failNote": "LLM に送れなかったときは、話した文をそのまま貼り、「書き直せませんでした」と知らせます。",
+        "notRestored": "元に戻せませんでした"
       }
     },
     "setup": {

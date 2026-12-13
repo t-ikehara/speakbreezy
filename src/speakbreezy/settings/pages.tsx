@@ -29,8 +29,6 @@ import {
   ModelsSettings,
   ModelUnloadTimeoutSetting,
   OutputDeviceSelector,
-  PostProcessingSettings,
-  PostProcessingToggle,
   PreferredLanguages,
   RecordingRetentionPeriodSelector,
   ShortcutActivationSetting,
@@ -66,6 +64,7 @@ import { LearnedList } from "./LearnedList";
 import { GoToRules } from "../history/ApplyLogPanel";
 import { StandardList } from "./StandardList";
 import { UnfixedList } from "./UnfixedList";
+import { CustomModes } from "./CustomModes";
 import { LlmCorrection } from "./LlmCorrection";
 import { KeyCap, Mark, ModeCapsule, ModeChip } from "./marks";
 import {
@@ -87,6 +86,7 @@ export type SettingsPage =
   | "home"
   | "history"
   | "keys"
+  | "custom"
   | "mic"
   | "model"
   | "rules"
@@ -275,7 +275,9 @@ export const HistoryPage: React.FC<GoTo> = ({ onPage }) => {
 
 export const KeysPage: React.FC = () => {
   const { t } = useTranslation();
+  const { getSetting } = useSettings();
   const experimental = useExperimental();
+  const custom = getSetting("post_process_enabled") ?? false;
   const isLinux = type() === "linux";
   const isWindows = type() === "windows";
   return (
@@ -285,6 +287,9 @@ export const KeysPage: React.FC = () => {
         aside={t("speakbreezy.settings.keys.modesAside")}
       >
         <ShortcutInput shortcutId="transcribe" {...row} />
+        {custom && (
+          <ShortcutInput shortcutId="transcribe_with_post_process" {...row} />
+        )}
         <Row
           off
           lead={<ModeCapsule mode="cmd" />}
@@ -468,11 +473,18 @@ export const RulesPage: React.FC = () => {
   );
 };
 
+export const CustomModesPage: React.FC<GoTo> = ({ onPage }) => {
+  const { t } = useTranslation();
+  return (
+    <Page title={t("speakbreezy.settings.nav.custom")}>
+      <NoticeBand code="PostProcessFailed" />
+      <CustomModes onOpenLlm={() => onPage("llm")} />
+    </Page>
+  );
+};
+
 export const LlmPage: React.FC = () => {
   const { t } = useTranslation();
-  const { getSetting } = useSettings();
-  const enabled = getSetting("post_process_enabled") ?? false;
-  const experimental = useExperimental();
   const list = (items: string[], kind: "yes" | "no") => (
     <ul className="mt-1.5">
       {items.map((item) => (
@@ -486,7 +498,6 @@ export const LlmPage: React.FC = () => {
   return (
     <Page title={t("speakbreezy.settings.nav.llm")}>
       <NoticeBand code="LlmCorrectionFailed" />
-      <NoticeBand code="PostProcessFailed" />
       <Section>
         <LlmCorrection />
         <div className="grid grid-cols-2 divide-x divide-line">
@@ -519,20 +530,6 @@ export const LlmPage: React.FC = () => {
         </div>
       </Section>
       <Note>{t("speakbreezy.settings.llm.failNote")}</Note>
-      {/* Upstream's post-processing (its own key, prompts and providers) stays
-          behind the experimental switch: the text mode key doesn't use it (U-16). */}
-      {(experimental || enabled) && (
-        <div className="mt-5">
-          <Section title={t("speakbreezy.settings.llm.upstreamTitle")}>
-            <PostProcessingToggle {...row} />
-          </Section>
-          {enabled && (
-            <div className="mt-3">
-              <PostProcessingSettings />
-            </div>
-          )}
-        </div>
-      )}
     </Page>
   );
 };

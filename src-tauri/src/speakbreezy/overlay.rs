@@ -21,6 +21,27 @@ pub fn passes_clicks(state: &str) -> bool {
     matches!(state, "recording" | "transcribing" | "processing")
 }
 
+/// The event that tells the pill which key started the recording, so it can
+/// take that mode's color (`src/speakbreezy/overlay/SpeakPill.tsx`).
+pub const MODE_EVENT: &str = "speakbreezy-overlay-mode";
+
+/// The mode a recording is in, as the pill names it.
+pub fn mode_name(custom_mode: bool) -> &'static str {
+    if custom_mode {
+        "custom"
+    } else {
+        "text"
+    }
+}
+
+/// Tells the pill the recording's mode. Sent before the pill is shown.
+pub fn tell_mode(app: &tauri::AppHandle, custom_mode: bool) {
+    use tauri::{Emitter, Manager};
+    if let Some(window) = app.get_webview_window("recording_overlay") {
+        let _ = window.emit(MODE_EVENT, mode_name(custom_mode));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
