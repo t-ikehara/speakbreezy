@@ -11,6 +11,7 @@ use crate::managers::transcription::{Transcription, TranscriptionManager};
 use crate::notices::{self, Notice, NoticeCode, NoticeSource};
 use crate::settings::{get_settings, AppSettings, OverlayStyle, APPLE_INTELLIGENCE_PROVIDER_ID};
 use crate::shortcut;
+use crate::speakbreezy::logs as speakbreezy_logs;
 use crate::tray::{set_tray_state, TrayIconState};
 use crate::utils::{
     self, show_processing_overlay, show_recording_overlay, show_transcribing_overlay,
@@ -634,12 +635,18 @@ impl ShortcutAction for TranscribeAction {
                     "Recording request accepted in {:?}; waiting for first microphone samples",
                     recording_start_time.elapsed()
                 );
+                let accepted_after = start_time.elapsed();
                 let generation = readiness.generation();
                 let app_clone = app.clone();
                 let rm_clone = Arc::clone(&rm);
                 std::thread::spawn(move || {
                     if !readiness.wait() {
                         debug!("Microphone readiness wait ended without receiving samples");
+                        speakbreezy_logs::start_timing(
+                            "ended before the first audio",
+                            Some(accepted_after),
+                            start_time.elapsed(),
+                        );
                         return;
                     }
 
@@ -660,10 +667,20 @@ impl ShortcutAction for TranscribeAction {
 
                     if !rm_clone.is_recording_readiness_current(generation) {
                         debug!("Microphone became ready for an inactive recording");
+                        speakbreezy_logs::start_timing(
+                            "stopped before ready",
+                            Some(accepted_after),
+                            start_time.elapsed(),
+                        );
                         return;
                     }
 
                     debug!("Microphone is receiving samples; recording is ready");
+                    speakbreezy_logs::start_timing(
+                        "ready",
+                        Some(accepted_after),
+                        start_time.elapsed(),
+                    );
                     utils::emit_recording_ready(&app_clone);
 
                     // The start chime is a readiness cue, so it must follow the
@@ -680,6 +697,7 @@ impl ShortcutAction for TranscribeAction {
             }
             Err(e) => {
                 debug!("Failed to start recording: {}", e);
+                speakbreezy_logs::start_timing("not started", None, start_time.elapsed());
                 recording_error = Some(e);
             }
         }

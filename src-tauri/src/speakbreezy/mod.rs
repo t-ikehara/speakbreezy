@@ -15,6 +15,7 @@ pub mod latency;
 pub mod layer_file;
 pub mod learned;
 pub mod llm;
+pub mod logs;
 pub mod overlay;
 pub mod recordings;
 pub mod redo;

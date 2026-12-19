@@ -100,6 +100,7 @@ fn play_audio_file(
     selected_device: Option<String>,
     volume: f32,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let open_started = std::time::Instant::now();
     let sink_builder = if let Some(device_name) = selected_device {
         if device_name == "Default" {
             debug!("Using default device");
@@ -128,6 +129,7 @@ fn play_audio_file(
     let device_sink = sink_builder
         .with_buffer_size(rodio::cpal::BufferSize::Default)
         .open_stream()?;
+    crate::speakbreezy::logs::feedback_output_opened(path, open_started.elapsed());
     let mixer = device_sink.mixer();
 
     let file = File::open(path)?;
