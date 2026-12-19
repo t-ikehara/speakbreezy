@@ -626,6 +626,13 @@ impl TranscriptionCoordinator {
                     };
 
                     let was_locked = state.is_recording_locked();
+                    if let Command::Input(input) | Command::StartIfIdle(input) = &cmd {
+                        crate::speakbreezy::logs::note_input_wait(
+                            &input.binding_id,
+                            input.is_pressed,
+                            input.received_at,
+                        );
+                    }
                     match cmd {
                         Command::Input(input) => {
                             // Hold durations are measured edge-to-edge via the

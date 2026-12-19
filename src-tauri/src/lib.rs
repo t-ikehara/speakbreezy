@@ -60,7 +60,7 @@ pub use transcription_coordinator::TranscriptionCoordinator;
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use tauri_plugin_autostart::MacosLauncher;
-use tauri_plugin_log::{Builder as LogBuilder, RotationStrategy, Target, TargetKind};
+use tauri_plugin_log::{Builder as LogBuilder, Target, TargetKind, TimezoneStrategy};
 
 use crate::settings::get_settings;
 
@@ -879,8 +879,11 @@ pub fn run(cli_args: CliArgs) {
         .plugin(
             LogBuilder::new()
                 .level(log::LevelFilter::Trace) // Set to most verbose level globally
-                .max_file_size(500_000)
-                .rotation_strategy(RotationStrategy::KeepOne)
+                .max_file_size(speakbreezy::logs::MAX_FILE_SIZE)
+                .rotation_strategy(speakbreezy::logs::rotation())
+                // Before `format`: this call also resets the format.
+                .timezone_strategy(TimezoneStrategy::UseLocal)
+                .format(speakbreezy::logs::format)
                 .clear_targets()
                 .targets([
                     // Console output respects RUST_LOG environment variable. In

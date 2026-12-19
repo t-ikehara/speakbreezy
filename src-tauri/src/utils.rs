@@ -12,10 +12,10 @@ pub use crate::clipboard::*;
 pub use crate::overlay::*;
 pub use crate::tray::*;
 
-/// Preserve diagnostic text in development builds, but redact it in releases.
+/// Text for the logs: hidden in every build here (`speakbreezy::logs::DEV_LOGS_SHOW_TEXT`).
 /// Do not use for secrets such as API keys, which must always be redacted.
 pub fn redact_text(text: &str) -> &str {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) && crate::speakbreezy::logs::DEV_LOGS_SHOW_TEXT {
         text
     } else {
         "[REDACTED]"
